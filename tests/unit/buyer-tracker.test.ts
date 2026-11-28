@@ -205,7 +205,7 @@ describe('Law 7.12 buyer tracker strip', () => {
     expect(wrapper.find('a[href="/app/buyer/jobs"]').exists()).toBe(false)
   })
 
-  it('renders the shared job card with payments, artwork and messages in the thread', async () => {
+  it('renders the shared job card in overview mode — attention only, no work', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     apiMock.mockImplementation((path: string) => {
@@ -217,11 +217,36 @@ describe('Law 7.12 buyer tracker strip', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-test="job-card"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Payment confirmed')
-    expect(wrapper.text()).toContain('Artwork uploaded')
-    expect(wrapper.text()).toContain('Checking the proof now.')
     expect(wrapper.text()).toContain('Manager: Dana Manager')
+    expect(wrapper.text()).toContain('Waiting on your manager')
+    // Audit B: the dashboard never duplicates the detail page's work surfaces.
+    expect(wrapper.find('[data-test="job-card-thread"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="job-card-note-form"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="job-card-more"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('North Press')
     expect(wrapper.text()).not.toMatch(/KSh|KES|1,500|1500/)
+  })
+
+  it('shows the next action as a link to the detail page and folds delivered jobs', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    apiMock.mockImplementation((path: string) => {
+      if (String(path).includes('tracked-jobs')) {
+        return Promise.resolve({
+          results: [
+            makeJob(),
+            makeJob({ id: 2, job_code: 'QR-2026-0002', current_stage_key: 'delivered', state: 'delivered' }),
+          ],
+        })
+      }
+      return Promise.resolve({ results: [] })
+    })
+    const wrapper = await mountSuspended(BuyerJobsInProgress, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    // Delivered work folds below active work.
+    const details = wrapper.find('.jobs-live__done')
+    expect(details.exists()).toBe(true)
+    expect(details.text()).toContain('QR-2026-0002')
   })
 })

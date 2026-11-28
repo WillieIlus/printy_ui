@@ -59,7 +59,6 @@
           <AlertTriangle :size="18" class="text-brand-bright" />
           <h2 class="text-sm font-bold tracking-tight text-paper">Needs your approval</h2>
           <span class="rounded-full border border-paper/30 bg-paper/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-paper">{{ approvals.length }}</span>
-          <span class="ml-auto hidden font-mono text-[10.5px] text-paper/60 sm:block">Prices &amp; dates never change silently</span>
         </div>
         <div class="space-y-3">
           <div
@@ -97,12 +96,6 @@
               >
                 Review
               </NuxtLink>
-              <NuxtLink
-                to="/app/messages"
-                class="rounded-xl border border-paper/25 px-4 py-2 text-xs font-semibold text-paper transition-colors hover:bg-paper/10"
-              >
-                Discussion
-              </NuxtLink>
             </div>
           </div>
         </div>
@@ -123,7 +116,7 @@
       <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <DesignCard class="p-5">
           <div class="flex items-start justify-between gap-3">
-            <DesignStat label="Payment protected" :value="escrowAmount" tone="brand" hint="Released only on your approval" />
+            <DesignStat label="Payment protected" :value="escrowAmount" tone="brand" hint="Released on your confirmation" />
             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-soft">
               <Lock :size="17" class="text-green" />
             </div>
@@ -131,7 +124,7 @@
         </DesignCard>
         <DesignCard class="p-5">
           <div class="flex items-start justify-between gap-3">
-            <DesignStat label="Active jobs" :value="String(activeJobs)" hint="All price-locked" />
+            <DesignStat label="Active jobs" :value="String(activeJobs)" />
             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint">
               <Package :size="17" class="text-brand" />
             </div>
@@ -143,7 +136,6 @@
               label="Quotes to review"
               :value="String(quotesToReview)"
               :tone="quotesToReview > 0 ? 'amber' : 'ink'"
-              hint="All under fair-price cap"
             />
             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-soft">
               <FileText :size="17" class="text-amber" />
@@ -152,7 +144,7 @@
         </DesignCard>
         <DesignCard class="p-5">
           <div class="flex items-start justify-between gap-3">
-            <DesignStat label="Next due" :value="nextDueDate || '—'" hint="Acknowledged by you" />
+            <DesignStat label="Next due" :value="nextDueDate || '—'" />
             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint">
               <CalendarRange :size="17" class="text-brand" />
             </div>
@@ -165,7 +157,7 @@
           class="lg:col-span-2"
           index="03"
           title="Quotes waiting for you"
-          hint="Every quote is within the fair-price range &mdash; accept, ask a question or decline."
+          hint="Accept, ask a question or decline — on the quote page."
         >
           <template #action>
             <button
@@ -179,7 +171,13 @@
 
           <DesignCard class="overflow-hidden">
             <div v-if="overviewQuotes.length" class="divide-y divide-line">
-              <div v-for="quote in overviewQuotes" :key="`${quote.kind}-${quote.id}`" class="flex flex-wrap items-center gap-4 px-5 py-4">
+              <NuxtLink
+                v-for="quote in overviewQuotes"
+                :key="`${quote.kind}-${quote.id}`"
+                :to="`/app/buyer/requests/${quote.id}`"
+                data-test="overview-quote-row"
+                class="flex flex-wrap items-center gap-4 px-5 py-4 transition-colors hover:bg-paper-2"
+              >
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-brand">{{ quote.reference }}</span>
@@ -187,37 +185,15 @@
                   </div>
                   <div class="mt-1 truncate text-sm font-bold text-ink">{{ quote.title }}</div>
                   <div class="mt-0.5 text-[10px] text-ink-3">
-                    {{ quote.holder ? `Held by ${quote.holder}` : 'With your manager' }}<template v-if="quote.readyText"> &middot; Ready {{ quote.readyText }}</template>
+                    {{ quote.holder ? `With ${quote.holder}` : 'With your manager' }}<template v-if="quote.readyText"> &middot; Ready {{ quote.readyText }}</template>
                   </div>
                 </div>
                 <div class="text-right">
                   <div class="font-mono text-[13px] font-semibold text-ink">{{ quote.total !== null ? money(quote.total) : 'Pricing' }}</div>
                   <div v-if="quote.perPiece !== null" class="font-mono text-[10px] text-ink-3">{{ money(quote.perPiece) }}/pc</div>
                 </div>
-                <div class="flex w-full shrink-0 gap-2 sm:w-auto">
-                  <button
-                    type="button"
-                    class="press-key flex-1 rounded-xl bg-brand px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-brand-deep sm:flex-none"
-                    @click="scrollTo('#quotes')"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    class="flex-1 rounded-xl border border-line-strong px-3 py-2 text-[11px] font-bold text-ink-2 hover:bg-paper-2 sm:flex-none"
-                    @click="scrollTo('#quotes')"
-                  >
-                    Counter
-                  </button>
-                  <button
-                    type="button"
-                    class="flex-1 rounded-xl border border-line-strong px-3 py-2 text-[11px] font-bold text-red hover:bg-paper-2 sm:flex-none"
-                    @click="scrollTo('#quotes')"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
+                <ArrowRight :size="14" class="shrink-0 text-ink-3" />
+              </NuxtLink>
             </div>
 
             <DesignEmptyNote
@@ -348,9 +324,6 @@
           hint="Price, date and job updates"
         >
           <DesignCard class="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p class="max-w-[36ch] text-sm leading-relaxed text-ink-2">
-              Every price update, approval and stage change is recorded in your notification feed.
-            </p>
             <NuxtLink
               to="/notifications"
               class="inline-flex items-center gap-1.5 rounded-xl border border-line-strong px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-paper-2"
@@ -508,7 +481,7 @@ const filteredSummaries = computed(() => {
 })
 
 const overviewQuotes = computed(() =>
-  filteredSummaries.value.filter(quote => quote.total !== null && !quote.muted).slice(0, 3),
+  filteredSummaries.value.filter(quote => quote.kind === 'quote_request' && !quote.muted).slice(0, 3),
 )
 const draftSummaries = computed(() => filteredSummaries.value.filter(quote => quote.kind === 'draft'))
 
@@ -556,7 +529,7 @@ const approvals = computed<ApprovalItem[]>(() => {
         reference: `Quote #${response.id}`,
         oldValue: formatKSh(Number(response.price_updated_old_total ?? 0), 0),
         newValue: formatKSh(Number(response.price_updated_new_total ?? response.price ?? 0), 0),
-        reason: 'Your print partner updated the price — acknowledge it to keep moving.',
+        reason: 'Your manager updated the price — acknowledge it to keep moving.',
         target: '#quotes',
         link: response.request_id ? `/app/buyer/requests/${response.request_id}` : undefined,
       })

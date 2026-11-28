@@ -29,8 +29,10 @@ function stageTone(job: ManagerJobRow) {
   return 'bg-mint text-brand-deep'
 }
 
+/* H1 (audit): the row renders the server's next action only — the frontend
+   never invents workflow state. */
 function nextAction(job: ManagerJobRow) {
-  return job.timing?.next_action || (job.payment_confirmed ? 'Assign a printer' : 'Waiting for payment')
+  return job.timing?.next_action || ''
 }
 
 function dueLabel(job: ManagerJobRow) {
@@ -56,8 +58,6 @@ onMounted(() => {
           index="MJ"
           kicker="Manager desk"
           title="Jobs"
-          subtitle="Every paid job in one list."
-          description="Open a job to see its full card, workflow, artwork, settlement and next action."
         />
       </div>
 
@@ -114,7 +114,7 @@ onMounted(() => {
                     <p class="mt-0.5 truncate text-[12px] text-ink-2">
                       {{ job.client_name || 'Client' }}<span v-if="job.assigned_shop_name && job.assigned_shop_name !== 'Awaiting assignment'"> · {{ job.assigned_shop_name }}</span>
                     </p>
-                    <p class="mt-1 text-[12px] font-medium text-ink-2">{{ nextAction(job) }}</p>
+                    <p v-if="nextAction(job)" class="mt-1 text-[12px] font-medium text-ink-2">{{ nextAction(job) }}</p>
                   </div>
                   <div class="flex shrink-0 flex-col items-end gap-1 text-right">
                     <p class="flex items-center gap-1 font-mono text-[10px] tracking-[0.06em] text-ink-2">

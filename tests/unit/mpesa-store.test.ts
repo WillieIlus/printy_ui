@@ -120,7 +120,7 @@ describe('mpesa checkout store', () => {
     expect(store.phase).toBe('pending')
   })
 
-  it('initiate that cannot reach M-Pesa surfaces an error distinct from a declined payment', async () => {
+  it('initiate that cannot reach the API says nothing was sent — and only then', async () => {
     apiMock.mockRejectedValue(new Error('network down'))
     const store = useMpesaStore()
 
@@ -128,7 +128,31 @@ describe('mpesa checkout store', () => {
 
     expect(store.phase).toBe('error')
     expect(store.errorMessage).toContain("couldn't reach M-Pesa")
+    expect(store.errorMessage).toContain('Nothing was sent to your phone')
     expect(store.paymentId).toBeNull()
+  })
+
+  it('a backend rejection shows the backend message, not a network claim', async () => {
+    apiMock.mockRejectedValue({ statusCode: 400, data: { detail: 'That phone number cannot receive M-Pesa requests.' } })
+    const store = useMpesaStore()
+
+    await store.initiate('254712345678', 1250)
+
+    expect(store.phase).toBe('error')
+    expect(store.errorMessage).toBe('That phone number cannot receive M-Pesa requests.')
+    expect(store.errorMessage).not.toContain("couldn't reach")
+  })
+
+  it('a server failure never claims whether money moved', async () => {
+    apiMock.mockRejectedValue({ statusCode: 502, data: { detail: 'Bad gateway' } })
+    const store = useMpesaStore()
+
+    await store.initiate('254712345678', 1250)
+
+    expect(store.phase).toBe('error')
+    expect(store.errorMessage).toContain('did not finish starting')
+    expect(store.errorMessage).toContain('Check your M-Pesa messages')
+    expect(store.errorMessage.toLowerCase()).not.toContain('no payment was taken')
   })
 
   it('an already-confirmed initiate response renders as paid with a receipt', async () => {

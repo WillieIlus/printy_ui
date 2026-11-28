@@ -86,4 +86,16 @@ describe('BuyerJobsListView', () => {
     expect(wrapper.text()).toContain('No jobs here yet')
     expect(wrapper.find('[data-test="buyer-job-row"]').exists()).toBe(false)
   })
+
+  it('lists active jobs before delivered ones on the default view (audit D)', async () => {
+    const wrapper = await mountList([
+      job({ id: 42, job_code: 'MJ-42', current_stage_key: 'delivered', current_stage: 'Delivered', state: 'delivered' }),
+      job({ id: 43, job_code: 'MJ-43' }),
+    ])
+
+    const rows = wrapper.findAll('[data-test="buyer-job-row"]')
+    expect(rows.map(row => row.text().includes('MJ-43'))).toEqual([true, false])
+    // And the delivered row is clearly labelled complete, not "waiting".
+    expect(rows[1]!.text()).toContain('Completed')
+  })
 })

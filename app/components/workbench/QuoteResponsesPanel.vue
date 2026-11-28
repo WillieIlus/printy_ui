@@ -38,6 +38,7 @@
         >
           <div class="flex items-center gap-2">
             <span class="font-mono2 text-[10.5px] font-semibold uppercase tracking-[0.12em]">Quote #{{ response.id }}</span>
+            <span v-if="response.holder" class="truncate text-[11.5px] font-semibold tracking-tight">{{ response.holder }}</span>
             <span class="rounded-full px-2 py-[2px] font-mono2 text-[8.5px] font-semibold uppercase tracking-[0.1em]" :style="statusStyle(response.status)">
               {{ statusLabel(response.status) }}
             </span>
@@ -464,6 +465,8 @@ async function onPaid() {
   if (paidId != null) {
     messageFor.value = paidId
     message.value = 'Payment confirmed — your job is now being prepared.'
+    // Audit H3: a paid quote stops competing with work that is still pending.
+    expanded.value = expanded.value.filter(id => id !== paidId)
   }
   await store.fetch()
 }

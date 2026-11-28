@@ -27,6 +27,7 @@
           :item="nextItem"
           :job-id="focusJob.id"
           role="manager"
+          link-only
           :card-target="`/app/manager/jobs/${focusJob.id}`"
           :current-stage="currentStage"
           :overdue="nextItem?.overdue_level !== 'none'"
@@ -62,6 +63,40 @@
             <p class="font-medium text-ink">Nothing is waiting to be quoted.</p>
             <p class="mx-auto mt-1.5 max-w-[44ch] text-[12.5px] leading-relaxed text-ink-2">
               New client requests land here the moment they reach you.
+            </p>
+          </DesignCard>
+        </DesignManagerSection>
+
+        <DesignManagerSection id="attention" index="02" title="Needs you" hint="paid jobs waiting for dispatch">
+          <div v-if="attentionJobs.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <NuxtLink
+              v-for="job in attentionJobs"
+              :key="job.id"
+              :to="`/app/manager/jobs/${job.id}`"
+              class="group flex flex-col rounded-2xl border border-line bg-card p-5 shadow-card transition-colors hover:border-brand/60"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[10px] font-semibold tracking-[0.14em] text-brand">{{ job.job_reference || job.reference }}</span>
+                <span class="rounded-full px-2 py-[2px] font-mono text-[8.5px] tracking-[0.1em] uppercase" :style="attentionChip">{{ job.payment_status.replace(/_/g, ' ') }}</span>
+              </div>
+              <div class="mt-2 text-[15px] font-bold leading-snug tracking-tight">{{ attentionTitle(job) }}</div>
+              <p class="mt-2.5 text-[12px] leading-relaxed text-ink-2">{{ attentionLine(job) }}</p>
+              <DesignWorkflowRail
+                class="mt-3.5"
+                :stages="workflowStages(job)"
+                :current-note="job.timing?.stage_label || ''"
+                :aria-label="`Workflow for ${job.job_reference || job.reference}`"
+              />
+              <div class="mt-auto flex items-center gap-1.5 pt-3 font-mono text-[9.5px] tracking-[0.16em] text-ink-3 uppercase transition-colors group-hover:text-brand">
+                Open job <ChevronRight :size="11" />
+              </div>
+            </NuxtLink>
+          </div>
+
+          <DesignCard v-else class="p-8 text-center">
+            <p class="font-medium text-ink">Nothing is waiting on you right now.</p>
+            <p class="mx-auto mt-1.5 max-w-[44ch] text-[12.5px] leading-relaxed text-ink-2">
+              Once a client's payment confirms, the job appears here ready for dispatch to the production shop.
             </p>
           </DesignCard>
         </DesignManagerSection>
@@ -153,7 +188,7 @@
 
         <!-- B1.1 — the same live calculator the client sees, in price-only mode: a
              manager prices a job but cannot open a client quote draft from here. -->
-        <DesignManagerSection id="calculator" index="02" title="Live price calculator" hint="printed prices, straight from the network">
+        <DesignManagerSection id="calculator" index="03" title="Live price calculator" hint="printed prices, straight from the network">
           <template #action>
             <button
               type="button"
@@ -173,40 +208,6 @@
           <p v-else class="rounded-2xl border border-line bg-card px-4 py-3 text-[12.5px] leading-relaxed text-ink-2">
             Price a job without leaving your queue. Open the calculator when you need it.
           </p>
-        </DesignManagerSection>
-
-        <DesignManagerSection id="attention" index="03" title="Needs you" hint="paid jobs waiting for dispatch">
-          <div v-if="attentionJobs.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <NuxtLink
-              v-for="job in attentionJobs"
-              :key="job.id"
-              :to="`/app/manager/jobs/${job.id}`"
-              class="group flex flex-col rounded-2xl border border-line bg-card p-5 shadow-card transition-colors hover:border-brand/60"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-[10px] font-semibold tracking-[0.14em] text-brand">{{ job.job_reference || job.reference }}</span>
-                <span class="rounded-full px-2 py-[2px] font-mono text-[8.5px] tracking-[0.1em] uppercase" :style="attentionChip">{{ job.payment_status.replace(/_/g, ' ') }}</span>
-              </div>
-              <div class="mt-2 text-[15px] font-bold leading-snug tracking-tight">{{ attentionTitle(job) }}</div>
-              <p class="mt-2.5 text-[12px] leading-relaxed text-ink-2">{{ attentionLine(job) }}</p>
-              <DesignWorkflowRail
-                class="mt-3.5"
-                :stages="workflowStages(job)"
-                :current-note="job.timing?.stage_label || ''"
-                :aria-label="`Workflow for ${job.job_reference || job.reference}`"
-              />
-              <div class="mt-auto flex items-center gap-1.5 pt-3 font-mono text-[9.5px] tracking-[0.16em] text-ink-3 uppercase transition-colors group-hover:text-brand">
-                Open dispatch <ChevronRight :size="11" />
-              </div>
-            </NuxtLink>
-          </div>
-
-          <DesignCard v-else class="p-8 text-center">
-            <p class="font-medium text-ink">Nothing is waiting on you right now.</p>
-            <p class="mx-auto mt-1.5 max-w-[44ch] text-[12.5px] leading-relaxed text-ink-2">
-              Once a client's payment confirms, the job appears here ready for dispatch to the production shop.
-            </p>
-          </DesignCard>
         </DesignManagerSection>
 
         <section class="grid gap-4 sm:grid-cols-2">
@@ -356,8 +357,18 @@ import { buildWorkflowPanel, toNextActionItem } from '~/utils/design/next-action
 
 const auth = useAuthStore()
 const m = useManagerStore()
-const focusJob = computed(() => m.jobs.find((job) => job.next_step?.is_mine) ?? m.jobs[0] ?? null)
-const nextItem = computed(() => (focusJob.value ? toNextActionItem(focusJob.value, 'manager') : null))
+/* H7 (audit): the focus job is the first job actually waiting on this manager —
+   never a completed job, which would leave the black block empty while
+   actionable work sits below the fold. */
+const managerItems = computed(() => m.jobs.map(job => ({ job, item: toNextActionItem(job, 'manager') })))
+const focus = computed(() => {
+  const items = managerItems.value
+  return items.find(entry => entry.item.is_mine && !entry.item.completed)
+    ?? items.find(entry => !entry.item.completed)
+    ?? null
+})
+const focusJob = computed(() => focus.value?.job ?? null)
+const nextItem = computed(() => focus.value?.item ?? null)
 const currentStage = computed(() => String(focusJob.value?.timing?.current_stage || focusJob.value?.next_step?.current_stage || ''))
 const focusPanel = computed(() => {
   const job = focusJob.value

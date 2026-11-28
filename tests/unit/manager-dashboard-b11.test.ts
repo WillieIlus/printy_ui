@@ -110,4 +110,46 @@ describe('ManagerView — B1.1 waiting queue and live calculator', () => {
     expect(calls).toContain('/dashboard/partner/production-shops/')
     expect(calls).toContain('/dashboard/partner/market-rates/')
   })
+
+  it('focuses the first actionable job and links the next step instead of doing job work (audit B/H7)', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/dashboard/partner/quotes/') return Promise.resolve([])
+      if (path === '/dashboard/partner/jobs/') {
+        return Promise.resolve([
+          makeJob({ id: 1, status: 'completed', next_step: { current_stage: 'completed', stage_label: 'Completed', owner_role: 'none', is_mine: false, overdue_level: 'none', next_action: { key: 'none', label: 'No action needed', target: null } } }),
+          makeJob({ id: 2, status: 'in_production', next_step: { current_stage: 'production', stage_label: 'Production', owner_role: 'manager', is_mine: true, overdue_level: 'none', next_action: { key: 'dispatch_job', label: 'Assign a printer', target: `/app/manager/jobs/2` } } }),
+        ])
+      }
+      if (path === '/calculator/config/') return Promise.resolve({ products: [], default_product: null })
+      return Promise.resolve({ results: [] })
+    })
+    const wrapper = await mountDashboard([])
+    await flushPromises()
+
+    const block = wrapper.find('[data-test="floating-next-step"]')
+    expect(block.exists()).toBe(true)
+    expect(block.text()).toContain('Assign a printer')
+    // Overview never performs the action; the card links to the job detail.
+    expect(block.find('[data-test="floating-next-step-action"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="floating-next-step-link"]').exists()).toBe(true)
+  })
 })
+
+function makeJob(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    reference: 'MJ-1',
+    job_reference: 'MJ-1',
+    title: 'Business cards',
+    status: 'in_production',
+    payment_status: 'paid',
+    payment_confirmed: true,
+    artwork_uploaded: true,
+    artwork_missing: false,
+    can_dispatch: true,
+    client_name: 'Alfajiri',
+    timing: { stage_label: 'Production', is_late: false, due_date: null, next_action: 'Assign a printer' },
+    dispatchable: true,
+    ...overrides,
+  }
+}

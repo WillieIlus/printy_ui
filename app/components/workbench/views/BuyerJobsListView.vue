@@ -22,12 +22,18 @@ const store = useTrackedJobsStore()
 
 const filter = ref<'all' | 'needs' | 'progress' | 'done'>('all')
 
+function isDelivered(job: TrackedJob): boolean {
+  return job.current_stage_key === 'delivered'
+}
+
+/* Audit D/H9: attention first. On the default list, active jobs come first and
+   delivered jobs fold below them instead of interleaving by due date. */
 const jobs = computed(() => {
   const items = store.lateFirst
-  if (filter.value === 'needs') return items.filter(job => job.next_step?.is_mine && job.current_stage_key !== 'delivered')
-  if (filter.value === 'progress') return items.filter(job => job.current_stage_key !== 'delivered')
-  if (filter.value === 'done') return items.filter(job => job.current_stage_key === 'delivered')
-  return items
+  if (filter.value === 'needs') return items.filter(job => job.next_step?.is_mine && !isDelivered(job))
+  if (filter.value === 'progress') return items.filter(job => !isDelivered(job))
+  if (filter.value === 'done') return items.filter(job => isDelivered(job))
+  return [...items.filter(job => !isDelivered(job)), ...items.filter(job => isDelivered(job))]
 })
 
 function stageTone(job: TrackedJob) {
@@ -74,7 +80,6 @@ onMounted(() => {
         index="MJ"
         kicker="Buyer desk"
         title="My jobs"
-        description="Every paid job in one list. Open a job to see its full detail, artwork and next action."
       />
 
       <div class="flex flex-wrap gap-2" role="tablist" aria-label="Filter jobs">

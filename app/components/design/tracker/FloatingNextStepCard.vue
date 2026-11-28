@@ -19,6 +19,9 @@ const props = withDefaults(defineProps<{
   overdue?: boolean
   cardTarget?: string
   embedded?: boolean
+  /** Overview mode (audit B): the dashboard shows the action and links to the
+   *  job detail; it never performs job work in place. */
+  linkOnly?: boolean
 }>(), {
   jobId: null,
   currentStage: '',
@@ -26,6 +29,7 @@ const props = withDefaults(defineProps<{
   overdue: false,
   cardTarget: '',
   embedded: false,
+  linkOnly: false,
 })
 
 const emit = defineEmits<{ updated: [] }>()
@@ -87,7 +91,7 @@ async function perform() {
         </p>
 
         <button
-          v-if="performable"
+          v-if="performable && !props.linkOnly"
           type="button"
           data-test="floating-next-step-action"
           class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-white shadow-brand transition-all hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50"
@@ -100,8 +104,8 @@ async function perform() {
         </button>
 
         <NuxtLink
-          v-else-if="target"
-          :to="target"
+          v-else-if="props.linkOnly ? props.cardTarget : target"
+          :to="props.linkOnly ? props.cardTarget : target"
           data-test="floating-next-step-link"
           class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-white shadow-brand transition-all hover:bg-brand-deep"
         >
@@ -122,7 +126,7 @@ async function perform() {
         <p v-if="actionError" data-test="floating-next-step-error" class="mt-3 text-[11.5px] text-red">{{ actionError }}</p>
         <p v-if="actionNotice" data-test="floating-next-step-notice" class="mt-3 text-[11.5px] text-green">{{ actionNotice }}</p>
 
-        <p class="mt-3 flex items-center justify-center gap-1.5 text-center text-[12px] text-paper/45">
+        <p v-if="item.reassurance" class="mt-3 flex items-center justify-center gap-1.5 text-center text-[12px] text-paper/45">
           {{ item.reassurance }}
         </p>
 
@@ -132,7 +136,7 @@ async function perform() {
           data-test="floating-next-step-card-link"
           class="mt-3 flex items-center justify-center gap-1.5 text-center font-mono text-[10px] font-semibold tracking-[0.1em] text-brand-bright uppercase underline underline-offset-4"
         >
-          Open the job card
+          Open job
         </NuxtLink>
       </div>
     </div>

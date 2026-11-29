@@ -99,7 +99,7 @@ export function summarizeBuyerItem(item: BuyerQuoteItem): BuyerQuoteDisplay {
       (snapshot.title as string | undefined)
       ?? snapshot.product_name as string | undefined
       ?? qr.source_draft_reference
-      ?? 'Quote request'
+      ?? 'Quote'
     const specSummary = (qr.spec_summary ?? []).map((row) => {
       const parts = [row.title || row.product_name, row.spec_text, row.quantity ? `${row.quantity.toLocaleString()} pcs` : '']
       return parts.filter(Boolean).join(' · ')
@@ -133,7 +133,7 @@ export function summarizeBuyerItem(item: BuyerQuoteItem): BuyerQuoteDisplay {
   const snapshot = (draft.pricing_snapshot ?? {}) as Partial<ClientQuoteSnapshot>
   const rawQty = (draft.calculator_inputs_snapshot ?? {}).quantity
   const quantity = typeof rawQty === 'number' ? rawQty : snapshot.quantity
-  const productName = snapshot.product_name ?? draft.title ?? 'Draft'
+  const productName = snapshot.product_name ?? draft.title ?? 'Saved quote'
   const specSummary = [
     [productName, snapshot.finished_size, snapshot.paper_name, snapshot.sides === 'double' ? 'Double sided' : snapshot.sides === 'single' ? 'Single sided' : '']
       .filter(Boolean)

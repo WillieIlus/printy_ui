@@ -42,10 +42,12 @@ describe('Design nav (Phase 3)', () => {
 
   it('derives the buyer nav for the client design role, including the adopted instant-price route', () => {
     const sections = designNavFor(clientUser)
-    const labels = sections.flatMap(section => section.items.map(item => item.label))
-    expect(labels).toContain('Overview')
+    const items = sections.flatMap(section => section.items)
+    const labels = items.map(item => item.label)
+    expect(labels).toContain('My quotes')
     expect(labels).toContain('Track a job')
-    expect(sections.flatMap(section => section.items).some(item => item.href === '/quote')).toBe(true)
+    expect(items.some(item => item.label === 'My quotes' && item.href === '/app/buyer')).toBe(true)
+    expect(items.some(item => item.href === '/quote')).toBe(true)
   })
 
   it('derives the manager nav for the partner design role', () => {

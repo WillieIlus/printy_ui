@@ -165,7 +165,7 @@
           class="lg:col-span-2"
           index="03"
           title="Quotes waiting for you"
-          hint="Every quote is within the fair-price range &mdash; accept, ask a question or decline."
+          hint="Every quote is within the fair-price range &mdash; open it with Review to accept, ask a question or decline."
         >
           <template #action>
             <button
@@ -195,26 +195,20 @@
                   <div v-if="quote.perPiece !== null" class="font-mono text-[10px] text-ink-3">{{ money(quote.perPiece) }}/pc</div>
                 </div>
                 <div class="flex w-full shrink-0 gap-2 sm:w-auto">
+                  <NuxtLink
+                    v-if="quote.kind === 'quote_request'"
+                    :to="`/app/buyer/requests/${quote.id}`"
+                    class="press-key flex-1 rounded-xl bg-brand px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-brand-deep sm:flex-none"
+                  >
+                    Review
+                  </NuxtLink>
                   <button
+                    v-else
                     type="button"
                     class="press-key flex-1 rounded-xl bg-brand px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-brand-deep sm:flex-none"
-                    @click="scrollTo('#quotes')"
+                    @click="continueDraft(quote.reference)"
                   >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    class="flex-1 rounded-xl border border-line-strong px-3 py-2 text-[11px] font-bold text-ink-2 hover:bg-paper-2 sm:flex-none"
-                    @click="scrollTo('#quotes')"
-                  >
-                    Counter
-                  </button>
-                  <button
-                    type="button"
-                    class="flex-1 rounded-xl border border-line-strong px-3 py-2 text-[11px] font-bold text-red hover:bg-paper-2 sm:flex-none"
-                    @click="scrollTo('#quotes')"
-                  >
-                    Decline
+                    Edit quote
                   </button>
                 </div>
               </div>
@@ -256,7 +250,7 @@
         id="quotes"
         index="04"
         title="Quotes"
-        hint="Quotes from your manager, quotes being matched, and drafts you are still building."
+        hint="Quotes from your manager, quotes being matched, and saved quotes you are still building."
       >
         <template #action>
           <button
@@ -307,7 +301,7 @@
         </DesignCard>
 
         <DesignCard v-if="draftSummaries.length" class="mt-4 overflow-hidden">
-          <div class="border-b border-line px-5 py-3 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-3">Quote drafts</div>
+          <div class="border-b border-line px-5 py-3 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-3">Saved quotes</div>
           <div class="divide-y divide-line">
             <div v-for="draft in draftSummaries" :key="`draft-${draft.id}`" class="flex flex-wrap items-center gap-3 px-5 py-4">
               <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-paper-2"><FileText :size="16" class="text-ink-3" /></div>
@@ -317,7 +311,7 @@
               </div>
               <span class="font-mono text-xs font-semibold text-ink-2">{{ draft.total !== null ? money(draft.total) : 'Price locked' }}</span>
               <button type="button" class="inline-flex items-center gap-1 rounded-xl border border-line-strong px-3 py-2 text-[11px] font-bold text-ink hover:bg-paper-2" @click="continueDraft(draft.reference)">
-                Send quote <ArrowRight :size="12" />
+                Edit quote <ArrowRight :size="12" />
               </button>
             </div>
           </div>

@@ -216,7 +216,7 @@ const theme = computed(() => {
 })
 
 const clientNavItems: NavItem[] = [
-  { key: 'overview', label: 'Overview', to: '/app/buyer', icon: LayoutDashboard },
+  { key: 'overview', label: 'My quotes', to: '/app/buyer', icon: LayoutDashboard },
   { key: 'quotes', label: 'My Quotes', to: '/app/buyer#quotes', hash: '#quotes', icon: FileText },
   { key: 'jobs', label: 'Active Jobs', to: '/app/buyer/jobs', icon: Briefcase },
   { key: 'payments', label: 'Payments', to: '/app/buyer#payments', hash: '#payments', icon: CreditCard },

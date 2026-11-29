@@ -58,7 +58,7 @@ const managerName = computed(() => request.value?.assigned_manager?.display_name
 
 async function load() {
   if (!props.orderId) {
-    error.value = 'That order link is missing a valid reference.'
+    error.value = 'That quote link is missing a valid reference.'
     loading.value = false
     return
   }
@@ -67,7 +67,7 @@ async function load() {
   try {
     request.value = await api<RequestDetail>(API.client.request(props.orderId))
   } catch (caught) {
-    error.value = getApiErrorMessage(caught, "We couldn't open that order.")
+    error.value = getApiErrorMessage(caught, "We couldn't open that quote.")
   } finally {
     loading.value = false
   }
@@ -156,14 +156,14 @@ watch(() => props.orderId, load)
 <template>
   <DesignBuyerSurface>
     <div class="mx-auto flex w-full max-w-[1080px] flex-col gap-6 pb-40">
-      <DesignLoading v-if="loading" label="Opening your order…" />
-      <DesignAlert v-else-if="error" tone="error" title="We couldn't open that order">{{ error }}</DesignAlert>
+      <DesignLoading v-if="loading" label="Opening your quote…" />
+      <DesignAlert v-else-if="error" tone="error" title="We couldn't open that quote">{{ error }}</DesignAlert>
 
       <template v-else-if="request">
         <DesignBuyerPageHeader
           index="OR"
           kicker="Buyer desk"
-          title="Your order"
+          title="Your quote"
           :description="`${request.request_reference} · ${request.status_label}`"
         >
           <template #actions>

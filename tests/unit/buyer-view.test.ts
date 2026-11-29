@@ -107,7 +107,7 @@ describe('BuyerView — law 7.3 one page, one tab', () => {
     expect(rows[0]!.text()).toContain('Kaskazini Solutions')
   })
 
-  it('shows one honest Review link for a pending quote instead of fake Accept/Counter/Decline buttons', async () => {
+  it('routes a pending quote to the quote detail page instead of fake Accept/Counter/Decline buttons', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const pendingQuote = {
@@ -137,11 +137,12 @@ describe('BuyerView — law 7.3 one page, one tab', () => {
     })
     await flushPromises()
 
-    // The dashboard routes the buyer to the quote detail page, where the real
-    // accept/counter/decline actions (QuoteResponsesPanel) live.
+    // The dashboard routes the buyer to the quote detail page (the overview
+    // row itself is the link), where the real accept/counter/decline actions
+    // (QuoteResponsesPanel) live.
     const review = wrapper.find('a[href="/app/buyer/requests/42"]')
     expect(review.exists()).toBe(true)
-    expect(review.text()).toContain('Review')
+    expect(review.attributes('data-test')).toBe('overview-quote-row')
 
     // ...and the dashboard itself offers no verb-labeled action buttons.
     const buttonTexts = wrapper.findAll('button').map((button) => button.text().trim())
@@ -190,7 +191,7 @@ describe('BuyerView — law 7.3 one page, one tab', () => {
     expect(useWorkflowStore(pinia).buyerQuoteOpen).toBe(true)
   })
 
-  it('labels both draft controls "Edit quote" and opens the editor rather than sending', async () => {
+  it('labels the saved-quotes draft control "Edit quote" and opens the editor rather than sending', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     apiMock.mockImplementation((url: string) => {
@@ -221,12 +222,12 @@ describe('BuyerView — law 7.3 one page, one tab', () => {
     })
     await flushPromises()
 
-    // Both the overview row and the "Saved quotes" card offer the same honest label.
+    // Drafts render only in the "Saved quotes" card; its control must not promise a send.
     const editButtons = wrapper.findAll('button').filter(button => button.text().trim() === 'Edit quote')
-    expect(editButtons).toHaveLength(2)
+    expect(editButtons).toHaveLength(1)
 
-    // The first one is the overview row, which carries the draft reference DR-12.
-    expect(editButtons[0]!.element.parentElement?.parentElement?.textContent).toContain('DR-12')
+    // The control sits on the row that carries the draft reference DR-12.
+    expect(editButtons[0]!.element.parentElement?.textContent).toContain('DR-12')
 
     const buttonTexts = wrapper.findAll('button').map(button => button.text().trim())
     expect(buttonTexts).not.toContain('Send quote')

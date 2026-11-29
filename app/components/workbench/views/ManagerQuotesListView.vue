@@ -64,8 +64,6 @@ onMounted(() => {
           index="MQ"
           kicker="Manager desk"
           title="Quotes"
-          subtitle="Every quote request in one list."
-          description="Open a quote to price it, review artwork, add production options or send it to the client."
         >
           <template #actions>
             <button

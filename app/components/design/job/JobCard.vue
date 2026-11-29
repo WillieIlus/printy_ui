@@ -49,9 +49,9 @@
         <h2 data-test="job-card-title" class="text-[24px] font-semibold leading-tight tracking-tight text-[#201C18] sm:text-[28px]">
           {{ job.title }}
         </h2>
-        <p data-test="job-card-owner" class="mt-2.5 text-[13px] leading-relaxed text-[#524B40]">
-          <span class="font-semibold text-[#201C18]">Next up: {{ viewerOwnerLabel(job.owner.role, props.viewerRole) || job.owner.label || waitingOnLabel(job.owner.role, props.viewerRole) }}</span>
-          <span class="ml-1">{{ ownerExplanation(job.owner.role, props.viewerRole) }}</span>
+        <p v-if="ownerLine" data-test="job-card-owner" class="mt-2.5 text-[13px] leading-relaxed text-[#524B40]">
+          <span class="font-semibold text-[#201C18]">{{ ownerLine }}</span>
+          <span v-if="ownerLineNote" class="ml-1">{{ ownerLineNote }}</span>
         </p>
 
         <div v-if="job.manager || job.client || job.shop" data-test="job-card-parties" class="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#726A5E]">
@@ -83,7 +83,7 @@
       <section
         v-if="isOwner"
         data-test="job-card-primary"
-        class="relative mt-5 overflow-hidden rounded-2xl border border-[#0D5C57]/30 bg-[#0D5C57] p-5 text-white shadow-[0_18px_36px_-24px_rgba(13,92,87,0.8)] sm:p-6"
+        class="relative mt-5 overflow-hidden rounded-2xl border border-[#201C18]/30 bg-[#201C18] p-5 text-white shadow-[0_18px_36px_-24px_rgba(32,28,24,0.8)] sm:p-6"
       >
         <div class="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
         <div class="relative">
@@ -100,78 +100,92 @@
             Due {{ dueLabel }}
           </p>
 
-          <label v-if="needsShop" class="mt-4 block text-left">
-            <span class="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-white/55">Assign a printer</span>
-            <select
-              v-model.number="selectedShopId"
-              data-test="job-card-shop-select"
-              class="mt-1 w-full rounded-xl border border-white/20 bg-[#0A4844] px-3 py-2.5 text-[13px] text-white focus:border-white/50 focus:outline-none"
-            >
-              <option v-if="!props.shopOptions.length" :value="null">No printer shops available</option>
-              <option v-for="shop in props.shopOptions" :key="shop.id" :value="shop.id">
-                {{ shop.name }}<template v-if="shop.location">, {{ shop.location }}</template>
-              </option>
-            </select>
-          </label>
+          <template v-if="!props.overview">
+            <label v-if="needsShop" class="mt-4 block text-left">
+              <span class="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-white/55">Assign a printer</span>
+              <select
+                v-model.number="selectedShopId"
+                data-test="job-card-shop-select"
+                class="mt-1 w-full rounded-xl border border-white/20 bg-[#0A4844] px-3 py-2.5 text-[13px] text-white focus:border-white/50 focus:outline-none"
+              >
+                <option v-if="!props.shopOptions.length" :value="null">No printer shops available</option>
+                <option v-for="shop in props.shopOptions" :key="shop.id" :value="shop.id">
+                  {{ shop.name }}<template v-if="shop.location">, {{ shop.location }}</template>
+                </option>
+              </select>
+            </label>
 
-          <button
-            v-if="performable"
-            type="button"
-            data-job-card-primary-action="true"
-            :data-test="job.next_action.code === 'confirm_delivery' ? 'confirm-delivery' : 'job-card-primary-action'"
-            class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#0D5C57] shadow-sm transition-all hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="actionBusy || (needsShop && !selectedShopId)"
-            @click="runPrimary"
-          >
-            <component :is="getIcon(actionBusy ? 'Loader2' : 'ArrowRight')" :class="actionBusy ? 'h-4 w-4 animate-spin' : 'h-4 w-4'" :stroke-width="2" />
-            {{ actionBusy ? 'Working...' : job.next_action.label }}
-          </button>
+            <button
+              v-if="performable"
+              type="button"
+              data-job-card-primary-action="true"
+              :data-test="job.next_action.code === 'confirm_delivery' ? 'confirm-delivery' : 'job-card-primary-action'"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#201C18] shadow-sm transition-all hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="actionBusy || (needsShop && !selectedShopId)"
+              @click="runPrimary"
+            >
+              <component :is="getIcon(actionBusy ? 'Loader2' : 'ArrowRight')" :class="actionBusy ? 'h-4 w-4 animate-spin' : 'h-4 w-4'" :stroke-width="2" />
+              {{ actionBusy ? 'Working...' : job.next_action.label }}
+            </button>
+
+            <NuxtLink
+              v-else-if="fallbackTarget"
+              :to="fallbackTarget"
+              data-job-card-primary-action="true"
+              data-test="job-card-primary-link"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#201C18] shadow-sm transition-all hover:bg-white"
+            >
+              {{ job.next_action.label }}
+              <component :is="getIcon('ArrowRight')" class="h-4 w-4" :stroke-width="2" />
+            </NuxtLink>
+
+            <button
+              v-else
+              type="button"
+              data-job-card-primary-action="true"
+              data-test="job-card-primary-action"
+              class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#201C18] opacity-60"
+              disabled
+              title="Continue in the job workflow."
+            >
+              {{ job.next_action.label }}
+            </button>
+          </template>
 
           <NuxtLink
-            v-else-if="fallbackTarget"
-            :to="fallbackTarget"
-            data-job-card-primary-action="true"
-            data-test="job-card-primary-link"
-            class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#0D5C57] shadow-sm transition-all hover:bg-white"
+            v-else-if="overviewTarget"
+            data-test="job-card-overview-link"
+            class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#201C18] shadow-sm transition-all hover:bg-white"
+            :to="overviewTarget"
           >
-            {{ job.next_action.label }}
+            Open job
             <component :is="getIcon('ArrowRight')" class="h-4 w-4" :stroke-width="2" />
           </NuxtLink>
 
-          <button
-            v-else
-            type="button"
-            data-job-card-primary-action="true"
-            data-test="job-card-primary-action"
-            class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#0D5C57] opacity-60"
-            disabled
-            title="Continue in the job workflow."
-          >
-            {{ job.next_action.label }}
-          </button>
-
-          <p v-if="actionError" data-test="job-card-action-error" class="mt-3 text-[12px] text-[#FFD1CB]">{{ actionError }}</p>
-          <p v-if="actionNotice" data-test="job-card-action-notice" class="mt-3 text-[12px] text-[#CFF3E3]">{{ actionNotice }}</p>
+          <p v-if="!props.overview && actionError" data-test="job-card-action-error" class="mt-3 text-[12px] text-[#FFD1CB]">{{ actionError }}</p>
+          <p v-if="!props.overview && actionNotice" data-test="job-card-action-notice" class="mt-3 text-[12px] text-[#CFF3E3]">{{ actionNotice }}</p>
         </div>
       </section>
 
       <div
-        v-else
+        v-else-if="!isComplete"
         data-test="job-card-waiting"
         class="relative mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-[#0D5C57]/20 bg-[#E6F2F0] px-4 py-3 text-[12.5px] text-[#0D5C57]"
       >
         <span class="h-2 w-2 shrink-0 rounded-full bg-[#0D5C57]" aria-hidden="true" />
         <span class="font-semibold">{{ waitingOnLabel(job.owner.role, props.viewerRole) }}</span>
-        <span class="text-[#0D5C57]/75">{{ ownerExplanation(job.owner.role, props.viewerRole) }}</span>
+        <span v-if="waitingNote" class="text-[#0D5C57]/75">{{ waitingNote }}</span>
       </div>
 
-      <section data-test="job-card-thread" class="relative mt-5 overflow-hidden rounded-2xl border border-[#DDD4C3] bg-[#ECE4D8] shadow-sm">
+      <section
+        v-if="!props.overview"
+        data-test="job-card-thread" class="relative mt-5 overflow-hidden rounded-2xl border border-[#DDD4C3] bg-[#ECE4D8] shadow-sm">
         <div class="border-b border-[#DDD4C3] bg-[#FAF7F2]/80 px-4 py-4 sm:px-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="text-[16px] font-bold tracking-tight text-[#201C18]">Thread</h3>
               <span class="rounded-full bg-[#ECE4D8] px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-[#524B40]">
-                {{ job.thread.length }} events, open
+                {{ job.thread.length }} events
               </span>
             </div>
 
@@ -298,7 +312,7 @@
         </form>
       </section>
 
-      <div class="relative mt-4 flex flex-wrap items-start justify-between gap-3">
+      <div v-if="!props.overview" class="relative mt-4 flex flex-wrap items-start justify-between gap-3">
         <details v-if="job.secondary_actions.length" data-test="job-card-more" class="relative">
           <summary class="inline-flex min-h-[36px] cursor-pointer list-none items-center gap-1.5 rounded-xl border border-[#DDD4C3] bg-[#FAF7F2] px-3 text-[12px] font-semibold text-[#524B40] transition-colors hover:border-[#201C18] hover:text-[#201C18]">
             More
@@ -320,7 +334,7 @@
         <span class="font-mono text-[9px] uppercase tracking-[0.08em] text-[#726A5E]">{{ job.code }}</span>
       </div>
 
-      <footer class="relative mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#DDD4C3] pt-3">
+      <footer v-if="!props.overview" class="relative mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#DDD4C3] pt-3">
         <span class="font-mono text-[10px] uppercase tracking-[0.14em] text-[#726A5E]">
           Stage: {{ job.workflow?.current?.label || stageLabel(job.stage.key) }}
         </span>
@@ -344,10 +358,8 @@ import DesignWorkflowRail from '~/components/design/tracker/WorkflowRail.vue'
 import {
   OBJECT_LABELS,
   normalizeRole,
-  ownerExplanation,
   roleLabel,
   stageLabel,
-  viewerOwnerLabel,
   waitingOnLabel,
   type ViewerRole,
 } from '~/shared/vocabulary'
@@ -366,6 +378,12 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   error?: string
   fallbackTarget?: string
+  /**
+   * Overview mode (audit B): dashboards show attention, not work. The next
+   * action renders as a prominent link to the detail page; no perform button,
+   * no shop choice, no note form, no thread, no secondary actions.
+   */
+  overview?: boolean
   /** Manager dispatch choices. The backend card projection has no shop list. */
   shopOptions?: JobCardShopOption[]
 }>(), {
@@ -374,6 +392,7 @@ const props = withDefaults(defineProps<{
   loading: false,
   error: '',
   fallbackTarget: '',
+  overview: false,
   shopOptions: () => [],
 })
 
@@ -387,12 +406,52 @@ const { api } = useApi()
 
 const job = computed<JobCardJob | null>(() => props.jobs[0] ?? props.card?.jobs?.[0] ?? null)
 const nextAction = computed(() => job.value?.next_action ?? null)
+const isComplete = computed(() => {
+  const j = job.value
+  if (!j) return false
+  return normalizeRole(j.owner.role) === 'none' || Boolean(j.workflow?.completed)
+})
 const isOwner = computed(() => {
   if (!job.value || !nextAction.value) return false
   if (nextAction.value.code === 'none') return false
   return normalizeRole(nextAction.value.actor || job.value.owner.role) === normalizeRole(props.viewerRole)
 })
-const performable = computed(() => isPerformableAction(nextAction.value?.code))
+
+/* One owner line, projected for the viewer (audit A/E): a completed job says
+   so in plain words; the actor's own card carries no "Next up" line (the black
+   block already says "Waiting on you"); otherwise the manager's real name when
+   the buyer is reading. The printer is never named to the buyer. */
+const ownerLine = computed(() => {
+  const j = job.value
+  if (!j) return ''
+  if (isComplete.value) return 'Complete'
+  if (isOwner.value) return ''
+  const owner = normalizeRole(j.owner.role)
+  if (props.viewerRole === 'buyer' && (owner === 'manager' || owner === 'printer')) {
+    return j.manager?.name ? `Waiting on ${j.manager.name}` : waitingOnLabel(j.owner.role, props.viewerRole)
+  }
+  return waitingOnLabel(j.owner.role, props.viewerRole)
+})
+const ownerLineNote = computed(() => {
+  const j = job.value
+  if (!j) return ''
+  if (isComplete.value) return 'Delivered and closed.'
+  const owner = normalizeRole(j.owner.role)
+  if (!isOwner.value && props.viewerRole === 'buyer' && owner === 'printer') return 'Your manager runs production.'
+  return ''
+})
+const waitingNote = computed(() => {
+  const j = job.value
+  if (!j || isComplete.value) return ''
+  const owner = normalizeRole(j.owner.role)
+  if (props.viewerRole === 'buyer' && owner === 'printer') return 'Your manager runs production.'
+  return ''
+})
+const overviewTarget = computed(() => {
+  if (!props.overview) return ''
+  return props.fallbackTarget || (typeof nextAction.value?.params?.target === 'string' ? nextAction.value!.params!.target : '')
+})
+const performable = computed(() => !props.overview && isPerformableAction(nextAction.value?.code))
 const needsShop = computed(() => isDispatchAction(nextAction.value?.code))
 const selectedShopId = ref<number | null>(null)
 const selectedShop = computed(() => props.shopOptions.find(shop => shop.id === selectedShopId.value) ?? null)

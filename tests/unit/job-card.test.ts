@@ -69,7 +69,29 @@ describe('JobCard', () => {
     expect(wrapper.get('[data-test="job-card-code"]').text()).toBe('MJ-12')
     expect(wrapper.get('[data-test="job-card-title"]').text()).toBe('Business cards')
     expect(wrapper.get('[data-test="job-card-stage"]').text()).toContain('Production')
-    expect(wrapper.get('[data-test="job-card-owner"]').text()).toContain('Next up: You')
+    // The actor's own card carries no "Next up" line — the black block below
+    // already says "Waiting on you" (audit A).
+    expect(wrapper.find('[data-test="job-card-owner"]').exists()).toBe(false)
+  })
+
+  it('says a completed job is complete instead of repeating an earlier stage', async () => {
+    const wrapper = await mountCard(job({
+      owner: { role: 'none', label: 'No action needed' },
+      next_action: { code: 'none', label: 'No action needed', actor: 'none' },
+    }))
+    expect(wrapper.get('[data-test="job-card-owner"]').text()).toContain('Complete')
+    expect(wrapper.get('[data-test="job-card-owner"]').text()).toContain('Delivered and closed.')
+    expect(wrapper.text()).not.toContain('Next up')
+    expect(wrapper.find('[data-test="job-card-primary"]').exists()).toBe(false)
+  })
+
+  it('names the manager on a buyer-viewed card waiting on the manager', async () => {
+    const wrapper = await mountCard(job({
+      owner: { role: 'manager', label: 'Waiting on your manager' },
+      next_action: { code: 'none', label: 'Waiting on the manager', actor: 'manager' },
+    }))
+    expect(wrapper.get('[data-test="job-card-owner"]').text()).toContain('Waiting on Dana Manager')
+    expect(wrapper.text()).not.toContain('Next up')
   })
 
   it('renders the seven-stage workflow rail from the server projection', async () => {
@@ -129,7 +151,6 @@ describe('JobCard', () => {
     expect(wrapper.find('[data-test="job-card-primary"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-job-card-primary-action="true"]')).toHaveLength(0)
     expect(wrapper.get('[data-test="job-card-waiting"]').text()).toContain('Waiting on your manager')
-    expect(wrapper.get('[data-test="job-card-waiting"]').text()).toContain('This action belongs to the Manager.')
   })
 
   it('keeps the backend thread order and renders the five-stage vocabulary', async () => {
@@ -331,7 +352,7 @@ describe('JobCard', () => {
     expect(loading.text()).toContain('Loading job card...')
 
     const wrapper = await mountCard(job())
-    expect(wrapper.text()).toContain('events, open')
+    expect(wrapper.text()).toContain('2 events')
     expect(wrapper.text()).not.toContain('\uFFFD')
   })
 })

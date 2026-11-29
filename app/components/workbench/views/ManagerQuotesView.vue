@@ -13,7 +13,6 @@
           kicker="Quote prep"
           title="Quotes"
           subtitle="Choose a printer, set your margin, and send the quote."
-          description="Pick a printer, set your margin, and send the priced quote to your client. Artwork, client and decline details stay on this screen."
         >
           <template #actions>
             <button
@@ -150,6 +149,10 @@
               </p>
             </DesignCard>
 
+            <DesignAlert v-if="quoteSent" tone="success" data-test="quote-sent-state">
+              {{ sentStateNote }}
+            </DesignAlert>
+
             <!-- Artwork the client sent (or declared) before quoting. -->
             <DesignCard
               v-if="m.activeQuote.artwork"
@@ -246,7 +249,7 @@
             <ManagerClientLinkPanel :quote-request-id="m.activeQuote.id" />
 
             <!-- production options -->
-            <DesignCard class="p-5">
+            <DesignCard v-if="!quoteSent" class="p-5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <DesignSectionLabel index="02" tone="brand">Production options</DesignSectionLabel>
                 <button class="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 font-mono text-[9.5px] font-bold tracking-[0.12em] text-white uppercase transition-colors hover:bg-brand-deep disabled:opacity-50" :disabled="m.saving" @click="loadOptions">
@@ -352,6 +355,7 @@
                  shows (printer_total, markup_pct, markup_amount, printy_fee,
                  manager_total_to_client, per_piece) is a server figure. -->
             <ManagerMarginPanel
+              v-if="!quoteSent"
               v-model="markupPct"
               :breakdown="m.pricingPreview?.breakdown"
               :calculating="m.saving"
@@ -361,7 +365,7 @@
             />
 
             <!-- Send to client — the client section that travels with the send. -->
-            <div v-if="!m.activeQuote.on_behalf_of_user_id" class="space-y-2">
+            <div v-if="!quoteSent && !m.activeQuote.on_behalf_of_user_id" class="space-y-2">
               <ManagerSendClientSection
                 v-model:name="sendClient.name"
                 v-model:phone="sendClient.phone"
@@ -379,7 +383,6 @@
               style="border-color: var(--line); background: var(--panel)"
             >
               Client: <span class="font-semibold text-ink">{{ m.activeQuote.client_name || m.activeQuote.customer_name || 'Client' }}</span>
-              · existing client, already linked to this quote.
             </p>
 
             <DesignAlert v-if="actionError" tone="error">
@@ -410,7 +413,7 @@
               </button>
             </div>
 
-            <div class="flex flex-wrap gap-3">
+            <div v-if="!quoteSent" class="flex flex-wrap gap-3">
               <button class="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 font-mono text-[10.5px] font-bold tracking-[0.14em] text-white uppercase transition-colors hover:bg-brand-deep disabled:opacity-50" :disabled="m.saving || !canPrepare" @click="prepare">
                 <Loader2 v-if="m.saving" :size="13" class="animate-spin" /> <FileCheck v-else :size="13" /> Prepare quote
               </button>
@@ -418,7 +421,7 @@
                 <Loader2 v-if="m.saving || sending" :size="13" class="animate-spin" /> <Send v-else :size="13" /> Send to client
               </button>
             </div>
-            <p v-if="!canPrepare" class="mt-2 text-[11px] leading-snug text-ink-2">{{ prepareHint }}</p>
+            <p v-if="!quoteSent && !canPrepare" class="mt-2 text-[11px] leading-snug text-ink-2">{{ prepareHint }}</p>
 
             <div v-if="canDecline" class="mt-4 rounded-2xl border border-line bg-paper-2/50 p-4" data-test="manager-decline">
               <template v-if="!declining">
@@ -545,6 +548,27 @@ const shops = computed<ManagerPricingShop[]>(() => m.pricingPreview?.eligible_sh
 const feeWaived = computed(
   () => Boolean(m.pricingPreview?.breakdown?.fee_waived ?? m.activeQuote?.fee_waived),
 )
+
+/* Audit F: once a quote has been sent it folds — the prep controls give way to
+   one line naming who acts next. The server's status is the only source. */
+const SENT_STATUSES = new Set(['sent', 'accepted', 'paid', 'completed', 'closed'])
+const quoteSent = computed(() => {
+  const quote = m.activeQuote as Record<string, unknown> | undefined
+  if (!quote) return false
+  const raw = String(quote.raw_status ?? '').toLowerCase()
+  const status = String(quote.status ?? '').toLowerCase()
+  return SENT_STATUSES.has(raw) || SENT_STATUSES.has(status)
+})
+const activeClientName = computed(() =>
+  String(m.activeQuote?.client_name || m.activeQuote?.customer_name || '').trim(),
+)
+const sentStateNote = computed(() => {
+  const quote = m.activeQuote as Record<string, unknown> | undefined
+  const status = String(quote?.raw_status ?? quote?.status ?? '').toLowerCase()
+  const name = activeClientName.value || 'your client'
+  if (['accepted', 'paid', 'completed', 'closed'].includes(status)) return `${name} accepted this quote.`
+  return `Sent to ${name}. Waiting on them to accept.`
+})
 
 const quoteSections = computed(() => sectionsFromServer(m.quotes))
 
@@ -991,7 +1015,7 @@ async function send() {
         ? 'Already sent — this quote was delivered to the client.'
         : result.offline_client
           ? 'Sent — the client record was created and a claim link is ready to pass on.'
-          : 'Quote sent to the existing client.'
+          : `Quote sent to ${activeClientName.value || sendClient.name.trim() || 'your client'}.`
       // A phone-only client has no account yet, so the setup link must use the
       // ClientInvite token that /app/client-invite can actually claim. The
       // offline claim token belongs to an already signed-in client and is a

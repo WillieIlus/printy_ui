@@ -64,7 +64,6 @@ describe('buyer workspace on design (Phase 6)', () => {
       expect(view, `buyer page should fold ${removed} into the card thread`).not.toContain(removed)
     }
 
-    expect(view).toContain('to="/app/messages"')
     expect(view).toContain('to="/notifications"')
 
     // The design workspace shell has no global search, so the dashboard keeps

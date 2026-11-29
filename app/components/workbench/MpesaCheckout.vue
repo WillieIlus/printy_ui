@@ -140,7 +140,7 @@ const STATE_META: Record<PayState, { label: string; color: string; note: string 
   failed: { label: 'Payment failed', color: '#EF4444', note: 'M-Pesa could not complete this transaction.' },
   cancelled: { label: 'Cancelled', color: '#EF4444', note: 'The request was cancelled or timed out.' },
   needs_review: { label: 'Needs review', color: '#C81E44', note: "The amount received didn't match the quote. Printy ops is checking." },
-  error: { label: "Couldn't reach M-Pesa", color: '#EF4444', note: 'No money was taken. Please try again.' },
+  error: { label: "Couldn't reach M-Pesa", color: '#EF4444', note: "We couldn't reach M-Pesa. Nothing was sent to your phone and no money moved. Please try again." },
 }
 
 function normalizeMsisdn(raw: string): string {

@@ -163,7 +163,7 @@ describe('ManagerQuotesView — the client section belongs to the send step', ()
     await flush()
 
     expect(wrapper.find('[data-test="send-client-section"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="linked-client-note"]').text()).toContain('already linked')
+    expect(wrapper.find('[data-test="linked-client-note"]').text()).toContain('Ava')
   })
 
   it('shows the 0% fee badge the server decided for an own-client quote', async () => {
@@ -176,5 +176,55 @@ describe('ManagerQuotesView — the client section belongs to the send step', ()
     expect(wrapper.find('[data-test="quote-row-fee-waived"]').text()).toContain(
       '0% Printy fee: your own client',
     )
+  })
+})
+
+describe('ManagerQuotesView — a sent quote folds (audit F)', () => {
+  beforeEach(() => {
+    apiMock.mockReset()
+    vi.useRealTimers()
+  })
+
+  async function mountQuoteView(row: ManagerQuoteRow) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore(pinia).activeRole = 'partner'
+    const wrapper = await mountSuspended(ManagerQuotesView, { global: { plugins: [pinia] } })
+    await flush()
+    return wrapper
+  }
+
+  it('names who acts next and hides the prep controls once the quote is sent', async () => {
+    const sent = makeQuote({ raw_status: 'sent', status: 'sent', status_label: 'Sent' })
+    apiMock
+      .mockResolvedValueOnce([sent])
+      .mockResolvedValueOnce({ default_markup_rate: '0.7500' })
+    const wrapper = await mountQuoteView(sent)
+
+    apiMock.mockResolvedValueOnce(sent)
+    apiMock.mockResolvedValueOnce({ quote_request_id: 11, quantity: 500, size: { label: 'A5', width_mm: 148, height_mm: 210 } })
+    await wrapper.find('aside button').trigger('click')
+    await flush()
+
+    const sentState = wrapper.find('[data-test="quote-sent-state"]')
+    expect(sentState.exists()).toBe(true)
+    expect(sentState.text()).toContain('Ava')
+    expect(wrapper.text()).not.toContain('Prepare quote')
+    expect(wrapper.text()).not.toContain('Send to client')
+  })
+
+  it('keeps the prep controls visible while the quote is still with the manager', async () => {
+    apiMock
+      .mockResolvedValueOnce([makeQuote()])
+      .mockResolvedValueOnce({ default_markup_rate: '0.7500' })
+    const wrapper = await mountQuoteView(makeQuote())
+
+    apiMock.mockResolvedValueOnce(makeQuote())
+    apiMock.mockResolvedValueOnce({ quote_request_id: 11, quantity: 500, size: { label: 'A5', width_mm: 148, height_mm: 210 } })
+    await wrapper.find('aside button').trigger('click')
+    await flush()
+
+    expect(wrapper.find('[data-test="quote-sent-state"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Prepare quote')
   })
 })

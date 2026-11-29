@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
+import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 
 /**
@@ -11,9 +12,10 @@ import { API } from '~/shared/api-paths'
  * payment reaches a terminal state — the callback arrives on the backend from
  * Safaricom asynchronously, so the frontend can only ever *observe* paid.
  *
- * `error` is deliberately distinct from `failed`/`cancelled`: it means we could
- * not even get the request to/from M-Pesa (network, Daraja, or session), so no
- * money moved and the user can safely retry.
+ * `error` is deliberately distinct from `failed`/`cancelled`: the push never
+ * reached a pending state we can watch. The message states only what the client
+ * can know (audit C): the backend's own error, an unknown result after a server
+ * failure, or — only when nothing was ever sent — that no money moved.
  */
 
 export type MpesaCheckoutPhase =
@@ -154,9 +156,25 @@ export const useMpesaStore = defineStore('mpesa', {
           auth.updateProfile({ phone: phoneNumber })
           this.applyStatus(payment)
         }
-      } catch {
+      } catch (error) {
+        /* Audit C: three honest error classes. The backend's own message when
+           it answered (validation, session, quote state); "unknown result" when
+           the server failed after dispatch — never assert that no payment was
+           taken there; and a safe "nothing was sent" only when the request
+           never got a response at all. */
         this.phase = 'error'
-        this.errorMessage = "We couldn't reach M-Pesa. No payment was taken. Please try again."
+        const status = (error as { statusCode?: number; response?: { status?: number } })?.statusCode
+          ?? (error as { response?: { status?: number } })?.response?.status
+        const detail = getApiErrorMessage(error, '')
+        if (detail && status && status < 500) {
+          this.errorMessage = detail
+        } else if (status && status >= 500) {
+          this.errorMessage =
+            'The payment request did not finish starting. Check your M-Pesa messages for a receipt before you retry.'
+        } else {
+          this.errorMessage =
+            "We couldn't reach M-Pesa. Nothing was sent to your phone and no money moved. Please try again."
+        }
       }
     },
     async poll() {

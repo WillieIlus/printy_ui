@@ -16,6 +16,29 @@ export function toNextActionItem(job: AnyJob, viewerRole = 'buyer'): NextActionI
   const key = text(action.key)
   const target = action.target ? text(action.target) : null
   const completed = text(job.status).toLowerCase() === 'completed' || text(step.current_stage).toLowerCase() === 'completed'
+
+  /* Audit A: a completed job never repeats an earlier stage's instruction.
+     Backend copy (step.explanation / next_action) can still describe the quote
+     or production stage after delivery, so completed state is projected here
+     from the job status alone. */
+  if (completed) {
+    return {
+      job_code: code,
+      owner_role: 'none',
+      is_mine: false,
+      next_action: null,
+      due_at: step.due_at ?? job.due_at ?? job.timing?.due_date ?? null,
+      waiting_since: step.waiting_since ?? null,
+      overdue_level: 'none',
+      headline: 'Job completed',
+      explanation: 'Delivered and closed. Payout released per the escrow rules.',
+      reassurance: '',
+      waiting_label: null,
+      phase: 'outcome',
+      completed: true,
+    }
+  }
+
   const label = text(action.label || step.stage_label || job.status || 'Next step')
   const owner = text(step.owner_role || job.stage_owner || 'none')
   const isMine = Boolean(step.is_mine)
@@ -29,12 +52,12 @@ export function toNextActionItem(job: AnyJob, viewerRole = 'buyer'): NextActionI
     due_at: step.due_at ?? job.due_at ?? job.timing?.due_date ?? null,
     waiting_since: step.waiting_since ?? null,
     overdue_level: overdue,
-    headline: completed ? 'Job completed' : label,
+    headline: label,
     explanation: text(step.explanation) || defaultExplanation(key, completed),
     reassurance: text(step.reassurance) || (owner === 'buyer'
       ? 'No payment here — your money stays in escrow until you confirm delivery'
-      : 'Every step is timestamped and visible to the job’s parties'),
-    waiting_label: step.waiting_label ?? (completed ? null : waitingOnLabel(owner, viewerRole)),
+      : ''),
+    waiting_label: step.waiting_label ?? waitingOnLabel(owner, viewerRole),
     phase: text(step.phase) || phaseForKey(key),
     completed,
   }
@@ -184,7 +207,7 @@ export function buildWorkflowPanel(job: AnyJob): WorkflowPanelData | null {
           ? { label: 'At risk', tone: 'atrisk' }
           : { label: 'On track', tone: 'ontrack' },
     phases,
-    nextAction: job.next_step?.next_action?.label ? {
+    nextAction: !completed && job.next_step?.next_action?.label ? {
       label: text(step.next_action?.label || step.headline || ''),
       target: step.next_action?.target ? text(step.next_action.target) : null,
       is_mine: Boolean(step.is_mine),

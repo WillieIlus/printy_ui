@@ -656,7 +656,7 @@ const TRUST: Array<[Component, string, string]> = [
           <div class="calc-pop-in mx-auto flex h-14 w-14 items-center justify-center rounded-full" style="background: color-mix(in srgb, var(--accent) 14%, transparent)">
             <CheckCheck :size="26" style="color: var(--accent)" />
           </div>
-          <h2 class="mt-4 font-disp text-[26px] font-bold tracking-tight">Draft saved</h2>
+          <h2 class="mt-4 font-disp text-[26px] font-bold tracking-tight">Quote saved</h2>
           <p class="mx-auto mt-2 max-w-[40ch] text-[13.5px] leading-relaxed text-[var(--sub)]">
             Reference <span class="font-mono2 font-semibold text-[var(--ink)]">{{ sent.ref }}</span> — now choose who confirms and runs your job.
           </p>
@@ -676,7 +676,7 @@ const TRUST: Array<[Component, string, string]> = [
         <div class="calc-pop-in mx-auto flex h-14 w-14 items-center justify-center rounded-full" style="background: color-mix(in srgb, var(--accent) 14%, transparent)">
           <CheckCheck :size="26" style="color: var(--accent)" />
         </div>
-        <h2 class="mt-4 font-disp text-[26px] font-bold tracking-tight">Quote request sent</h2>
+        <h2 class="mt-4 font-disp text-[26px] font-bold tracking-tight">Quote sent</h2>
         <p class="mx-auto mt-2 max-w-[40ch] text-[13.5px] leading-relaxed text-[var(--sub)]">
           Reference <span class="font-mono2 font-semibold text-[var(--ink)]">{{ sent.ref }}</span> — a verified printing manager confirms your spec against its live rate card, then the job enters the workflow.
         </p>

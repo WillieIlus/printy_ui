@@ -327,13 +327,13 @@
         "instantPrice": "Instant price"
       },
       "items": {
-        "overview": "Overview",
+        "overview": "My quotes",
         "myJobs": "My jobs",
         "messages": "Messages",
         "notifications": "Notifications",
         "getInstantPrice": "Get an instant price",
         "trackAJob": "Track a job",
-        "quoteRequests": "Quote requests",
+        "quoteRequests": "Quotes",
         "jobs": "Jobs",
         "clients": "Clients",
         "rateBands": "Rate bands",

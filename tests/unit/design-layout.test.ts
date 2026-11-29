@@ -224,7 +224,7 @@ describe('Design layouts (Phase 3)', () => {
           {
             label: 'Workspace',
             items: [
-              { label: 'Overview', href: '/app/buyer' },
+              { label: 'My quotes', href: '/app/buyer' },
               { label: 'My jobs', href: '/app/buyer/jobs', icon: 'jobs' },
             ],
           },
@@ -245,7 +245,7 @@ describe('Design layouts (Phase 3)', () => {
         },
       },
     })
-    expect(wrapper.text()).toContain('Overview')
+    expect(wrapper.text()).toContain('My quotes')
     expect(wrapper.text()).toContain('My jobs')
     expect(wrapper.find('[aria-current="page"]').exists()).toBe(true)
   })

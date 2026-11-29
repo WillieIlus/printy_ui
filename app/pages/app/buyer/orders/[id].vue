@@ -11,7 +11,7 @@ definePageMeta({
   middleware: 'proto-role',
   breadcrumb: [
     { label: 'My quotes', to: '/app/buyer' },
-    { label: 'Order', to: '' },
+    { label: 'Quote', to: '' },
   ],
 })
 
@@ -28,7 +28,7 @@ const id = computed(() => {
 
 onMounted(async () => {
   if (!id.value) {
-    error.value = 'That order link is missing a valid reference.'
+    error.value = 'That link is missing a valid reference.'
     mode.value = 'error'
     return
   }
@@ -52,8 +52,8 @@ onMounted(async () => {
 
 <template>
   <DesignBuyerSurface>
-    <DesignLoading v-if="mode === 'loading'" label="Opening your order…" />
-    <DesignAlert v-else-if="mode === 'error'" tone="error" title="We couldn't open that order">{{ error }}</DesignAlert>
+    <DesignLoading v-if="mode === 'loading'" label="Opening your quote or job…" />
+    <DesignAlert v-else-if="mode === 'error'" tone="error" title="We couldn't open that link">{{ error }}</DesignAlert>
     <BuyerJobTimeline v-else-if="mode === 'job' && id" :job-id="id" />
     <BuyerOrderDetailView v-else-if="mode === 'request' && id" :order-id="id" />
   </DesignBuyerSurface>

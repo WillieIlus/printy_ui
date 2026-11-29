@@ -22,12 +22,10 @@ const ROUTES = [
   { name: 'marketing-legal', path: '/legal' },
   { name: 'auth-sign-in', path: '/sign-in' },
   { name: 'auth-sign-up', path: '/sign-up' },
-  { name: 'auth-forgot-password', path: '/forgot-password' },
-  { name: 'auth-reset-password', path: '/reset-password' },
-  { name: 'auth-change-password', path: '/change-password' },
-  { name: 'auth-confirm-email', path: '/confirm-email' },
+  { name: 'auth-forgot-password', path: '/auth/forgot-password' },
+  { name: 'auth-reset-password', path: '/auth/reset-password' },
+  { name: 'auth-confirm-email', path: '/auth/confirm-email' },
   { name: 'track-index', path: '/track' },
-  { name: 'notifications-index', path: '/notifications' },
 ]
 
 const DESKTOP = { width: 1440, height: 1000 }

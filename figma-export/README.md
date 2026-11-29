@@ -122,15 +122,15 @@ get:
 - `mobile/<template>.png`  — full-page screenshot @ **390px**
 - `mobile/<template>.html` — the **rendered HTML** for html.to.design
 
-**Templates included (20):**
+**Templates included (18):**
 
 Marketing — `marketing-home`, `marketing-about`, `marketing-how-it-works`,
 `marketing-for-managers`, `marketing-for-shops`, `marketing-help`,
 `marketing-contact`, `marketing-quote`, `marketing-privacy`, `marketing-terms`,
 `marketing-legal`.
 Auth — `auth-sign-in`, `auth-sign-up`, `auth-forgot-password`,
-`auth-reset-password`, `auth-change-password`, `auth-confirm-email`.
-App — `track-index`, `notifications-index`.
+`auth-reset-password`, `auth-confirm-email`.
+App — `track-index`.
 
 ### Recommended rebuild workflow
 
@@ -176,6 +176,9 @@ Capture script reads `PRINTY_BASE_URL` (default `http://localhost:3000`).
 
 - **Aglet Sans is proprietary.** Confirm a commercial licence before production use.
 - **`/app/*` dashboard** routes are auth-gated and were excluded per the chosen scope.
+- **Auth-gated static routes** — `/auth/change-password` and `/notifications`
+  redirect to sign-in when logged out, so they don't produce a standalone public
+  template and were excluded (they'd duplicate the sign-in capture).
 - Token-gated dynamic routes (`/track/[token]`, `/notifications/[id]`,
   `/client/[token]`) need valid tokens to render content and were therefore not
   captured as static templates.

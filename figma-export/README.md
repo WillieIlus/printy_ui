@@ -1,12 +1,14 @@
 # Printy — Figma Export
 
-A complete, Figma-ready export of the **Printy** public website so the site can be
+A complete, Figma-ready export of the **Printy** website so the site can be
 rebuilt in Figma as **editable components**. This folder contains everything needed:
 design tokens, brand assets, fonts, a component reference sheet, and full-page
-captures of every public template at desktop (1440px) and mobile (390px) widths.
+captures of every template at desktop (1440px) and mobile (390px) widths — both the
+public site and the authenticated `/app/*` dashboards.
 
-> **Scope:** public site only (marketing, auth, track, notifications).
-> The authenticated `/app/*` dashboard is intentionally excluded.
+> **Scope:** the full site — public pages (marketing, auth, track) **and** all four
+> role dashboards (admin, buyer, manager, printer). See the dashboard data note in
+> section 8.
 
 ---
 
@@ -114,7 +116,7 @@ auto-layout before laying out the templates.
 
 ## 6. Template captures
 
-Each public template was captured full-page at two widths. For every template you
+Each template was captured full-page at two widths. For every template you
 get:
 
 - `desktop/<template>.png` — full-page screenshot @ **1440px**
@@ -122,15 +124,25 @@ get:
 - `mobile/<template>.png`  — full-page screenshot @ **390px**
 - `mobile/<template>.html` — the **rendered HTML** for html.to.design
 
-**Templates included (18):**
+**Templates included (45 total = 18 public + 27 dashboard):**
 
-Marketing — `marketing-home`, `marketing-about`, `marketing-how-it-works`,
+Public — Marketing: `marketing-home`, `marketing-about`, `marketing-how-it-works`,
 `marketing-for-managers`, `marketing-for-shops`, `marketing-help`,
 `marketing-contact`, `marketing-quote`, `marketing-privacy`, `marketing-terms`,
 `marketing-legal`.
-Auth — `auth-sign-in`, `auth-sign-up`, `auth-forgot-password`,
+Auth: `auth-sign-in`, `auth-sign-up`, `auth-forgot-password`,
 `auth-reset-password`, `auth-confirm-email`.
-App — `track-index`.
+App: `track-index`.
+
+Dashboards — **Admin**: `admin-overview`, `admin-jobs`, `admin-quotes`,
+`admin-managers`, `admin-printers`, `admin-custody`, `admin-disputes`.
+**Buyer**: `buyer-overview`, `buyer-new-job`, `buyer-job-detail`.
+**Manager**: `manager-overview`, `manager-jobs`, `manager-quotes`,
+`manager-clients`, `manager-rates`, `manager-setup`, `manager-quote-detail`.
+**Printer**: `printer-overview`, `printer-shop`, `printer-rates`,
+`printer-setup`, `printer-payouts`, `printer-job-detail`.
+**Shared**: `app-messages`, `app-settings`, `app-offline-claim`,
+`app-client-invite`.
 
 ### Recommended rebuild workflow
 
@@ -164,18 +176,28 @@ python3 figma-export/scripts/build_tokens.py
 python3 figma-export/scripts/optimize_svgs.py
 npx -y svgo@3 -f figma-export/svg -o figma-export/svg --multipass
 
-# Full-page captures → desktop/ + mobile/
+# Full-page public captures → desktop/ + mobile/
 node figma-export/scripts/capture.mjs   # requires the Nuxt dev server on :3000
+
+# Dashboard captures (mocked auth + API) → desktop/ + mobile/
+node figma-export/scripts/capture-dashboards.mjs   # requires the dev server on :3000
 ```
 
-Capture script reads `PRINTY_BASE_URL` (default `http://localhost:3000`).
+Capture scripts read `PRINTY_BASE_URL` (default `http://localhost:3000`). The
+dashboard script mocks the session and all `/api/**` responses in the browser
+(`scripts/dashboard-mock.js`) because no backend is running locally.
 
 ---
 
 ## 8. Notes & caveats
 
 - **Aglet Sans is proprietary.** Confirm a commercial licence before production use.
-- **`/app/*` dashboard** routes are auth-gated and were excluded per the chosen scope.
+- **Dashboard captures use mocked data.** The repo is frontend-only — no backend
+  is running locally — so the `/app/*` dashboards were captured by injecting a
+  logged-in session and intercepting every `/api/**` request with sample data
+  (`scripts/dashboard-mock.js`). The **layout, navigation, and components are
+  faithful**, but the sample records (job/quote/client names, amounts, statuses)
+  are illustrative placeholders. Swap them for real data when rebuilding.
 - **Auth-gated static routes** — `/auth/change-password` and `/notifications`
   redirect to sign-in when logged out, so they don't produce a standalone public
   template and were excluded (they'd duplicate the sign-in capture).

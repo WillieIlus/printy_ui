@@ -3,7 +3,7 @@ import WorkspaceShell from '~/components/layout/WorkspaceShell.vue'
 </script>
 
 <template>
-  <WorkspaceShell role="printer" :crumbs="[{ label: 'Printer desk' }, { label: 'Jobs' }]">
+  <WorkspaceShell role="printer">
     <slot />
   </WorkspaceShell>
 </template>

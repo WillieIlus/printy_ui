@@ -1,17 +1,12 @@
 <script setup lang="ts">
-import DesignStatusPill from '~/components/design/StatusPill.vue'
-
-type PillKind = 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'
-type PillIcon = 'gauge' | 'clock' | 'warn' | 'check'
-
 withDefaults(defineProps<{
   href: string
   title: string
   code: string
   counterpart: string
   subState: string
-  pillKind: PillKind
-  pillIcon: PillIcon
+  pillKind?: string
+  pillIcon?: string
   pillLabel: string
   dueLabel: string
   amount: string
@@ -29,22 +24,21 @@ withDefaults(defineProps<{
   <NuxtLink
     :to="href"
     :aria-label="`${title}, ${code}`"
-    class="group block rounded-2xl border border-line bg-card p-4 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card focus-visible:outline-2"
-    :class="[completed && 'opacity-70', needsAction && 'border-l-4 border-l-role bg-role-soft/40']"
+    class="block rounded-2xl border border-line bg-card p-4 shadow-card transition hover:-translate-y-0.5"
+    :class="[completed && 'opacity-60', needsAction && 'border-l-4 border-l-role bg-role-soft']"
   >
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="flex flex-wrap justify-between gap-2">
       <div class="min-w-0">
-        <p class="text-base tracking-tight" :class="[needsAction ? 'font-bold' : 'font-semibold', completed && 'text-ink-2']">{{ title }}</p>
-        <p class="mt-0.5 text-sm text-ink-2">{{ counterpart }} · {{ subState }}</p>
+        <h2 class="font-bold">{{ title }}</h2>
+        <p class="mt-1 text-sm text-ink-2">{{ counterpart }} · {{ subState }}</p>
+        <p class="mt-1 text-xs text-ink-2">{{ pillLabel }}</p>
       </div>
-      <div class="text-right">
-        <DesignStatusPill :kind="pillKind" :icon="pillIcon">{{ pillLabel }}</DesignStatusPill>
-        <p class="mt-1 text-xs tabular-nums" :class="late ? 'font-bold text-red' : 'text-ink-2'">
-          {{ dueLabel }}<template v-if="late"> · LATE</template>
-        </p>
-        <p class="mt-0.5 text-sm font-bold tabular-nums">{{ amount }}</p>
+      <div class="text-right text-sm">
+        <p :class="late ? 'font-bold text-red' : ''">{{ dueLabel }}</p>
+        <p class="mt-1 font-bold tabular-nums">{{ amount }}</p>
       </div>
     </div>
-    <p class="mt-3 border-t border-line pt-2 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2 tabular-nums">{{ code }}</p>
+    <div class="ticket-divider my-3" />
+    <p class="text-xs font-semibold tabular-nums">{{ code }}</p>
   </NuxtLink>
 </template>

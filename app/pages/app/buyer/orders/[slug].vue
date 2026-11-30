@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Check, ChevronDown, Copy, FileText, Upload } from 'lucide-vue-next'
-import DesignAlert from '~/components/design/Alert.vue'
-import DesignButton from '~/components/design/Button.vue'
-import DesignCard from '~/components/design/Card.vue'
-import DesignOwnerChip from '~/components/design/OwnerChip.vue'
-import DesignSectionLabel from '~/components/design/SectionLabel.vue'
-import DesignStatusPill from '~/components/design/StatusPill.vue'
+import UiAlert from '~/components/UiAlert.vue'
+import UiButton from '~/components/UiButton.vue'
+import UiCard from '~/components/UiCard.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -186,14 +183,14 @@ onMounted(load)
       <div class="h-20 animate-pulse rounded-2xl border border-line bg-card" />
     </div>
 
-    <DesignAlert v-else-if="error" kind="error" class="mt-5">{{ error }}</DesignAlert>
+    <UiAlert v-else-if="error" class="mt-5">{{ error }}</UiAlert>
 
     <template v-else-if="mode === 'request' && request">
-      <DesignCard crop class="relative mt-5 rounded-3xl p-5 md:p-8">
-        <DesignSectionLabel>Quote request</DesignSectionLabel>
+      <UiCard class="mt-5 p-5 md:p-8">
+        <p class="eyebrow">Quote request</p>
         <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ request.spec_summary?.[0]?.product_name || 'Your quote request' }}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-2">
-          <DesignStatusPill kind="role" icon="gauge">{{ request.status_label || request.status }}</DesignStatusPill>
+          <span class="rounded-full bg-role-soft px-3 py-1 text-xs font-bold text-role-deep">{{ request.status_label || request.status }}</span>
           <span class="text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
         </div>
         <p class="mt-3 text-sm text-ink-2">Your manager is preparing one clear price. You review and accept it before anything is printed.</p>
@@ -226,19 +223,19 @@ onMounted(load)
         <!-- TODO: quote-response accept/acknowledge actions use the client response
              endpoints (API.client.responseAccept etc.) once a response id is exposed here. -->
         <p class="mt-5 text-xs text-ink-2">Updated {{ dateLabel(request.updated_at) }}</p>
-      </DesignCard>
+      </UiCard>
     </template>
 
     <template v-else>
-      <DesignCard crop class="relative mt-5 rounded-3xl p-5 md:p-8">
+      <UiCard class="mt-5 p-5 md:p-8">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <DesignSectionLabel>Job card</DesignSectionLabel>
+            <p class="eyebrow">Job card</p>
             <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
-              <DesignStatusPill :kind="late ? 'red' : completed ? 'gray' : 'role'" :icon="late ? 'warn' : completed ? 'check' : 'gauge'">
+              <span class="rounded-full px-3 py-1 text-xs font-bold" :class="late ? 'bg-red-soft text-red' : completed ? 'bg-paper-3 text-ink-2' : 'bg-role-soft text-role-deep'">
                 {{ late ? 'Running late' : completed ? 'Completed' : job?.timing?.stage_label || workflow?.current?.label || job?.status }}
-              </DesignStatusPill>
+              </span>
               <span class="text-sm font-bold tabular-nums tracking-wide">{{ jobCode() }}</span>
               <button type="button" aria-label="Copy job code" class="rounded-lg border border-line p-1.5 hover:bg-paper-2" @click="copyCode">
                 <Check v-if="copied" class="h-4 w-4 text-delivered" aria-hidden="true" />
@@ -248,14 +245,14 @@ onMounted(load)
           </div>
           <div class="text-right">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><DesignOwnerChip :name="workflow?.owner?.label || jobCard?.owner?.label || 'Printy'" :you="Boolean(workflow?.is_action_needed)" /></div>
+            <div class="mt-1"><span class="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold">{{ workflow?.owner?.label || jobCard?.owner?.label || 'Printy' }}</span></div>
           </div>
         </div>
 
-        <div v-if="late" class="mt-4"><DesignAlert kind="error">This job is running late. Your payment is protected.</DesignAlert></div>
-        <div v-if="disputed" class="mt-4"><DesignAlert kind="error">Problem reported · Under review</DesignAlert></div>
-        <div v-if="needsArtwork" class="mt-4"><DesignAlert kind="warning">Your manager needs artwork before this job can move.</DesignAlert></div>
-        <div v-if="actionError" class="mt-4"><DesignAlert kind="error">{{ actionError }}</DesignAlert></div>
+        <div v-if="late" class="mt-4"><UiAlert>This job is running late. Your payment is protected.</UiAlert></div>
+        <div v-if="disputed" class="mt-4"><UiAlert>Problem reported · Under review</UiAlert></div>
+        <div v-if="needsArtwork" class="mt-4"><div class="rounded-xl border border-amber/40 bg-amber-soft p-3 text-sm text-ink">Your manager needs artwork before this job can move.</div></div>
+        <div v-if="actionError" class="mt-4"><UiAlert>{{ actionError }}</UiAlert></div>
 
         <div class="relative mt-5 overflow-hidden rounded-2xl bg-ink p-5 text-paper md:p-6">
           <div class="dot-grid-light absolute inset-0 opacity-30" aria-hidden="true" />
@@ -266,7 +263,7 @@ onMounted(load)
               {{ job?.next_step?.explanation || (workflow?.owner?.label ? `${workflow.owner.label} has the ball.` : 'We will show the next action here.') }}
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
-              <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
+              <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</UiButton>
               <span class="rounded-full border border-paper/30 px-3 py-1.5 text-xs font-semibold text-paper/70">Due {{ dateLabel(workflow?.due_at || job?.timing?.due_date) }}</span>
             </div>
           </div>
@@ -296,14 +293,14 @@ onMounted(load)
               <p class="font-bold">Your manager set up artwork. Confirm it is correct.</p>
               <p v-if="job?.artwork_confirmation?.note" class="mt-1 text-ink-2">{{ job.artwork_confirmation.note }}</p>
               <div class="mt-3 flex gap-2">
-                <DesignButton tone="primary" size="sm" :disabled="busy" @click="respondArtwork(true)">Approve artwork</DesignButton>
-                <DesignButton tone="outline" size="sm" :disabled="busy" @click="respondArtwork(false)">Ask for a fix</DesignButton>
+                <UiButton tone="primary" :disabled="busy" @click="respondArtwork(true)">Approve artwork</UiButton>
+                <UiButton tone="outline" :disabled="busy" @click="respondArtwork(false)">Ask for a fix</UiButton>
               </div>
             </div>
             <div v-else class="flex flex-col gap-3">
               <p class="text-ink-2">Upload a print-ready PDF, AI, PNG or JPG (up to 50 MB).</p>
               <input type="file" accept=".pdf,.ai,.png,.jpg,.jpeg" class="text-sm" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null">
-              <div><DesignButton tone="outline" size="sm" :disabled="busy || !file" @click="uploadArtwork"><Upload class="h-4 w-4" aria-hidden="true" /> Upload artwork</DesignButton></div>
+              <div><UiButton tone="outline" :disabled="busy || !file" @click="uploadArtwork"><Upload class="h-4 w-4" aria-hidden="true" /> Upload artwork</UiButton></div>
             </div>
             <div v-if="clientJobs.files.length" class="mt-4 flex flex-col gap-2">
               <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Files</p>
@@ -330,7 +327,7 @@ onMounted(load)
                 <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">M-Pesa phone</span>
                 <input v-model="phone" type="tel" placeholder="07XX XXX XXX" class="h-11 w-full rounded-xl border border-line bg-card px-4 text-sm outline-none focus:border-role">
               </label>
-              <div><DesignButton tone="primary" :disabled="busy" @click="pay">{{ busy ? 'Starting…' : 'Pay with M-Pesa' }}</DesignButton></div>
+              <div><UiButton tone="primary" :disabled="busy" @click="pay">{{ busy ? 'Starting…' : 'Pay with M-Pesa' }}</UiButton></div>
               <p v-if="mpesa.phase" class="text-xs" :class="mpesa.phase === 'error' ? 'text-red' : 'text-ink-2'">
                 {{ mpesa.errorMessage || (mpesa.phase === 'paid' ? `Paid. Receipt ${mpesa.receipt}` : `Payment ${mpesa.phase}…`) }}
               </p>
@@ -407,7 +404,7 @@ onMounted(load)
             <p>If something is wrong with this job, contact Printy support and we will open a review. Your payment stays protected in escrow.</p>
           </div>
         </section>
-      </DesignCard>
+      </UiCard>
     </template>
   </div>
 </template>

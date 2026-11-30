@@ -1,22 +1,19 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { BadgeCheck, Check, Upload } from 'lucide-vue-next'
-import DesignAlert from '~/components/design/Alert.vue'
-import DesignButton from '~/components/design/Button.vue'
-import DesignCard from '~/components/design/Card.vue'
-import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import { BadgeCheck } from 'lucide-vue-next'
+import UiButton from '~/components/UiButton.vue'
+import UiCard from '~/components/UiCard.vue'
+import UiAlert from '~/components/UiAlert.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
-import AuthField from '~/components/auth/Field.vue'
-import { authInputClass } from '~/utils/design/auth'
 import { getApiErrorMessage } from '~/shared/api'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useIntakeStore } from '~/stores/intake'
 import type { RecommendedPrintManager } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
-useHead({ title: 'Get an instant price' })
+useHead({ title: 'Get a price estimate' })
 
 const store = useCalculatorStore()
 const intake = useIntakeStore()
@@ -114,21 +111,23 @@ function onFile(event: Event) {
 
 <template>
   <div>
-    <DesignSectionLabel>Buyer desk</DesignSectionLabel>
-    <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Get an instant price</h1>
+    <p class="eyebrow">Buyer desk</p>
+    <h1 class="mb-6 text-3xl font-bold">Get a price estimate</h1>
 
-    <DesignCard v-if="created" class="mt-6 p-8 text-center">
-      <p class="flex items-center justify-center gap-2 text-xl font-bold"><Check class="h-6 w-6 text-delivered" aria-hidden="true" /> Quote requested.</p>
-      <p class="mt-2 text-ink-2">{{ created.manager }} will send one clear price for your review.</p>
-      <p class="mt-1 text-sm font-bold tabular-nums">{{ created.code }}</p>
-      <div class="mt-5 flex flex-wrap justify-center gap-3">
-        <DesignButton v-if="created.id" :href="`/app/buyer/orders/${created.id}?type=request`" tone="primary">Open this quote</DesignButton>
-        <DesignButton href="/app/buyer" tone="ghost">Back to orders</DesignButton>
+    <UiCard v-if="created">
+      <h2 class="text-xl font-bold">Quotation requested.</h2>
+      <p class="my-3 text-sm text-ink-2">{{ created.manager }} will send one clear price for your review.</p>
+      <p class="text-sm font-bold tabular-nums">{{ created.code }}</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <UiButton v-if="created.id" :to="`/app/buyer/orders/${created.id}?type=request`">Open this quote</UiButton>
+        <UiButton to="/app/buyer" tone="outline">Back to orders</UiButton>
       </div>
-    </DesignCard>
+    </UiCard>
 
     <template v-else>
-      <DesignCard crop class="mt-6 p-6">
+      <p v-if="manager" class="mb-4 rounded-xl bg-mint p-3 text-sm">Your selected manager will handle this request.</p>
+
+      <UiCard>
         <div v-if="!store.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
           The live calculator is loading its product list. If this stays empty, refresh to try again.
         </div>
@@ -137,72 +136,54 @@ function onFile(event: Event) {
           <div class="mt-6"><PricePanel /></div>
           <div class="mt-6"><SpeedOptions /></div>
         </template>
-      </DesignCard>
+      </UiCard>
 
-      <div class="mt-8">
-        <DesignSectionLabel>Choose your manager</DesignSectionLabel>
-        <p class="mt-1 text-sm text-ink-2">Your managers rank first. Pick one, or let Printy assign a verified manager.</p>
-        <div class="mt-4 grid gap-3 md:grid-cols-3">
-          <button
-            type="button"
-            class="rounded-2xl border p-4 text-left transition-colors"
-            :class="manager === null ? 'border-role bg-role-soft' : 'border-line bg-card hover:bg-paper-2'"
-            @click="chooseManager(null)"
-          >
-            <p class="font-bold">Let Printy assign</p>
-            <p class="mt-1 text-sm text-ink-2">We pick an available verified manager for this job.</p>
-          </button>
-          <button
-            v-for="row in intake.managers"
-            :key="row.id"
-            type="button"
-            class="rounded-2xl border p-4 text-left transition-colors"
-            :class="manager?.id === row.id ? 'border-role bg-role-soft' : 'border-line bg-card hover:bg-paper-2'"
-            @click="chooseManager(row)"
-          >
-            <p class="flex items-center gap-1.5 font-bold">
-              {{ row.display_name }}
-              <BadgeCheck v-if="row.is_verified" class="h-4 w-4 text-delivered" aria-hidden="true" />
-            </p>
-            <p class="mt-1 text-sm text-ink-2">{{ row.brand_name || row.recommendation_reason }}</p>
-            <p v-if="row.is_client_manager" class="mt-2 text-xs font-bold uppercase tracking-wider text-role">Your manager</p>
-          </button>
-        </div>
-        <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managers…</p>
-        <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. Printy will assign one when you submit.</p>
+      <h2 class="mt-8 text-2xl font-bold">Choose your manager</h2>
+      <p class="mt-1 text-sm text-ink-2">Your managers rank first. Pick one, or let Printy assign a verified manager.</p>
+      <div class="mt-4 grid gap-3 md:grid-cols-3">
+        <button type="button" class="rounded-2xl border p-4 text-left" :class="manager === null ? 'border-role bg-role-soft' : 'border-line bg-card'" @click="chooseManager(null)">
+          <strong class="block">Let Printy assign</strong>
+          <span class="block text-sm text-ink-2">We pick an available verified manager for this job.</span>
+        </button>
+        <button
+          v-for="row in intake.managers"
+          :key="row.id"
+          type="button"
+          class="rounded-2xl border p-4 text-left"
+          :class="manager?.id === row.id ? 'border-role bg-role-soft' : 'border-line bg-card'"
+          @click="chooseManager(row)"
+        >
+          <strong class="flex items-center gap-1.5">{{ row.display_name }}<BadgeCheck v-if="row.is_verified" class="h-4 w-4 text-delivered" aria-hidden="true" /></strong>
+          <span class="block text-sm text-ink-2">{{ row.brand_name || row.recommendation_reason }}</span>
+          <span v-if="row.is_client_manager" class="mt-2 block text-xs font-bold uppercase tracking-wider text-role">Your manager</span>
+        </button>
       </div>
+      <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managersâ€¦</p>
+      <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. Printy will assign one when you submit.</p>
 
-      <DesignCard class="mt-8 p-6">
-        <DesignSectionLabel>Artwork (optional)</DesignSectionLabel>
-        <label class="mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-line-strong bg-paper-2/50 p-8 text-center">
-          <Upload class="h-5 w-5 text-ink-3" aria-hidden="true" />
+      <UiCard class="mt-6">
+        <p class="eyebrow">Artwork (optional)</p>
+        <label class="mt-3 block">
           <span class="font-bold">{{ artwork ? artwork.name : 'Choose an artwork file' }}</span>
-          <span class="text-xs text-ink-2">PDF, AI, PNG, JPG, up to 50 MB</span>
-          <input type="file" accept=".pdf,.ai,.png,.jpg,.jpeg" class="max-w-full text-sm" @change="onFile">
+          <span class="mt-1 block text-xs text-ink-2">PDF, AI, PNG, JPG, up to 50 MB</span>
+          <input type="file" accept=".pdf,.ai,.png,.jpg,.jpeg" class="mt-3 block max-w-full text-sm" @change="onFile">
         </label>
         <label class="mt-4 flex items-center gap-2 text-sm">
           <input v-model="withManager" type="checkbox">
           My manager already has the artwork
         </label>
         <p class="mt-1 text-xs text-ink-2">You can also add it after your manager sends the quote.</p>
-      </DesignCard>
+      </UiCard>
 
-      <DesignCard class="mt-8 p-6">
-        <DesignSectionLabel>Delivery</DesignSectionLabel>
-        <div class="mt-3">
-          <AuthField label="Deliver to" helper="Area, street or landmark, phone for the rider">
-            <input v-model="delivery" :class="authInputClass" placeholder="Westlands, near Sarit Centre">
-          </AuthField>
-        </div>
-      </DesignCard>
+      <UiCard class="mt-6">
+        <label class="field">Deliver to
+          <input v-model="delivery" placeholder="Westlands, near Sarit Centre">
+          <span class="text-xs font-normal tracking-normal text-ink-2">Area, street or landmark, phone for the rider</span>
+        </label>
+      </UiCard>
 
-      <div v-if="error" class="mt-5"><DesignAlert kind="error">{{ error }}</DesignAlert></div>
-
-      <div class="mt-6">
-        <DesignButton tone="primary" size="lg" class="w-full sm:w-auto" :disabled="!canSubmit" @click="submit">
-          {{ busy ? 'Sending…' : 'Request quote' }}
-        </DesignButton>
-      </div>
+      <UiAlert v-if="error" class="mt-4">{{ error }}</UiAlert>
+      <UiButton class="mt-6" :disabled="!canSubmit" @click="submit">{{ busy ? 'Sendingâ€¦' : 'Request quote' }}</UiButton>
     </template>
   </div>
 </template>

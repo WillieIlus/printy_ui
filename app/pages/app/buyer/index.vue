@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Search } from 'lucide-vue-next'
-import DesignButton from '~/components/design/Button.vue'
-import DesignChip from '~/components/design/Chip.vue'
-import DesignEmptyNote from '~/components/design/EmptyNote.vue'
-import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import UiButton from '~/components/UiButton.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -24,8 +20,6 @@ interface OrderRow {
   code: string
   counterpart: string
   subState: string
-  pillKind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'
-  pillIcon: 'gauge' | 'clock' | 'warn' | 'check'
   pillLabel: string
   dueLabel: string
   amount: string
@@ -99,13 +93,6 @@ function toJobRow(job: ClientJobRecord): OrderRow {
   const completed = jobCompleted(job)
   const late = jobLate(job)
   const needsAction = jobNeedsAction(job)
-  const pill = completed
-    ? { kind: 'gray' as const, icon: 'check' as const, label: 'Completed' }
-    : late
-      ? { kind: 'red' as const, icon: 'warn' as const, label: 'Running late' }
-      : needsAction
-        ? { kind: 'amber' as const, icon: 'clock' as const, label: jobSubState(job) }
-        : { kind: 'role' as const, icon: 'gauge' as const, label: jobSubState(job) }
   return {
     key: `job-${job.id}`,
     href: `/app/buyer/orders/${job.id}`,
@@ -113,9 +100,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     code: jobCode(job),
     counterpart: jobCounterpart(job),
     subState: jobSubState(job),
-    pillKind: pill.kind,
-    pillIcon: pill.icon,
-    pillLabel: pill.label,
+    pillLabel: completed ? 'Completed' : late ? 'Running late' : needsAction ? 'Waiting on you' : jobSubState(job),
     dueLabel: jobDue(job),
     amount: jobAmount(job),
     needsAction,
@@ -139,8 +124,6 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),
-    pillKind: 'role',
-    pillIcon: 'gauge',
     pillLabel: request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
     amount: total !== null && total !== undefined ? formatKSh(total) : '—',
@@ -156,31 +139,20 @@ const allRows = computed<OrderRow[]>(() => [
   ...quoteItems.value.map(toQuoteRow).filter((row): row is OrderRow => Boolean(row)),
 ])
 
-const searched = computed(() => {
+const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  if (!needle) return allRows.value
-  return allRows.value.filter(row =>
-    `${row.title} ${row.code} ${row.counterpart}`.toLowerCase().includes(needle),
-  )
+  return allRows.value
+    .filter(row => !needle || `${row.title} ${row.code} ${row.counterpart}`.toLowerCase().includes(needle))
+    .filter((row) => {
+      if (filter.value === 'All') return true
+      if (filter.value === 'Needs you') return row.group === 'needs'
+      if (filter.value === 'In progress') return row.group === 'progress'
+      if (filter.value === 'Quotes') return row.group === 'quotes'
+      return row.group === 'completed'
+    })
 })
 
-const filtered = computed(() => searched.value.filter((row) => {
-  if (filter.value === 'All') return true
-  if (filter.value === 'Needs you') return row.group === 'needs'
-  if (filter.value === 'In progress') return row.group === 'progress'
-  if (filter.value === 'Quotes') return row.group === 'quotes'
-  return row.group === 'completed'
-}))
-
-const groups = computed(() => [
-  { name: 'Needs you', items: filtered.value.filter(row => row.group === 'needs'), accent: true },
-  { name: 'In progress', items: filtered.value.filter(row => row.group === 'progress'), accent: false },
-  { name: 'Quotes awaiting a reply', items: filtered.value.filter(row => row.group === 'quotes'), accent: false },
-  { name: 'Completed', items: filtered.value.filter(row => row.group === 'completed'), accent: false },
-])
-
 const loading = computed(() => (clientJobs.loading && !clientJobs.jobs.length) || (quotesLoading.value && !quoteItems.value.length))
-const error = computed(() => clientJobs.error)
 
 async function load() {
   quotesLoading.value = true
@@ -194,74 +166,46 @@ async function load() {
 }
 
 onMounted(load)
-
-function emptyNote(name: string): string {
-  if (name === 'Needs you') return 'Nothing needs you right now.'
-  if (name === 'Completed') return 'No completed orders yet.'
-  if (name === 'Quotes awaiting a reply') return 'No quotes waiting for a reply.'
-  return 'No orders here.'
-}
 </script>
 
 <template>
   <div>
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <DesignSectionLabel>Buyer desk</DesignSectionLabel>
-        <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Your orders</h1>
-        <p class="mt-1 text-sm text-ink-2">Every price is locked after you accept. Every date change needs your OK.</p>
-      </div>
-      <DesignButton href="/app/buyer/new" tone="primary">New quote</DesignButton>
+    <p class="eyebrow capitalize">Buyer desk</p>
+    <div class="flex flex-wrap justify-between gap-3">
+      <h1 class="text-3xl font-bold">Your orders</h1>
+      <UiButton to="/app/buyer/new">New quote</UiButton>
+    </div>
+    <p class="mt-2 text-sm text-ink-2">Review your quotations and follow your orders in one place.</p>
+
+    <input v-model="query" class="mt-5 w-full text-sm" placeholder="Search by job code, title or manager" aria-label="Search orders">
+
+    <div class="my-4 flex flex-wrap gap-2">
+      <button v-for="option in FILTERS" :key="option" type="button" class="chip" :aria-pressed="filter === option" @click="filter = option">{{ option }}</button>
     </div>
 
-    <div class="mt-6 flex items-center gap-2 rounded-xl border border-line bg-card px-3 focus-within:border-role">
-      <Search class="h-4 w-4 text-ink-3" aria-hidden="true" />
-      <input
-        v-model="query"
-        placeholder="Search by job code, title or manager"
-        aria-label="Search orders"
-        class="h-11 w-full bg-transparent text-sm outline-none placeholder:text-ink-3"
-      >
-    </div>
+    <p v-if="clientJobs.error" role="alert" class="mb-4 rounded-xl border border-red/30 bg-red-soft p-3 text-sm text-red">{{ clientJobs.error }}</p>
 
-    <div class="mt-4 flex gap-2 overflow-x-auto pb-1">
-      <DesignChip v-for="option in FILTERS" :key="option" :selected="filter === option" @click="filter = option">{{ option }}</DesignChip>
-    </div>
-
-    <p v-if="error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ error }}</p>
-    <div v-if="loading" class="mt-6 flex flex-col gap-3">
+    <div v-if="loading" class="space-y-3">
       <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
     </div>
 
-    <div v-else class="mt-6 flex flex-col gap-8">
-      <section v-for="group in groups" :key="group.name" :aria-label="group.name">
-        <DesignSectionLabel :class="group.accent && 'text-amber'">{{ group.name }} · {{ group.items.length }}</DesignSectionLabel>
-        <div class="mt-3 flex flex-col gap-3">
-          <JobRow
-            v-for="row in group.items"
-            :key="row.key"
-            :href="row.href"
-            :title="row.title"
-            :code="row.code"
-            :counterpart="row.counterpart"
-            :sub-state="row.subState"
-            :pill-kind="row.pillKind"
-            :pill-icon="row.pillIcon"
-            :pill-label="row.pillLabel"
-            :due-label="row.dueLabel"
-            :amount="row.amount"
-            :needs-action="row.needsAction"
-            :completed="row.completed"
-            :late="row.late"
-          />
-          <DesignEmptyNote v-if="group.items.length === 0">
-            {{ emptyNote(group.name) }}
-            <template v-if="group.name === 'Needs you'" #action>
-              <DesignButton href="/app/buyer/new" tone="primary" size="sm">New quote</DesignButton>
-            </template>
-          </DesignEmptyNote>
-        </div>
-      </section>
+    <div v-else class="space-y-3">
+      <JobRow
+        v-for="row in filtered"
+        :key="row.key"
+        :href="row.href"
+        :title="row.title"
+        :code="row.code"
+        :counterpart="row.counterpart"
+        :sub-state="row.subState"
+        :pill-label="row.pillLabel"
+        :due-label="row.dueLabel"
+        :amount="row.amount"
+        :needs-action="row.needsAction"
+        :completed="row.completed"
+        :late="row.late"
+      />
+      <p v-if="!filtered.length" class="rounded-2xl border border-line p-5">No jobs here yet.</p>
     </div>
   </div>
 </template>

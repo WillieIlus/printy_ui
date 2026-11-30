@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import DesignButton from '~/components/design/Button.vue'
+import DesignEmptyNote from '~/components/design/EmptyNote.vue'
+import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import DesignStat from '~/components/design/Stat.vue'
+import JobRow from '~/components/job/JobRow.vue'
+import { usePrinterJobsStore } from '~/stores/printer-jobs'
+import { useShopStore } from '~/stores/shop'
+import { formatKSh } from '~/utils/money'
+import type { JobAssignment } from '~/shared/types'
+
+definePageMeta({ layout: 'printer', middleware: 'proto-role' })
+useHead({ title: 'Jobs' })
+
+const printerJobs = usePrinterJobsStore()
+const shop = useShopStore()
+
+const items = computed(() => printerJobs.items)
+const needs = computed(() => items.value.filter(item => String(item.status) !== 'completed' && item.printer_action?.kind && item.printer_action.kind !== 'none'))
+const inProduction = computed(() => items.value.filter(item => ['accepted', 'in_production', 'printing', 'finishing', 'ready'].includes(String(item.status).toLowerCase())))
+const dispatched = computed(() => items.value.filter(item => ['dispatched', 'delivered'].includes(String(item.status).toLowerCase())))
+const completed = computed(() => items.value.filter(item => String(item.status).toLowerCase() === 'completed'))
+
+const pendingPayout = computed(() => items.value
+  .filter(item => String(item.status).toLowerCase() !== 'completed')
+  .reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
+const paidOut = computed(() => completed.value.reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
+
+const shopReady = computed(() => shop.hasShop)
+
+const groups = computed(() => [
+  { name: 'Needs you', items: needs.value },
+  { name: 'In production', items: inProduction.value },
+  { name: 'Dispatched, waiting for the client', items: dispatched.value },
+  { name: 'Completed', items: completed.value },
+])
+
+function late(item: JobAssignment): boolean {
+  return Boolean(item.timing?.is_late)
+}
+
+function code(item: JobAssignment): string {
+  return item.code || item.managed_reference || item.assignment_reference
+}
+
+function dueLabel(item: JobAssignment): string {
+  const due = item.timing?.due_date || item.due_at
+  if (!due) return 'Due date pending'
+  const date = new Date(due)
+  return Number.isNaN(date.getTime()) ? 'Due date pending' : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
+}
+
+function amount(item: JobAssignment): string {
+  return item.payout_amount ? formatKSh(item.payout_amount) : '—'
+}
+
+onMounted(async () => {
+  await Promise.all([printerJobs.load(), shop.fetchShops()])
+})
+</script>
+
+<template>
+  <div>
+    <DesignSectionLabel>Printer desk</DesignSectionLabel>
+    <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Jobs</h1>
+
+    <div v-if="!shopReady" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber-soft p-4">
+      <p class="text-sm font-semibold">Finish setting up your shop. You are not visible to managers until your rate card is saved and confirmed.</p>
+      <DesignButton href="/app/printer/setup" tone="primary" size="sm">Continue setup</DesignButton>
+    </div>
+
+    <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <DesignStat label="In queue" :value="String(items.filter(item => String(item.status) !== 'completed').length)" />
+      <DesignStat label="Needs you" :value="String(needs.length)" :amber="needs.length > 0" />
+      <DesignStat label="Payouts pending" :value="formatKSh(pendingPayout)" />
+      <DesignStat label="Paid out" :value="formatKSh(paidOut)" />
+    </div>
+
+    <p v-if="printerJobs.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ printerJobs.error }}</p>
+    <div v-if="printerJobs.loading && !items.length" class="mt-6 flex flex-col gap-3">
+      <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
+    </div>
+
+    <div v-else class="mt-8 flex flex-col gap-8">
+      <section v-for="group in groups" :key="group.name" :aria-label="group.name">
+        <DesignSectionLabel>{{ group.name }} · {{ group.items.length }}</DesignSectionLabel>
+        <div class="mt-3 flex flex-col gap-3">
+          <JobRow
+            v-for="item in group.items"
+            :key="item.id"
+            :href="`/app/printer/jobs/${item.id}`"
+            :title="item.title || 'Print job'"
+            :code="code(item)"
+            :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
+            :sub-state="item.production_stage_label || item.status"
+            :pill-kind="String(item.status).toLowerCase() === 'completed' ? 'gray' : late(item) ? 'red' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'amber' : 'role'"
+            :pill-icon="String(item.status).toLowerCase() === 'completed' ? 'check' : late(item) ? 'warn' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'clock' : 'gauge'"
+            :pill-label="late(item) ? 'Running late' : (item.printer_action?.label || item.production_stage_label || item.status)"
+            :due-label="dueLabel(item)"
+            :amount="amount(item)"
+            :needs-action="Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none' && String(item.status) !== 'completed')"
+            :completed="String(item.status).toLowerCase() === 'completed'"
+            :late="late(item)"
+          />
+          <DesignEmptyNote v-if="!group.items.length">{{ group.name === 'Needs you' ? 'Floor is clear' : 'Nothing here.' }}</DesignEmptyNote>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>

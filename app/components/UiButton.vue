@@ -1,0 +1,5 @@
+<script setup lang="ts">
+const props=withDefaults(defineProps<{to?:string;tone?:'primary'|'outline'|'ghost'|'charcoal';disabled?:boolean;type?:'button'|'submit'}>(),{tone:'primary',type:'button'});
+const styles=computed(()=>({'bg-role text-white hover:bg-role-deep':props.tone==='primary','border border-line-strong bg-card text-ink hover:bg-paper-2':props.tone==='outline','text-ink hover:bg-paper-2':props.tone==='ghost','bg-ink text-paper':props.tone==='charcoal'}));
+</script>
+<template><NuxtLink v-if="to&&!disabled" :to="to" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-btn)] px-5 py-2 text-sm font-semibold tracking-tight transition active:scale-[0.98]" :class="styles"><slot /></NuxtLink><button v-else :type="type" :disabled="disabled" :aria-disabled="disabled||undefined" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-btn)] px-5 py-2 text-sm font-semibold tracking-tight transition active:scale-[0.98] disabled:opacity-60" :class="styles"><slot /></button></template>

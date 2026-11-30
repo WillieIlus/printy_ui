@@ -50,7 +50,8 @@
 }
 
 @theme inline {
-  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-montserrat: "Montserrat";
+  --font-sans: var(--font-montserrat, "Montserrat"), "Montserrat", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Montserrat", ui-monospace, monospace;
 }
 
@@ -203,4 +204,42 @@ body {
 }
 .spinner {
   animation: spin 0.9s linear infinite;
+}
+
+/* printy-nuxt form and chip primitives */
+input:not([type=checkbox]):not([type=range]):not([type=file]),
+select,
+textarea {
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-card);
+  padding: 0.65rem 0.8rem;
+  max-width: 100%;
+}
+label.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.chip {
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.chip[aria-pressed=true] {
+  background: var(--color-role);
+  color: white;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--color-ink-2);
 }

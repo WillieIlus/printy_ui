@@ -1,1 +1,206 @@
 ﻿@import "tailwindcss";
+
+/* Local Montserrat variable font: the prototype token was never wired to a
+   font file. These are the same family weights used by the design. */
+@font-face {
+  font-family: "Montserrat";
+  src: url("../fonts/design/Montserrat-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Montserrat";
+  src: url("../fonts/design/Montserrat-Variable-Italic.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@theme {
+  --color-paper: #f6f2e7;
+  --color-paper-2: #eee7d4;
+  --color-paper-3: #e4dcc6;
+  --color-card: #fdfbf4;
+  --color-ink: #1a1712;
+  --color-ink-2: #565043;
+  --color-ink-3: #8b8270;
+  --color-line: rgb(26 23 18 / 0.14);
+  --color-line-strong: rgb(26 23 18 / 0.32);
+  --color-brand: #0e7c5f;
+  --color-brand-deep: #093d30;
+  --color-brand-bright: #17a37c;
+  --color-mint: #dfeee2;
+  --color-mint-2: #cde6d3;
+  --color-logo: #e54725;
+  --color-ontrack: #6f8212;
+  --color-ontrack-soft: #edf0d6;
+  --color-amber: #a87a05;
+  --color-amber-soft: #f8ecd0;
+  --color-red: #9d1c17;
+  --color-red-soft: #f7dedb;
+  --color-delivered: #0f5d63;
+  --color-delivered-soft: #dceced;
+  --color-role: #0e7c5f;
+  --color-role-deep: #093d30;
+  --color-role-bright: #17a37c;
+  --color-role-soft: #dfeee2;
+  --radius-btn: 0.75rem;
+  --shadow-card: 0 1px 0 rgb(26 23 18 / 0.04), 0 10px 28px -14px rgb(26 23 18 / 0.22);
+}
+
+@theme inline {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Montserrat", ui-monospace, monospace;
+}
+
+[data-role="client"] {
+  --color-role: #e44725;
+  --color-role-deep: #a8301a;
+  --color-role-bright: #f06a4b;
+  --color-role-soft: #fdece6;
+}
+[data-role="partner"] {
+  --color-role: #2867b2;
+  --color-role-deep: #1c4a80;
+  --color-role-bright: #4a86c8;
+  --color-role-soft: #e8f0fa;
+}
+[data-role="production"] {
+  --color-role: #0a8c60;
+  --color-role-deep: #076846;
+  --color-role-bright: #14a876;
+  --color-role-soft: #e6f4ee;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-role);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.paper-noise {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.09 0 0 0 0 0.07 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.dot-grid {
+  background-image: radial-gradient(circle, rgb(26 23 18 / 0.14) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.dot-grid-light {
+  background-image: radial-gradient(circle, rgb(246 242 231 / 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.crop-marks {
+  position: relative;
+}
+.crop-marks::before,
+.crop-marks::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: var(--color-ink-3);
+  border-style: solid;
+}
+.crop-marks::before {
+  top: -9px;
+  left: -9px;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 6px;
+}
+.crop-marks::after {
+  bottom: -9px;
+  right: -9px;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 6px;
+}
+.stamp {
+  display: inline-block;
+  transform: rotate(-6deg);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  padding: 4px 10px;
+  opacity: 0.85;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+}
+.ticket-divider {
+  border-top: 2px dashed var(--color-line-strong);
+}
+.reg-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid currentColor;
+  border-radius: 9999px;
+  position: relative;
+}
+.reg-mark::before,
+.reg-mark::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+}
+.reg-mark::before {
+  width: 14px;
+  height: 1.5px;
+}
+.reg-mark::after {
+  width: 1.5px;
+  height: 14px;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(23 163 124 / 0.55); }
+  70% { box-shadow: 0 0 0 9px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.pulse-dot {
+  animation: pulse-ring 2s ease-out infinite;
+}
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
+}
+.reveal-up {
+  animation: reveal-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes stage-fill {
+  from { width: 0; }
+  to { width: var(--fill, 100%); }
+}
+.stage-fill {
+  animation: stage-fill 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in {
+  animation: toast-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.spinner {
+  animation: spin 0.9s linear infinite;
+}

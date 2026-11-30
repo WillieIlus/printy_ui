@@ -41,17 +41,14 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   modules: ['@pinia/nuxt'],
   css: ['./app/assets/css/main.css'],
-  components: [
-    { path: '~/components/workbench', pathPrefix: false },
-    '~/components',
-  ],
+  ignore: ['_archive/**'],
   vite: {
     plugins: [tailwindcss() as never],
   },
   app: {
     head: {
       htmlAttrs: { lang: 'en-KE' },
-      titleTemplate: (title?: string) => title && title !== 'Printy' ? `${title} | Printy` : 'Printy',
+      titleTemplate: ((title?: string) => title && title !== 'Printy' ? `${title} | Printy` : 'Printy') as never,
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },

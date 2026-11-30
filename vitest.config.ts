@@ -11,5 +11,11 @@ export default defineVitestConfig({
     globals: true,
     hookTimeout: 60000,
     testTimeout: 30000,
+    exclude: [
+      '**/node_modules/**',
+      '**/.nuxt/**',
+      '**/.output/**',
+      '**/_archive/**',
+    ],
   },
 })

@@ -1,0 +1,322 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { Check, ChevronDown } from 'lucide-vue-next'
+import DesignAlert from '~/components/design/Alert.vue'
+import DesignButton from '~/components/design/Button.vue'
+import DesignCard from '~/components/design/Card.vue'
+import DesignOwnerChip from '~/components/design/OwnerChip.vue'
+import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import DesignStatusPill from '~/components/design/StatusPill.vue'
+import { useApi } from '~/composables/useApi'
+import { getApiErrorMessage } from '~/shared/api'
+import { API } from '~/shared/api-paths'
+import { isPerformableAction, performJobAction } from '~/shared/job-actions'
+import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
+import { useManagerStore } from '~/stores/manager'
+import { formatKSh } from '~/utils/money'
+
+definePageMeta({ layout: 'manager', middleware: 'proto-role' })
+useHead({ title: 'Job card' })
+
+const route = useRoute()
+const { api } = useApi()
+const manager = useManagerStore()
+
+const id = computed(() => {
+  const raw = route.params.slug
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return /^\d+$/.test(String(value ?? '')) ? Number(value) : null
+})
+
+const card = ref<JobCardEnvelope | null>(null)
+const loading = ref(true)
+const busy = ref(false)
+const actionError = ref('')
+const actionNote = ref('')
+const selectedShop = ref<number | null>(null)
+const open = ref<Record<string, boolean>>({ Price: true })
+
+const job = computed(() => manager.activeJob)
+const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
+const workflow = computed(() => jobCard.value?.workflow ?? null)
+const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
+const late = computed(() => Boolean(job.value?.is_late || job.value?.timing?.is_late || workflow.value?.is_late))
+const completed = computed(() => Boolean(workflow.value?.completed) || ['completed', 'delivered'].includes(String(job.value?.status || '').toLowerCase()))
+const nextCode = computed(() => workflow.value?.next_action?.code || jobCard.value?.next_action?.code || '')
+const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isPerformableAction(nextCode.value)))
+const canDispatch = computed(() => Boolean(job.value?.payment_confirmed && (!job.value?.dispatched_at || job.value?.assignment_status === 'reassignment_required')))
+const artworkWorkflow = computed(() => job.value?.artwork_workflow ?? null)
+
+function readPrice(key: string): string {
+  const pricing = job.value?.pricing
+  if (!pricing) return ''
+  const value = pricing[key]
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+}
+
+const settlementRows = computed(() => {
+  const settlement = manager.activeJobSettlement
+  if (!settlement || typeof settlement !== 'object') return []
+  return Object.entries(settlement)
+    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
+    .map(([key, value]) => ({ key: key.replace(/[_-]/g, ' '), value: String(value) }))
+})
+
+function dateLabel(value: string | null | undefined) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function toggle(name: string) {
+  open.value = { ...open.value, [name]: !open.value[name] }
+}
+
+async function load() {
+  if (!id.value) {
+    loading.value = false
+    actionError.value = 'That job link is missing a valid id.'
+    return
+  }
+  loading.value = true
+  actionError.value = ''
+  try {
+    const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
+    card.value = envelope && Array.isArray(envelope.jobs) ? envelope : null
+    await manager.fetchJob(id.value)
+    if (!manager.productionShops.length) await manager.fetchProductionShops()
+    if (manager.productionShops.length) selectedShop.value = manager.productionShops[0]?.id ?? null
+    if (!card.value && !job.value) actionError.value = "We couldn't load this job card."
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, "We couldn't load this job card.")
+  } finally {
+    loading.value = false
+  }
+}
+
+async function performNext() {
+  if (!canPerform.value || !id.value) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    const result = await performJobAction(api, id.value, nextCode.value)
+    if (result.card) card.value = result.card
+    await load()
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, 'We could not complete that action.')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function dispatch() {
+  if (!id.value || !selectedShop.value) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    const result = await manager.dispatchJob(id.value, selectedShop.value)
+    if (!result) {
+      actionError.value = manager.error
+      return
+    }
+    actionNote.value = 'Job dispatched to the printer.'
+    await load()
+  } finally {
+    busy.value = false
+  }
+}
+
+async function artworkAction(action: 'manager_accept' | 'manager_holds' | 'manager_decline') {
+  if (!id.value) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    const ok = await manager.artworkWorkflow(id.value, action)
+    if (!ok) actionError.value = manager.error
+    else await load()
+  } finally {
+    busy.value = false
+  }
+}
+
+async function requestArtworkConfirmation() {
+  if (!id.value) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    const ok = await manager.requestArtworkConfirmation(id.value)
+    if (!ok) actionError.value = manager.error
+    else actionNote.value = 'Asked the client to confirm the artwork.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function markDelivered() {
+  if (!id.value) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    const result = await manager.markDelivered(id.value)
+    if (!result) actionError.value = manager.error
+    else await load()
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <NuxtLink to="/app/manager/jobs" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to jobs</NuxtLink>
+
+    <div v-if="loading" class="mt-5 flex flex-col gap-3">
+      <div class="h-32 animate-pulse rounded-3xl border border-line bg-card" />
+      <div class="h-20 animate-pulse rounded-2xl border border-line bg-card" />
+    </div>
+
+    <DesignAlert v-else-if="!job && !jobCard" kind="error" class="mt-5">{{ actionError || 'This job is not available in your workspace.' }}</DesignAlert>
+
+    <div v-else class="mt-5 flex flex-col gap-4">
+      <DesignCard crop class="rounded-3xl p-5 md:p-8">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DesignSectionLabel>Job card</DesignSectionLabel>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <DesignStatusPill :kind="late ? 'red' : completed ? 'gray' : 'role'" :icon="late ? 'warn' : completed ? 'check' : 'gauge'">
+                {{ late ? 'Running late' : completed ? 'Completed' : job?.next_step?.stage_label || job?.status }}
+              </DesignStatusPill>
+              <span class="text-sm font-bold tabular-nums tracking-wide">{{ job?.code || jobCard?.code || job?.job_reference }}</span>
+            </div>
+            <p class="mt-1 text-sm text-ink-2">{{ job?.client_name || jobCard?.client?.name || 'Client' }} · {{ job?.assigned_shop_name || jobCard?.shop?.name || 'Printer not assigned' }}</p>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
+            <div class="mt-1"><DesignOwnerChip :name="workflow?.owner?.label || jobCard?.owner?.label || 'Printy'" :you="Boolean(workflow?.is_action_needed)" /></div>
+          </div>
+        </div>
+
+        <div v-if="late" class="mt-4"><DesignAlert kind="error">This job is running late. Payment stays protected while it is resolved.</DesignAlert></div>
+        <div v-if="job?.artwork_missing" class="mt-4"><DesignAlert kind="warning">Artwork is still missing. Payment cannot unlock until it is approved.</DesignAlert></div>
+        <div v-if="actionNote" class="mt-4"><DesignAlert kind="success">{{ actionNote }}</DesignAlert></div>
+        <div v-if="actionError" class="mt-4"><DesignAlert kind="error">{{ actionError }}</DesignAlert></div>
+
+        <div class="relative mt-5 overflow-hidden rounded-2xl bg-ink p-5 text-paper md:p-6">
+          <div class="dot-grid-light absolute inset-0 opacity-30" aria-hidden="true" />
+          <div class="relative">
+            <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-paper/60">Next step</p>
+            <p class="mt-1 text-lg font-bold">{{ workflow?.next_action?.label || job?.next_step?.headline || 'Waiting for the next update' }}</p>
+            <p class="mt-1 text-sm text-paper/70">{{ job?.next_step?.explanation || (workflow?.owner?.label ? `${workflow.owner.label} has the ball.` : 'We will show the next action here.') }}</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
+              <span class="rounded-full border border-paper/30 px-3 py-1.5 text-xs font-semibold text-paper/70">Due {{ dateLabel(workflow?.due_at || job?.timing?.due_date) }}</span>
+            </div>
+          </div>
+        </div>
+      </DesignCard>
+
+      <DesignCard v-if="canDispatch" class="p-5">
+        <DesignSectionLabel>Dispatch to printer</DesignSectionLabel>
+        <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label class="flex-1">
+            <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Print shop</span>
+            <select v-model.number="selectedShop" class="h-11 w-full rounded-xl border border-line bg-card px-3 text-sm outline-none focus:border-role">
+              <option v-for="shop in manager.productionShops" :key="shop.id" :value="shop.id">{{ shop.name }}</option>
+            </select>
+          </label>
+          <DesignButton tone="primary" :disabled="busy || !selectedShop" @click="dispatch">{{ busy ? 'Dispatching…' : 'Dispatch job' }}</DesignButton>
+        </div>
+      </DesignCard>
+
+      <DesignCard class="p-5">
+        <DesignSectionLabel>Artwork</DesignSectionLabel>
+        <p class="mt-2 text-sm text-ink-2">{{ job?.artwork_status_label || (job?.artwork_uploaded ? 'Artwork uploaded' : 'No artwork yet') }}</p>
+        <p v-if="artworkWorkflow?.stage_owner" class="mt-1 text-xs text-ink-2">Owner: {{ artworkWorkflow.stage_owner }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DesignButton tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_accept')">Accept artwork</DesignButton>
+          <DesignButton tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_holds')">I hold the artwork</DesignButton>
+          <DesignButton tone="ghost" size="sm" :disabled="busy" @click="artworkAction('manager_decline')">Request a fix</DesignButton>
+          <DesignButton tone="ghost" size="sm" :disabled="busy" @click="requestArtworkConfirmation">Ask client to confirm</DesignButton>
+        </div>
+      </DesignCard>
+
+      <section class="rounded-2xl border border-line bg-card">
+        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Price" @click="toggle('Price')">
+          <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : 'Not priced' }}</span></span>
+          <ChevronDown class="h-5 w-5 transition-transform" :class="open.Price && 'rotate-180'" aria-hidden="true" />
+        </button>
+        <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm">
+          <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : '—' }}</span></p>
+          <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
+          <p v-if="readPrice('gross_margin')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Gross margin</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('gross_margin')) }}</span></p>
+          <p v-if="readPrice('margin_percent')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Margin %</span><span class="font-semibold tabular-nums">{{ readPrice('margin_percent') }}%</span></p>
+          <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ job?.payment_confirmed ? 'Paid · held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-line bg-card">
+        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Timeline" @click="toggle('Timeline')">
+          <span><span class="font-bold">Timeline</span><span class="ml-2 text-sm text-ink-2">{{ workflow?.stages?.length || 0 }} stages</span></span>
+          <ChevronDown class="h-5 w-5 transition-transform" :class="open.Timeline && 'rotate-180'" aria-hidden="true" />
+        </button>
+        <div v-if="open.Timeline" class="border-t border-line px-5 py-4 text-sm">
+          <ol class="flex flex-col gap-2">
+            <li v-for="stage in workflow?.stages || []" :key="stage.key" class="flex items-center gap-3 rounded-xl border px-3 py-2" :class="stage.is_current ? 'border-role bg-role-soft/50' : 'border-line'">
+              <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.is_done ? 'bg-delivered text-white' : stage.is_current ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">
+                <Check v-if="stage.is_done" class="h-3.5 w-3.5" aria-hidden="true" /><template v-else>{{ stage.index + 1 }}</template>
+              </span>
+              <span class="font-semibold">{{ stage.label }}</span>
+              <span v-if="stage.is_current" class="ml-auto text-xs font-semibold text-role-deep">Current</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-line bg-card">
+        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.People" @click="toggle('People')">
+          <span><span class="font-bold">People</span><span class="ml-2 text-sm text-ink-2">{{ job?.client_name || jobCard?.client?.name || 'Client' }}</span></span>
+          <ChevronDown class="h-5 w-5 transition-transform" :class="open.People && 'rotate-180'" aria-hidden="true" />
+        </button>
+        <div v-if="open.People" class="grid gap-3 border-t border-line px-5 py-4 text-sm sm:grid-cols-3">
+          <div><p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Manager</p><p class="mt-1 font-semibold">{{ jobCard?.manager?.name || 'You' }}</p></div>
+          <div><p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Client</p><p class="mt-1 font-semibold">{{ job?.client_name || jobCard?.client?.name || '—' }}</p></div>
+          <div><p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Printer</p><p class="mt-1 font-semibold">{{ job?.assigned_shop_name || jobCard?.shop?.name || '—' }}</p></div>
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-line bg-card">
+        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Activity" @click="toggle('Activity')">
+          <span><span class="font-bold">Activity</span><span class="ml-2 text-sm text-ink-2">{{ jobCard?.thread?.length || 0 }} events</span></span>
+          <ChevronDown class="h-5 w-5 transition-transform" :class="open.Activity && 'rotate-180'" aria-hidden="true" />
+        </button>
+        <div v-if="open.Activity" class="border-t border-line px-5 py-4 text-sm">
+          <ol v-if="thread.length" class="flex flex-col gap-2">
+            <li v-for="item in thread" :key="item.id" class="rounded-xl border border-line px-3 py-2">
+              <p class="font-semibold">{{ item.title }}</p>
+              <p v-if="item.body" class="text-ink-2">{{ item.body }}</p>
+              <p class="mt-1 text-xs text-ink-2">{{ item.actor?.name || 'Printy' }} · {{ dateLabel(item.at) }}</p>
+            </li>
+          </ol>
+          <p v-else class="text-ink-2">No events yet.</p>
+        </div>
+      </section>
+
+      <DesignCard v-if="settlementRows.length" class="p-5">
+        <DesignSectionLabel>Settlement</DesignSectionLabel>
+        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div v-for="row in settlementRows" :key="row.key" class="flex justify-between gap-3">
+            <dt class="capitalize text-ink-2">{{ row.key }}</dt>
+            <dd class="font-semibold tabular-nums">{{ row.value }}</dd>
+          </div>
+        </dl>
+      </DesignCard>
+
+      <div v-if="!completed" class="flex flex-wrap gap-2">
+        <DesignButton tone="outline" size="sm" :disabled="busy" @click="markDelivered">Mark delivered</DesignButton>
+      </div>
+    </div>
+  </div>
+</template>

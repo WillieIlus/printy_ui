@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { Search } from 'lucide-vue-next'
+import DesignChip from '~/components/design/Chip.vue'
+import DesignEmptyNote from '~/components/design/EmptyNote.vue'
+import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import JobRow from '~/components/job/JobRow.vue'
+import { useManagerStore } from '~/stores/manager'
+import { formatKSh } from '~/utils/money'
+import type { ManagerQuoteRow } from '~/shared/types'
+
+definePageMeta({ layout: 'manager', middleware: 'proto-role' })
+useHead({ title: 'Quotes' })
+
+const FILTERS = ['All', 'Unresponded', 'Sent', 'Replied', 'Done'] as const
+type Filter = (typeof FILTERS)[number]
+
+const manager = useManagerStore()
+const query = ref('')
+const filter = ref<Filter>('All')
+
+const UNRESPONDED = new Set(['requested', 'preparing', 'prepared', 'new', 'pending'])
+const SENT = new Set(['sent'])
+const DONE = new Set(['rejected', 'cancelled', 'closed', 'accepted', 'completed', 'declined'])
+
+function statusKey(row: ManagerQuoteRow): string {
+  return String(row.raw_status || row.status || '').toLowerCase()
+}
+
+function groupOf(row: ManagerQuoteRow): 'unresponded' | 'sent' | 'replied' | 'done' {
+  const key = statusKey(row)
+  if (UNRESPONDED.has(key) || !key) return 'unresponded'
+  if (SENT.has(key)) return 'sent'
+  if (DONE.has(key)) return 'done'
+  return 'replied'
+}
+
+function pillFor(row: ManagerQuoteRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
+  const group = groupOf(row)
+  if (group === 'unresponded') return { kind: 'amber', icon: 'clock' }
+  if (group === 'done') return { kind: 'gray', icon: 'check' }
+  return { kind: 'role', icon: 'gauge' }
+}
+
+const searched = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  return manager.quotes.filter((row) => {
+    if (!needle) return true
+    return `${row.code || ''} ${row.quote_request_reference} ${row.customer_name} ${row.client_name || ''} ${row.product}`.toLowerCase().includes(needle)
+  })
+})
+
+const filtered = computed(() => searched.value.filter((row) => {
+  if (filter.value === 'All') return true
+  if (filter.value === 'Unresponded') return groupOf(row) === 'unresponded'
+  if (filter.value === 'Sent') return groupOf(row) === 'sent'
+  if (filter.value === 'Replied') return groupOf(row) === 'replied'
+  return groupOf(row) === 'done'
+}))
+
+const groups = computed(() => [
+  { name: 'Unresponded', key: 'unresponded' },
+  { name: 'Sent', key: 'sent' },
+  { name: 'Replied', key: 'replied' },
+  { name: 'Done', key: 'done' },
+] as const)
+
+function amount(row: ManagerQuoteRow): string {
+  return row.client_total ? formatKSh(row.client_total) : '—'
+}
+
+function counterpart(row: ManagerQuoteRow): string {
+  const client = row.client_name || row.customer_name || 'Client'
+  return `Client ${client}${row.shop_name ? ` · ${row.shop_name}` : ''}`
+}
+
+function dueLabel(row: ManagerQuoteRow): string {
+  const date = new Date(row.updated_at)
+  return Number.isNaN(date.getTime()) ? 'Updated' : `Updated ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
+}
+
+onMounted(() => { manager.fetchQuotes() })
+</script>
+
+<template>
+  <div>
+    <DesignSectionLabel>Manager desk</DesignSectionLabel>
+    <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Quotes</h1>
+
+    <div class="mt-6 flex items-center gap-2 rounded-xl border border-line bg-card px-3 focus-within:border-role">
+      <Search class="h-4 w-4 text-ink-3" aria-hidden="true" />
+      <input v-model="query" placeholder="Search by code, client or product" aria-label="Search quotes" class="h-11 w-full bg-transparent text-sm outline-none placeholder:text-ink-3">
+    </div>
+
+    <div class="mt-4 flex gap-2 overflow-x-auto pb-1">
+      <DesignChip v-for="option in FILTERS" :key="option" :selected="filter === option" @click="filter = option">{{ option }}</DesignChip>
+    </div>
+
+    <p v-if="manager.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ manager.error }}</p>
+    <div v-if="manager.loading && !manager.quotes.length" class="mt-6 flex flex-col gap-3">
+      <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
+    </div>
+
+    <div v-else class="mt-6 flex flex-col gap-8">
+      <section v-for="group in groups" :key="group.key" :aria-label="group.name">
+        <DesignSectionLabel>{{ group.name }} · {{ filtered.filter(row => groupOf(row) === group.key).length }}</DesignSectionLabel>
+        <div class="mt-3 flex flex-col gap-3">
+          <JobRow
+            v-for="row in filtered.filter(item => groupOf(item) === group.key)"
+            :key="row.id"
+            :href="`/app/manager/quotes/${row.id}`"
+            :title="row.product || 'Print job'"
+            :code="row.code || row.quote_request_reference || row.reference"
+            :counterpart="counterpart(row)"
+            :sub-state="row.status_label || row.status"
+            :pill-kind="pillFor(row).kind"
+            :pill-icon="pillFor(row).icon"
+            :pill-label="row.status_label || row.status"
+            :due-label="dueLabel(row)"
+            :amount="amount(row)"
+            :needs-action="groupOf(row) === 'unresponded'"
+            :completed="groupOf(row) === 'done'"
+          />
+          <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No quotes here.</DesignEmptyNote>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>

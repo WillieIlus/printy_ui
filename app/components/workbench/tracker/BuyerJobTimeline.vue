@@ -64,49 +64,22 @@
           </p>
         </header>
 
-        <DesignJobCommandCenter v-if="commandJob" :job="commandJob" role="client">
-          <template #actions>
-            <FloatingNextStepCard
-              v-if="detail?.job?.next_step"
-              embedded
-              :item="detailNextItem"
-              :job-id="props.jobId"
-              role="buyer"
-              :current-stage="detailCurrentStage"
-              :overdue="detail.job.next_step.overdue_level !== 'none'"
-              @updated="load()"
-            />
-            <button
-              v-if="canConfirm"
-              type="button"
-              class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-white uppercase transition-colors hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50"
-              data-test="confirm-delivery"
-              :disabled="confirming"
-              @click="confirmDelivery"
-            >
-              <Loader2 v-if="confirming" :size="13" class="animate-spin" aria-hidden="true" />
-              <PackageCheck v-else :size="13" aria-hidden="true" />
-              Confirm delivery
-            </button>
-            <button
-              type="button"
-              class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-strong bg-card px-4 py-2.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-brand uppercase transition-colors hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="loading || confirming"
-              @click="load"
-            >
-              <RefreshCw :size="13" :class="{ 'animate-spin': loading }" aria-hidden="true" />
-              Refresh timeline
-            </button>
-          </template>
-        </DesignJobCommandCenter>
-
-        <DesignAlert v-if="confirmError" tone="error" title="We couldn't confirm delivery">
-          {{ confirmError }}
-        </DesignAlert>
-        <DesignAlert v-else-if="confirmNote" tone="success" title="Delivery confirmed">
-          {{ confirmNote }}
-        </DesignAlert>
-
+        <JobDetailTimeline
+          :stages="detail.job.stages"
+          :current-key="detail.job.current_stage_key"
+          :completed="delivered"
+          viewer-role="buyer"
+          :note="detail.job.stage_note || 'In progress'"
+          :owner="detailNextItem?.is_mine ? 'With you' : 'With the print team'"
+        >
+          <FloatingNextStepCard
+            v-if="detailNextItem && !canConfirm && isPerformableAction(detailNextItem.next_action?.key)"
+            embedded :item="detailNextItem" :job-id="props.jobId" role="buyer"
+            :current-stage="detailCurrentStage" @updated="load()"
+          />
+          <button v-if="canConfirm" type="button" class="buyer-workflow-action" data-test="confirm-delivery" :disabled="confirming" @click="confirmDelivery">
+            {{ confirming ? 'Confirming…' : 'Confirm delivery' }}
+          </button>
         <section
           class="rounded-2xl border p-6 shadow-card sm:p-7"
           :class="artworkRequested || artworkNeedsBuyer ? 'border-brand/60 bg-mint/30' : 'border-line bg-card'"
@@ -184,7 +157,23 @@
           <p v-if="artworkError" class="mt-3 text-[12px] font-semibold text-red" data-test="buyer-artwork-error">{{ artworkError }}</p>
           <p v-else-if="artworkNotice" class="mt-3 text-[12px] font-semibold text-brand-deep" data-test="buyer-artwork-notice">{{ artworkNotice }}</p>
         </section>
+          <JobWorkspaceResources v-if="detailNextItem?.is_mine && ['pay', 'pay_job', 'make_payment', 'pay_with_mpesa', 'complete_payment'].includes(detailNextItem.next_action?.key || '')" :job-id="props.jobId" viewer-role="buyer" :action-code="detailNextItem.next_action?.key || ''" @updated="load" />
+        </JobDetailTimeline>
+        <div v-if="delivered" class="rounded-2xl bg-[#201C18] p-4"><JobWorkspaceResources :job-id="props.jobId" viewer-role="buyer" action-code="none" /></div>
+        <div class="rounded-2xl border border-line bg-card p-4"><button type="button" class="min-h-11 px-3 text-sm font-semibold text-ink" :aria-expanded="messagesOpen" @click="messagesOpen = !messagesOpen">{{ messagesOpen ? 'Hide job messages' : 'Messages on this job' }}</button><JobStageMessages v-if="messagesOpen" :job-id="props.jobId" :initial-stage="detailCurrentStage" /></div>
+        <button type="button" class="inline-flex min-h-11 items-center justify-center self-start rounded-full border border-line-strong px-5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand" :disabled="loading || confirming" @click="load">Refresh timeline</button>
 
+        <DesignAlert v-if="confirmError" tone="error" title="We couldn't confirm delivery">
+          {{ confirmError }}
+        </DesignAlert>
+        <DesignAlert v-else-if="confirmNote" tone="success" title="Delivery confirmed">
+          {{ confirmNote }}
+        </DesignAlert>
+
+
+
+        <details class="rounded-2xl border border-line bg-card">
+          <summary class="min-h-11 cursor-pointer px-5 py-4 text-sm font-semibold">Full stage log & timing</summary>
         <section class="rounded-2xl border border-line bg-card p-6 shadow-card sm:p-7">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -235,6 +224,7 @@
             The stage log will appear as soon as production starts.
           </p>
         </section>
+        </details>
 
         <section class="rounded-2xl border border-line bg-card p-6 shadow-card sm:p-7">
           <DesignSectionLabel index="PB" tone="brand">Public status</DesignSectionLabel>
@@ -295,6 +285,10 @@ import DesignAlert from '~/components/design/ui/Alert.vue'
 import DesignLoading from '~/components/design/ui/Loading.vue'
 import DesignSectionLabel from '~/components/design/ui/SectionLabel.vue'
 import DesignBuyerSurface from '~/components/design/buyer/BuyerSurface.vue'
+import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
+import JobStageMessages from '~/components/design/tracker/JobStageMessages.vue'
+import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import { isPerformableAction } from '~/shared/job-actions'
 import DesignJobCommandCenter from '~/components/design/tracker/JobCommandCenter.vue'
 import type { DesignJobCommandView } from '~/components/design/tracker/JobCommandCenter.vue'
 import FloatingNextStepCard from '~/components/design/tracker/FloatingNextStepCard.vue'
@@ -352,6 +346,7 @@ const { api } = useApi()
 const detail = ref<BuyerJobDetail | null>(null)
 const loading = ref(true)
 const error = ref('')
+const messagesOpen = ref(false)
 const confirming = ref(false)
 const confirmError = ref('')
 const confirmNote = ref('')
@@ -635,7 +630,7 @@ function stageWhen(stage: BuyerTimelineStage): string {
   if (stage.state === 'current' || stage.state === 'overdue' || stage.is_overdue) {
     return stage.started_at ? `Started ${formatWhen(stage.started_at)}` : 'In progress'
   }
-  return stage.due_at ? `Planned ${formatWhen(stage.due_at)}` : 'Not started yet'
+  return 'Not started yet'
 }
 
 function stageDuration(stage: BuyerTimelineStage): string {
@@ -689,3 +684,7 @@ watch(() => props.jobId, () => {
   void load()
 })
 </script>
+
+<style scoped>
+.buyer-workflow-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:12px 22px;border-radius:99px;background:#C93F20;color:white;font-weight:600}.buyer-workflow-action:disabled{opacity:.5}.buyer-workflow-action:focus-visible{outline:2px solid white;outline-offset:3px}
+</style>

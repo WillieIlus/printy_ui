@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import JobCardPage from '~/components/workbench/JobCardPage.vue'
+import BuyerJobTimeline from '~/components/workbench/tracker/BuyerJobTimeline.vue'
 
 definePageMeta({
   layout: 'design-workspace',
@@ -25,11 +25,5 @@ const jobId = computed(() => {
 </script>
 
 <template>
-  <JobCardPage
-    :job-id="jobId"
-    viewer-role="buyer"
-    back-to="/app/buyer"
-    back-label="Back to my jobs"
-    :fallback-target="`/app/buyer/jobs/${jobId}#artwork`"
-  />
+  <BuyerJobTimeline :job-id="jobId" />
 </template>

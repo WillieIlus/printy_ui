@@ -26,6 +26,8 @@ export interface JobWorkflowStage {
   is_current: boolean
   is_done: boolean
   is_action_needed: boolean
+  started_at?: string | null
+  completed_at?: string | null
   substate?: string
 }
 

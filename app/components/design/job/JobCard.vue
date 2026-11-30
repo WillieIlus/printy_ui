@@ -57,10 +57,10 @@
         <div v-if="job.manager || job.client || job.shop" data-test="job-card-parties" class="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#726A5E]">
           <span v-if="job.manager">{{ OBJECT_LABELS.manager }}: {{ job.manager.name }}</span>
           <span v-if="job.client">Client: {{ job.client.name }}</span>
-          <span v-if="job.shop">{{ OBJECT_LABELS.printer }}: {{ job.shop.name }}</span>
+          <span v-if="job.shop && props.viewerRole !== 'buyer'">{{ OBJECT_LABELS.printer }}: {{ job.shop.name }}</span>
         </div>
 
-        <p v-if="job.internal_status_label" data-test="job-card-internal" class="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[#726A5E]">
+        <p v-if="job.internal_status_label && props.viewerRole !== 'buyer'" data-test="job-card-internal" class="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[#726A5E]">
           Internal status: {{ job.internal_status_label }}
         </p>
 
@@ -70,7 +70,7 @@
       </div>
 
       <DesignWorkflowRail
-        v-if="job.workflow?.stages?.length"
+        v-if="job.workflow?.stages?.length && (!props.workspace || props.overview)"
         data-test="job-card-workflow"
         class="relative mt-5"
         :stages="job.workflow.stages"
@@ -80,6 +80,11 @@
         aria-label="Job workflow"
       />
 
+      <component :is="props.workspace && !props.overview ? JobDetailTimeline : 'div'"
+        :stages="detailStages" :current-key="job.workflow?.current?.key || job.stage.key" :completed="isComplete"
+        :viewer-role="props.viewerRole" :note="job.workflow?.current?.substate || (isOwner ? 'Action needed' : 'In progress')"
+        :owner="props.viewerRole === 'buyer' && normalizeRole(job.owner.role) === 'printer' ? 'With the print team' : job.owner.label"
+        :data-test="props.workspace ? 'job-card-workflow' : undefined" class="relative mt-5">
       <section
         v-if="isOwner"
         data-test="job-card-primary"
@@ -115,13 +120,18 @@
               </select>
             </label>
 
+            <fieldset v-if="requiresQc" class="mt-4 rounded-xl border border-white/20 p-4">
+              <legend class="px-2 text-sm font-semibold">QC sign-off - {{ qcChecks.filter(item => item.ok).length }} / 5</legend>
+              <label v-for="item in qcChecks" :key="item.label" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/90"><input v-model="item.ok" type="checkbox" class="size-5 accent-blue-600" />{{ item.label }}</label>
+              <p class="mt-2 text-xs text-white/70">Complete each inspection before passing QC. The server records the stage transition; checklist ticks are local and reset if you reload.</p>
+            </fieldset>
             <button
               v-if="performable"
               type="button"
               data-job-card-primary-action="true"
               :data-test="job.next_action.code === 'confirm_delivery' ? 'confirm-delivery' : 'job-card-primary-action'"
               class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FAF7F2] py-3.5 text-[14px] font-semibold text-[#201C18] shadow-sm transition-all hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="actionBusy || (needsShop && !selectedShopId)"
+              :disabled="actionBusy || (needsShop && !selectedShopId) || (requiresQc && !qcReady)"
               @click="runPrimary"
             >
               <component :is="getIcon(actionBusy ? 'Loader2' : 'ArrowRight')" :class="actionBusy ? 'h-4 w-4 animate-spin' : 'h-4 w-4'" :stroke-width="2" />
@@ -129,7 +139,7 @@
             </button>
 
             <NuxtLink
-              v-else-if="fallbackTarget"
+              v-else-if="fallbackTarget && !props.workspace"
               :to="fallbackTarget"
               data-job-card-primary-action="true"
               data-test="job-card-primary-link"
@@ -138,6 +148,10 @@
               {{ job.next_action.label }}
               <component :is="getIcon('ArrowRight')" class="h-4 w-4" :stroke-width="2" />
             </NuxtLink>
+
+            <a v-else-if="props.workspace" href="#job-resources" data-job-card-primary-action="true" data-test="job-card-inline-action" class="mt-5 flex min-h-11 w-full items-center justify-center rounded-full px-5 py-3 font-semibold">
+              {{ job.next_action.label }}
+            </a>
 
             <button
               v-else
@@ -176,6 +190,10 @@
         <span class="font-semibold">{{ waitingOnLabel(job.owner.role, props.viewerRole) }}</span>
         <span v-if="waitingNote" class="text-[#0D5C57]/75">{{ waitingNote }}</span>
       </div>
+
+        <slot v-if="props.workspace && !props.overview" name="workspace-details" />
+      </component>
+      <div v-if="props.workspace && !props.overview && isComplete" class="rounded-2xl bg-[#201C18] p-4" :style="{ '--workflow-accent': props.viewerRole === 'printer' ? '#2563EB' : '#0B7A52' }"><slot name="workspace-details" /></div>
 
       <section
         v-if="!props.overview"
@@ -325,7 +343,7 @@
               type="button"
               data-test="job-card-secondary"
               class="rounded-lg px-2.5 py-2 text-left text-[12.5px] text-[#524B40] transition-colors hover:bg-[#ECE4D8] hover:text-[#201C18]"
-              @click="emit('secondary', action.code)"
+              @click="onSecondary(action.code)"
             >
               {{ action.label }}
             </button>
@@ -354,6 +372,7 @@ import { API } from '~/shared/api-paths'
 import { getApiErrorMessage } from '~/shared/api'
 import { isDispatchAction, isPerformableAction, performJobAction } from '~/shared/job-actions'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
+import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
 import DesignWorkflowRail from '~/components/design/tracker/WorkflowRail.vue'
 import {
   OBJECT_LABELS,
@@ -383,6 +402,7 @@ const props = withDefaults(defineProps<{
    * action renders as a prominent link to the detail page; no perform button,
    * no shop choice, no note form, no thread, no secondary actions.
    */
+  workspace?: boolean
   overview?: boolean
   /** Manager dispatch choices. The backend card projection has no shop list. */
   shopOptions?: JobCardShopOption[]
@@ -393,6 +413,7 @@ const props = withDefaults(defineProps<{
   error: '',
   fallbackTarget: '',
   overview: false,
+  workspace: false,
   shopOptions: () => [],
 })
 
@@ -405,11 +426,14 @@ const emit = defineEmits<{
 const { api } = useApi()
 
 const job = computed<JobCardJob | null>(() => props.jobs[0] ?? props.card?.jobs?.[0] ?? null)
+const detailStages = computed(() => job.value?.workflow?.stages?.length
+  ? job.value.workflow.stages
+  : job.value ? [{ key: job.value.stage.key, label: job.value.stage.label, state: 'current' }] : [])
 const nextAction = computed(() => job.value?.next_action ?? null)
 const isComplete = computed(() => {
   const j = job.value
   if (!j) return false
-  return normalizeRole(j.owner.role) === 'none' || Boolean(j.workflow?.completed)
+  return j.workflow ? Boolean(j.workflow.completed) : normalizeRole(j.owner.role) === 'none'
 })
 const isOwner = computed(() => {
   if (!job.value || !nextAction.value) return false
@@ -452,6 +476,10 @@ const overviewTarget = computed(() => {
   return props.fallbackTarget || (typeof nextAction.value?.params?.target === 'string' ? nextAction.value!.params!.target : '')
 })
 const performable = computed(() => !props.overview && isPerformableAction(nextAction.value?.code))
+const requiresQc = computed(() => props.workspace && props.viewerRole === 'printer' && nextAction.value?.code === 'pass_qc')
+const qcChecks = ref(['Colour matches approved proof', 'Trim & alignment correct', 'Finishing is clean', 'Quantity verified', 'Packed & labelled'].map(label => ({ label, ok: false })))
+const qcReady = computed(() => qcChecks.value.every(item => item.ok))
+watch(() => [job.value?.id, job.value?.workflow?.current?.key, nextAction.value?.code] as const, () => qcChecks.value.forEach(item => { item.ok = false }))
 const needsShop = computed(() => isDispatchAction(nextAction.value?.code))
 const selectedShopId = ref<number | null>(null)
 const selectedShop = computed(() => props.shopOptions.find(shop => shop.id === selectedShopId.value) ?? null)
@@ -485,6 +513,10 @@ const note = ref('')
 const noteBusy = ref(false)
 const noteError = ref('')
 const noteNotice = ref('')
+
+watch(() => job.value?.id, () => {
+  actionError.value = ''; actionNotice.value = ''; note.value = ''; noteError.value = ''; noteNotice.value = ''
+})
 
 const threadFilter = ref<'all' | 'message' | 'history'>('all')
 const threadTabs = [
@@ -523,8 +555,20 @@ function threadTime(value: string | null): string {
   return value ? formatDue(value) : ''
 }
 
+function onSecondary(code: string) {
+  emit('secondary', code)
+  if (!props.workspace) return
+  if (['message', 'history'].includes(code)) {
+    threadFilter.value = code === 'message' ? 'message' : 'history'
+    document.querySelector('[data-test="job-card-thread"]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
+  } else if (['files', 'artwork'].includes(code)) {
+    document.getElementById('job-resources')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
+  } else actionNotice.value = 'This action is not available inline yet. No changes were made.'
+}
+
 async function runPrimary() {
-  if (!job.value || !nextAction.value || actionBusy.value) return
+  if (!job.value || !nextAction.value || actionBusy.value || (requiresQc.value && !qcReady.value)) return
+  const actionJobId = job.value.id
   actionBusy.value = true
   actionError.value = ''
   actionNotice.value = ''
@@ -532,6 +576,7 @@ async function runPrimary() {
     const result = await performJobAction(api, job.value.id, nextAction.value.code, needsShop.value && selectedShopId.value
       ? { shop_id: selectedShopId.value }
       : {})
+    if (job.value?.id !== actionJobId) return
     actionNotice.value = result.code === 'confirm_delivery'
       ? 'Delivery confirmed.'
       : result.applied

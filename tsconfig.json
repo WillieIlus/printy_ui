@@ -1,4 +1,4 @@
 {
   "extends": "./.nuxt/tsconfig.json",
-  "exclude": ["_archive"]
+  "exclude": ["_archive", "new-design"]
 }

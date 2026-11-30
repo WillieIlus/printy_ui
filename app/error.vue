@@ -1,0 +1,38 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { NuxtError } from '#app'
+import { PackageSearch } from 'lucide-vue-next'
+import PrintyLogo from '~/components/branding/PrintyLogo.vue'
+import DesignButton from '~/components/design/Button.vue'
+
+const props = defineProps<{ error: NuxtError }>()
+const route = useRoute()
+
+const code = computed(() => String(props.error?.statusCode || 404))
+const message = computed(() => props.error?.statusMessage || '')
+const path = computed(() => route.path || '/')
+
+function go(redirect: string) {
+  return clearError({ redirect })
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-paper paper-noise">
+    <header class="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
+      <NuxtLink to="/" aria-label="Printy home"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
+    </header>
+
+    <main class="mx-auto max-w-xl px-4 py-20 text-center">
+      <span class="stamp text-ink-2">Error {{ code }}</span>
+      <h1 class="mt-5 text-4xl font-bold tracking-tight">We couldn't find that page.</h1>
+      <p class="mt-3 text-pretty text-ink-2">The link may be wrong, or the job may not be in your workspace.</p>
+      <p class="mt-2 text-xs text-ink-3 tabular-nums">{{ path }}<template v-if="message"> · {{ message }}</template></p>
+
+      <div class="mt-7 flex flex-wrap justify-center gap-3">
+        <DesignButton tone="primary" size="lg" @click="go('/')">Back to home</DesignButton>
+        <DesignButton tone="outline" size="lg" @click="go('/track')"><PackageSearch class="h-4 w-4" aria-hidden="true" /> Track a job</DesignButton>
+      </div>
+    </main>
+  </div>
+</template>

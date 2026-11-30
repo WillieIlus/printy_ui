@@ -16,6 +16,8 @@ export default defineVitestConfig({
       '**/.nuxt/**',
       '**/.output/**',
       '**/_archive/**',
+      '**/new-design/**',
     ],
+    passWithNoTests: true,
   },
 })

@@ -41,7 +41,7 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   modules: ['@pinia/nuxt'],
   css: ['./app/assets/css/main.css'],
-  ignore: ['_archive/**'],
+  ignore: ['_archive/**', 'new-design/**'],
   vite: {
     plugins: [tailwindcss() as never],
   },

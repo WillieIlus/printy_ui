@@ -169,6 +169,16 @@ export default defineNuxtConfig({
     // serves 200 instead of a 404 SPA fallback. Token lookups stay client-side.
     '/track': { prerender: true, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/track/**': { prerender: false, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    // printy-nuxt collapses terms/privacy/help into [legal] and the account
+    // screens into auth/[page]. Prerender each public URL so the static
+    // App Platform host serves it instead of falling through to a 404.
+    '/terms': { prerender: true },
+    '/privacy': { prerender: true },
+    '/help': { prerender: true },
+    '/auth/forgot-password': { prerender: true },
+    '/auth/reset-password': { prerender: true },
+    '/auth/confirm-email': { prerender: true },
+    '/auth/change-password': { prerender: true },
     '/sign-in': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/sign-up': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/app/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },

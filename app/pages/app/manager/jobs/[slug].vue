@@ -7,6 +7,8 @@ import DesignCard from '~/components/design/Card.vue'
 import DesignOwnerChip from '~/components/design/OwnerChip.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
+import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -204,17 +206,24 @@ onMounted(load)
         <div v-if="actionNote" class="mt-4"><DesignAlert kind="success">{{ actionNote }}</DesignAlert></div>
         <div v-if="actionError" class="mt-4"><DesignAlert kind="error">{{ actionError }}</DesignAlert></div>
 
-        <div class="relative mt-5 overflow-hidden rounded-2xl bg-ink p-5 text-paper md:p-6">
-          <div class="dot-grid-light absolute inset-0 opacity-30" aria-hidden="true" />
-          <div class="relative">
-            <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-paper/60">Next step</p>
-            <p class="mt-1 text-lg font-bold">{{ workflow?.next_action?.label || job?.next_step?.headline || 'Waiting for the next update' }}</p>
-            <p class="mt-1 text-sm text-paper/70">{{ job?.next_step?.explanation || (workflow?.owner?.label ? `${workflow.owner.label} has the ball.` : 'We will show the next action here.') }}</p>
-            <div class="mt-4 flex flex-wrap gap-2">
-              <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
-              <span class="rounded-full border border-paper/30 px-3 py-1.5 text-xs font-semibold text-paper/70">Due {{ dateLabel(workflow?.due_at || job?.timing?.due_date) }}</span>
-            </div>
+        <JobDetailTimeline
+          v-if="workflow?.stages?.length"
+          class="mt-5"
+          :stages="workflow.stages"
+          :current-key="workflow.current?.key || ''"
+          :completed="completed"
+          viewer-role="manager"
+          :note="workflow.current?.substate || (workflow.is_action_needed ? 'Action needed' : 'In progress')"
+          :owner="workflow.owner?.label || jobCard?.owner?.label || 'Printy'"
+        >
+          <div class="flex flex-col gap-4">
+            <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
+            <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="manager" :action-code="nextCode" @updated="load" />
           </div>
+        </JobDetailTimeline>
+        <div v-else class="mt-5 rounded-2xl bg-ink p-5 text-paper">
+          <p class="text-lg font-bold">{{ workflow?.next_action?.label || job?.next_step?.headline || 'Waiting for the next update' }}</p>
+          <p class="mt-1 text-sm text-paper/70">{{ job?.next_step?.explanation || 'We will show the next action here.' }}</p>
         </div>
       </DesignCard>
 
@@ -257,23 +266,7 @@ onMounted(load)
         </div>
       </section>
 
-      <section class="rounded-2xl border border-line bg-card">
-        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Timeline" @click="toggle('Timeline')">
-          <span><span class="font-bold">Timeline</span><span class="ml-2 text-sm text-ink-2">{{ workflow?.stages?.length || 0 }} stages</span></span>
-          <ChevronDown class="h-5 w-5 transition-transform" :class="open.Timeline && 'rotate-180'" aria-hidden="true" />
-        </button>
-        <div v-if="open.Timeline" class="border-t border-line px-5 py-4 text-sm">
-          <ol class="flex flex-col gap-2">
-            <li v-for="stage in workflow?.stages || []" :key="stage.key" class="flex items-center gap-3 rounded-xl border px-3 py-2" :class="stage.is_current ? 'border-role bg-role-soft/50' : 'border-line'">
-              <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.is_done ? 'bg-delivered text-white' : stage.is_current ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">
-                <Check v-if="stage.is_done" class="h-3.5 w-3.5" aria-hidden="true" /><template v-else>{{ stage.index + 1 }}</template>
-              </span>
-              <span class="font-semibold">{{ stage.label }}</span>
-              <span v-if="stage.is_current" class="ml-auto text-xs font-semibold text-role-deep">Current</span>
-            </li>
-          </ol>
-        </div>
-      </section>
+      <!-- Stage timeline is rendered above as the main job card. -->
 
       <section class="rounded-2xl border border-line bg-card">
         <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.People" @click="toggle('People')">

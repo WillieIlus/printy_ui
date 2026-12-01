@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import type { NuxtError } from '#app'
 import { PackageSearch } from 'lucide-vue-next'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
@@ -11,6 +11,35 @@ const route = useRoute()
 const code = computed(() => String(props.error?.statusCode || 404))
 const message = computed(() => props.error?.statusMessage || '')
 const path = computed(() => route.path || '/')
+
+/**
+ * Static hosting fallback: the App Platform static site serves the generated
+ * 404 document for unknown paths. When that path is actually a dynamic app
+ * route, clear the error once so the client router renders the matched page.
+ * The session guard prevents a recovery loop on genuinely missing pages.
+ */
+const DYNAMIC_ROUTES = [
+  /^\/app\/buyer\/orders\/[^/]+$/,
+  /^\/app\/manager\/quotes\/[^/]+$/,
+  /^\/app\/manager\/jobs\/[^/]+$/,
+  /^\/app\/manager\/clients\/[^/]+$/,
+  /^\/app\/printer\/jobs\/[^/]+$/,
+  /^\/client\/[^/]+$/,
+]
+
+onMounted(() => {
+  if (Number(props.error?.statusCode) !== 404) return
+  const current = route.path
+  if (!DYNAMIC_ROUTES.some(pattern => pattern.test(current))) return
+  const key = `printy:recover:${current}`
+  try {
+    if (window.sessionStorage.getItem(key)) return
+    window.sessionStorage.setItem(key, '1')
+  } catch {
+    return
+  }
+  clearError()
+})
 
 function go(redirect: string) {
   return clearError({ redirect })

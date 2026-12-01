@@ -9,7 +9,20 @@ const props = defineProps<{ error: NuxtError }>()
 const route = useRoute()
 
 const code = computed(() => String(props.error?.statusCode || 404))
-const message = computed(() => props.error?.statusMessage || '')
+// API failures are thrown as createError({ statusCode, message }) — only
+// `message` is set there, while Nuxt's own route errors use `statusMessage`.
+const message = computed(() => {
+  const statusMessage = props.error?.statusMessage?.trim()
+  if (statusMessage) return statusMessage
+  return props.error?.message?.trim() || ''
+})
+const notFound = computed(() => code.value === '404')
+const heading = computed(() => (notFound.value ? "We couldn't find that page." : 'Something went wrong.'))
+const support = computed(() =>
+  notFound.value
+    ? 'The link may be wrong, or the job may not be in your workspace.'
+    : 'Please try again in a moment. If it keeps happening, let our team know.',
+)
 const path = computed(() => route.path || '/')
 
 function go(redirect: string) {
@@ -25,8 +38,8 @@ function go(redirect: string) {
 
     <main class="mx-auto max-w-xl px-4 py-20 text-center">
       <span class="stamp text-ink-2">Error {{ code }}</span>
-      <h1 class="mt-5 text-4xl font-bold tracking-tight">We couldn't find that page.</h1>
-      <p class="mt-3 text-pretty text-ink-2">The link may be wrong, or the job may not be in your workspace.</p>
+      <h1 class="mt-5 text-4xl font-bold tracking-tight">{{ heading }}</h1>
+      <p class="mt-3 text-pretty text-ink-2">{{ support }}</p>
       <p class="mt-2 text-xs text-ink-3 tabular-nums">{{ path }}<template v-if="message"> · {{ message }}</template></p>
 
       <div class="mt-7 flex flex-wrap justify-center gap-3">

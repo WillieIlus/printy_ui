@@ -215,6 +215,7 @@ onMounted(load)
           viewer-role="manager"
           :note="workflow.current?.substate || (workflow.is_action_needed ? 'Action needed' : 'In progress')"
           :owner="workflow.owner?.label || jobCard?.owner?.label || 'Printy'"
+          :active-title="workflow?.next_action?.label || job?.next_step?.headline || ''"
         >
           <div class="flex flex-col gap-4">
             <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>

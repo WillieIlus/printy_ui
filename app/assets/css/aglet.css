@@ -1,0 +1,99 @@
+/* Aglet Sans variable-weight family (owner-supplied TTF faces). */
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Black.ttf") format("truetype");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Black-Italic.ttf") format("truetype");
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Bold-Italic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Extra-Light.ttf") format("truetype");
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Extra-Light-Italic.ttf") format("truetype");
+  font-weight: 200;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Light.ttf") format("truetype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Light-Italic.ttf") format("truetype");
+  font-weight: 300;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Semibold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Semibold-Italic.ttf") format("truetype");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Ultra.ttf") format("truetype");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Ultra-Italic.ttf") format("truetype");
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aglet Sans";
+  src: url("../fonts/aglet/AgletSans-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}

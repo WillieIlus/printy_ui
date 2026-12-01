@@ -34,6 +34,10 @@ const mode = computed(() => String(route.query.type || '') === 'request' ? 'requ
 const card = ref<JobCardEnvelope | null>(null)
 const job = ref<ClientJobRecord | null>(null)
 const request = ref<QuoteRequestSummary | null>(null)
+const requestTitle = computed(() => {
+  const spec = request.value?.spec_summary?.[0]
+  return spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : 'Your quote request'
+})
 const loading = ref(true)
 const error = ref('')
 const actionError = ref('')
@@ -190,7 +194,7 @@ onMounted(load)
     <template v-else-if="mode === 'request' && request">
       <UiCard class="mt-5 p-5 md:p-8">
         <p class="eyebrow">Quote request</p>
-        <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ request.spec_summary?.[0]?.product_name || 'Your quote request' }}</h1>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ requestTitle }}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <span class="rounded-full bg-role-soft px-3 py-1 text-xs font-bold text-role-deep">{{ request.status_label || request.status }}</span>
           <span class="text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
@@ -265,6 +269,7 @@ onMounted(load)
           viewer-role="buyer"
           :note="workflow.current?.substate || (workflow.is_action_needed ? 'Action needed' : 'In progress')"
           :owner="workflow.owner?.label || jobCard?.owner?.label || 'Printy'"
+          :active-title="workflow?.next_action?.label || job?.next_step?.headline || ''"
         >
           <div class="flex flex-col gap-4">
             <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</UiButton>

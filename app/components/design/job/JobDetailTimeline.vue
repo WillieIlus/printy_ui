@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Check, Lock } from 'lucide-vue-next'
 import { jobRelativeTime } from '~/shared/job-time'
 import type { ViewerRole } from '~/shared/vocabulary'
 
@@ -14,6 +13,7 @@ export interface DetailStage {
   started_at?: string | null
   completed_at?: string | null
 }
+
 const props = withDefaults(defineProps<{
   stages: DetailStage[]
   currentKey?: string
@@ -21,27 +21,61 @@ const props = withDefaults(defineProps<{
   viewerRole: ViewerRole
   note?: string
   owner?: string
-}>(), { currentKey: '', completed: false, note: '', owner: '' })
+  activeTitle?: string
+}>(), {
+  currentKey: '',
+  completed: false,
+  note: '',
+  owner: '',
+  activeTitle: '',
+})
+
 const rail = ref<HTMLOListElement | null>(null)
-const accent = computed(() => props.viewerRole === 'printer' ? '#2563EB' : props.viewerRole === 'manager' || props.viewerRole === 'admin' ? '#0B7A52' : '#C93F20')
-// The server owns ordering and legal transitions. Never invent a stage or
-// mark stages complete from an optimistic client-side counter.
+
+const accent = computed(() => props.viewerRole === 'printer' ? 'blue' : props.viewerRole === 'manager' || props.viewerRole === 'admin' ? 'green' : 'orange')
+const accentHex = computed(() => accent.value === 'blue' ? '#2563EB' : accent.value === 'green' ? '#0B7A52' : '#E44725')
+
 const activeKey = computed(() => {
   if (props.completed) return ''
-  const current = props.stages.find(s => s.key === props.currentKey)
-  return current?.key || props.stages.find(s => s.is_current || ['current', 'active', 'in_progress', 'overdue'].includes(s.state || s.status || ''))?.key || ''
+  const current = props.stages.find(stage => stage.key === props.currentKey)
+  return current?.key
+    || props.stages.find(stage => stage.is_current || ['current', 'active', 'in_progress', 'overdue'].includes(stage.state || stage.status || ''))?.key
+    || ''
 })
-function stateOf(stage: DetailStage) {
+
+function stateOf(stage: DetailStage): 'done' | 'active' | 'upcoming' {
   if (stage.key === activeKey.value) return 'active'
   if (stage.is_done || ['done', 'complete', 'completed'].includes(stage.state || stage.status || '')) return 'done'
   return 'upcoming'
 }
-function timestamp(stage: DetailStage) {
+
+function timestamp(stage: DetailStage): string {
   const state = stateOf(stage)
   const value = state === 'done' ? stage.completed_at : state === 'active' ? stage.started_at : null
   const relative = value ? jobRelativeTime(value) : ''
   return relative ? `${state === 'done' ? 'Done' : 'Started'} ${relative}` : ''
 }
+
+function stageOf(index: number): string {
+  return `Stage ${index + 1} of ${props.stages.length}`
+}
+
+function nodeClass(state: string): string {
+  const base = 'z-10 mt-6 grid size-9 shrink-0 place-items-center rounded-full'
+  if (state === 'done') return `${base} border-2 border-ink bg-paper text-ink`
+  if (state === 'active') return `${base} bg-ink text-paper ring-4 ${accent.value === 'blue' ? 'ring-production/30' : accent.value === 'green' ? 'ring-primary/30' : 'ring-accent/30'}`
+  return `${base} border-2 border-dashed border-ink/25 bg-paper text-ink/30`
+}
+
+function cardClass(state: string): string {
+  const base = 'rounded-2xl transition-[background-color,color,box-shadow] duration-300 ease-out motion-reduce:transition-none'
+  if (state === 'active') return `${base} bg-ink px-6 py-5 text-paper shadow-[0_18px_40px_-18px_rgba(28,24,20,0.55)]`
+  if (state === 'done') return `${base} bg-paper-200 px-5 py-4 text-ink/70`
+  return `${base} border border-dashed border-ink/10 bg-paper-200/50 px-5 py-4 text-mute`
+}
+
+const dotClass = computed(() => accent.value === 'blue' ? 'bg-production-light' : accent.value === 'green' ? 'bg-success' : 'bg-accent')
+
 watch(activeKey, async (key, old) => {
   if (!key || !old || key === old) return
   await nextTick()
@@ -51,29 +85,67 @@ watch(activeKey, async (key, old) => {
 </script>
 
 <template>
-  <ol ref="rail" class="detail-timeline" :style="{ '--workflow-accent': accent }" aria-label="Job workflow">
-    <li v-for="(stage, index) in stages" :key="stage.key" :aria-current="stateOf(stage) === 'active' ? 'step' : undefined" class="detail-step" :data-state="stateOf(stage)">
-      <span class="detail-time">{{ timestamp(stage) }}</span>
-      <div class="detail-rail" aria-hidden="true"><span class="detail-node"><Check v-if="stateOf(stage) === 'done'" :size="17" /><span v-else-if="stateOf(stage) === 'active'" class="detail-live" /><span v-else>{{ index + 1 }}</span></span></div>
-      <div class="detail-card">
-        <div v-if="stateOf(stage) !== 'active'" class="detail-summary">
-          <Check v-if="stateOf(stage) === 'done'" :size="18" aria-hidden="true" /><Lock v-else :size="15" aria-hidden="true" />
-          <span class="font-semibold">{{ stage.label }}</span><span class="text-xs">{{ index + 1 }} of {{ stages.length }} · {{ stateOf(stage) === 'done' ? 'Done' : 'Not started' }}</span>
+  <ol ref="rail" class="flex flex-col gap-4" aria-label="Job workflow" :style="{ '--workflow-accent': accentHex }">
+    <li
+      v-for="(stage, index) in stages"
+      :key="stage.key"
+      :aria-current="stateOf(stage) === 'active' ? 'step' : undefined"
+      class="grid grid-cols-[2.75rem_minmax(0,1fr)] items-stretch gap-x-4 md:grid-cols-[7rem_2.75rem_minmax(0,1fr)] lg:gap-x-6"
+    >
+      <div class="hidden pt-8 text-right text-sm md:block" :class="stateOf(stage) === 'active' ? 'font-medium text-ink' : 'text-mute'">
+        {{ timestamp(stage) }}
+      </div>
+
+      <div
+        class="relative flex flex-col items-center self-stretch before:absolute before:inset-y-0 before:left-1/2 before:w-0.5 before:-translate-x-1/2"
+        :class="stateOf(stage) === 'upcoming' ? 'before:bg-ink/20' : 'before:bg-ink'"
+      >
+        <span v-if="index === 0" aria-hidden="true" class="absolute inset-x-0 top-0 h-[42px] bg-paper" />
+        <span v-if="index === stages.length - 1" aria-hidden="true" class="absolute inset-x-0 top-[42px] bottom-0 bg-paper" />
+        <div :class="nodeClass(stateOf(stage))" aria-hidden="true">
+          <svg v-if="stateOf(stage) === 'done'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-4">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          <span v-else-if="stateOf(stage) === 'active'" class="size-2.5 animate-pulse rounded-full motion-reduce:animate-none" :class="dotClass" />
+          <span v-else class="text-xs font-semibold">{{ index + 1 }}</span>
         </div>
-        <div class="detail-expansion" :class="{ 'is-open': stateOf(stage) === 'active' }" :inert="stateOf(stage) !== 'active'" :aria-hidden="stateOf(stage) !== 'active'">
-          <div class="detail-inner">
-            <div class="detail-status"><span class="detail-badge">{{ note || 'In progress' }}</span><span class="text-xs opacity-75">{{ index + 1 }} of {{ stages.length }}</span></div>
-            <h3 class="mt-3 text-xl font-bold">{{ stage.label }}</h3>
-            <p v-if="owner" class="mt-1 text-sm opacity-80">{{ owner }}</p>
-            <span class="detail-mobile-time">{{ timestamp(stage) }}</span>
-            <div class="mt-4"><slot v-if="stateOf(stage) === 'active'" :stage="stage" /></div>
+      </div>
+
+      <div :class="cardClass(stateOf(stage))">
+        <div v-if="stateOf(stage) !== 'active'" class="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+          <svg v-if="stateOf(stage) === 'done'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-5 shrink-0 text-ink" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span class="font-display font-semibold">{{ stage.label }}</span>
+          <span class="text-sm" :class="stateOf(stage) === 'done' ? 'text-mute' : ''">{{ stageOf(index) }}</span>
+          <span v-if="stateOf(stage) === 'done'" class="ml-auto text-right text-sm text-mute">Completed</span>
+        </div>
+
+        <div v-else class="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-center md:gap-6">
+          <div>
+            <div class="flex items-center gap-3">
+              <span class="grid size-9 shrink-0 place-items-center rounded-full bg-paper/10" :class="accent === 'blue' ? 'text-production-light' : accent === 'green' ? 'text-success' : 'text-accent'" aria-hidden="true">
+                <span v-if="note === 'Action needed'" class="font-display text-base font-bold leading-none">!</span>
+                <span v-else class="size-2 animate-pulse rounded-full motion-reduce:animate-none" :class="dotClass" />
+              </span>
+              <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="note === 'Action needed' ? (accent === 'blue' ? 'bg-production text-paper' : accent === 'green' ? 'bg-primary text-paper' : 'bg-accent text-paper') : 'bg-paper/10 text-paper'">
+                {{ note || 'In progress' }}
+              </span>
+            </div>
+            <h3 class="mt-3 font-display text-xl font-bold">{{ activeTitle || stage.label }}</h3>
+            <p class="mt-1 text-xs text-paper/60">{{ stageOf(index) }} · {{ stage.label }}</p>
+            <p v-if="owner" class="mt-2 text-xs text-paper/70">{{ owner }}</p>
+          </div>
+
+          <div class="min-w-0">
+            <slot :stage="stage" />
           </div>
         </div>
       </div>
     </li>
   </ol>
 </template>
-
-<style scoped>
-.detail-timeline{display:flex;flex-direction:column;gap:16px;list-style:none;padding:0;margin:0}.detail-step{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:stretch}.detail-time{display:none;font-size:12px;line-height:1.5;padding-top:24px;text-align:right;color:#625b51}.detail-rail{position:relative;display:flex;justify-content:center}.detail-rail:before{content:'';position:absolute;top:0;bottom:-16px;left:50%;width:2px;background:#c7c0b5;transform:translateX(-50%)}.detail-step:first-child .detail-rail:before{top:32px}.detail-step:last-child .detail-rail:before{bottom:calc(100% - 32px)}.detail-node{position:relative;z-index:1;display:grid;place-items:center;flex-shrink:0;margin-top:16px;width:34px;height:34px;border:2px solid #201c18;border-radius:50%;background:#f6f4ee;font-size:12px;font-weight:600}.detail-step[data-state=upcoming] .detail-node{border-style:dashed;border-color:#aaa397;color:#756d60}.detail-step[data-state=active] .detail-node{background:#201c18;box-shadow:0 0 0 5px color-mix(in srgb,var(--workflow-accent) 24%,transparent)}.detail-live{width:9px;height:9px;border-radius:50%;background:var(--workflow-accent)}.detail-card{min-width:0;border-radius:18px;background:#ece8de;color:#635c52;transition:background-color .3s ease-out,box-shadow .3s ease-out}.detail-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:20px}.detail-step[data-state=upcoming] .detail-card{border:1px dashed #c8c1b5;background:#efede7;color:#756e62}.detail-step[data-state=active] .detail-card{background:#201c18;color:#faf7f2;box-shadow:0 18px 40px -22px #201c1888}.detail-expansion{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s ease-out}.detail-expansion.is-open{grid-template-rows:1fr}.detail-inner{min-height:0;overflow:hidden}.is-open>.detail-inner{padding:22px}.detail-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.detail-badge{border-radius:99px;background:#ffffff18;padding:4px 10px;font-size:11px;font-weight:600}.detail-mobile-time{display:block;margin-top:8px;font-size:11px;opacity:.8}.detail-inner :deep([data-test=job-card-primary]){padding:0;margin:0;border:0;box-shadow:none;background:none}.detail-inner :deep([data-job-card-primary-action=true]){background:var(--workflow-accent);color:white;min-height:44px}.detail-inner :deep(button:focus-visible),.detail-inner :deep(a:focus-visible),.detail-inner :deep(input:focus-visible),.detail-inner :deep(select:focus-visible){outline:2px solid #93c5fd;outline-offset:3px}.detail-inner :deep([data-test=job-card-waiting]){background:#ffffff0b;color:#faf7f2;border-color:#ffffff25}.detail-inner :deep([data-test=job-card-waiting] span){color:inherit}.detail-inner :deep([data-test=buyer-artwork-step]){color:#201c18;background:#faf7f2;border-color:#ffffff30}.detail-inner :deep([data-test=buyer-artwork-step] button.bg-brand){background:var(--workflow-accent)}@media(min-width:768px){.detail-step{grid-template-columns:100px 38px minmax(0,1fr);gap:18px}.detail-time{display:block}.detail-mobile-time{display:none}}@media(prefers-reduced-motion:reduce){.detail-expansion,.detail-card{transition:none}}
-</style>

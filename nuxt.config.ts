@@ -40,7 +40,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-05-16',
   devtools: { enabled: false },
   modules: ['@pinia/nuxt'],
-  css: ['./app/assets/css/main.css', './app/assets/css/detail-font.css'],
+  css: ['./app/assets/css/aglet.css', './app/assets/css/main.css', './app/assets/css/detail-font.css'],
   ignore: ['_archive/**', 'new-design/**'],
   vite: {
     plugins: [tailwindcss() as never],

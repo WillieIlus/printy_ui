@@ -186,8 +186,9 @@ onMounted(load)
           :current-key="assignment.printer_workflow?.current_stage || workflow?.current?.key || ''"
           :completed="completed"
           viewer-role="printer"
-          :note="nextAction?.stage_label || assignment.production_stage_label || 'In progress'"
+          :note="canAct ? 'Action needed' : 'In progress'"
           :owner="workflow?.owner?.label || 'Printer'"
+          :active-title="nextAction?.label || workflow?.next_action?.label || assignment.production_stage_label || ''"
         >
           <div class="flex flex-col gap-4">
             <div v-if="requiresQc" class="rounded-xl border border-white/20 p-4">

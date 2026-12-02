@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildSignUpPayload,
   clearSignupRole,
+  peekSignupDetails,
   peekSignupRole,
+  rememberSignupDetails,
   rememberSignupRole,
   signInHrefFor,
   signUpPath,
@@ -83,5 +85,18 @@ describe('signup role handoff (localStorage)', () => {
   it('ignores unexpected stored values', () => {
     window.localStorage.setItem('printy_signup_role', 'nope')
     expect(peekSignupRole()).toBeNull()
+  })
+
+  it('remembers sign-up details to prefill the shop form, and clears them with the role', () => {
+    expect(peekSignupDetails()).toBeNull()
+    rememberSignupDetails({ organisation: 'Quick Prints', phone: '0712 345 678' })
+    expect(peekSignupDetails()).toEqual({ organisation: 'Quick Prints', phone: '0712 345 678' })
+    clearSignupRole()
+    expect(peekSignupDetails()).toBeNull()
+  })
+
+  it('survives corrupted stored details', () => {
+    window.localStorage.setItem('printy_signup_details', '{not json')
+    expect(peekSignupDetails()).toBeNull()
   })
 })

@@ -14,7 +14,7 @@ import { useShopStore } from '~/stores/shop'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage } from '~/shared/api'
 import { stepRoute } from '~/shared/printer-onboarding'
-import { clearSignupRole } from '~/shared/signup'
+import { clearSignupRole, peekSignupDetails } from '~/shared/signup'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Shop setup' })
@@ -50,6 +50,8 @@ const creating = ref(false)
 const newShopName = ref('')
 const newArea = ref('')
 const newWhatsapp = ref('')
+const prefilledName = ref(false)
+const prefilledWhatsapp = ref(false)
 
 // Add-machine form
 const showAddMachine = ref(false)
@@ -199,6 +201,16 @@ async function toggleMachine(id: number, next: boolean) {
   }
 }
 
+/** 254712345682 → 0712 345 678 (matches how people type it here). */
+function formatKePhone(raw: string): string {
+  const digits = (raw || '').replace(/\D/g, '')
+  let local = digits
+  if (digits.startsWith('254')) local = `0${digits.slice(3)}`
+  else if (digits.startsWith('7') || digits.startsWith('1')) local = `0${digits}`
+  const grouped = local.match(/^(\d{4})(\d{3})(\d{3})$/)
+  return grouped ? `${grouped[1]} ${grouped[2]} ${grouped[3]}` : local
+}
+
 onMounted(async () => {
   loading.value = true
   error.value = ''
@@ -207,6 +219,18 @@ onMounted(async () => {
     if (shop.hasShop) {
       hydrate()
       await Promise.all([shop.fetchMachines(), loadStatus()])
+    } else {
+      // Prefill from printer sign-up so the form takes seconds, not minutes.
+      const details = peekSignupDetails()
+      if (details?.organisation) {
+        newShopName.value = details.organisation
+        prefilledName.value = true
+      }
+      const accountPhone = auth.user?.phone
+      if (!newWhatsapp.value && accountPhone) {
+        newWhatsapp.value = formatKePhone(accountPhone)
+        prefilledWhatsapp.value = true
+      }
     }
   } catch {
     error.value = shop.error
@@ -238,17 +262,17 @@ onMounted(async () => {
         <DesignSectionLabel>Step 1</DesignSectionLabel>
         <h2 class="mt-2 text-2xl font-bold tracking-tight">Open your print shop</h2>
         <p class="mt-2 max-w-xl text-sm text-ink-2">
-          This is how managers find you. Pick a name and the area you serve — you can change
-          everything later. Next we'll help you set your prices.
+          This is how managers find you. Three quick answers — you can change everything later.
+          Next we'll help you set your prices.
         </p>
         <div class="mt-4 grid max-w-lg gap-4 sm:grid-cols-2">
-          <AuthField label="Shop name" helper="e.g. Quick Prints">
-            <input v-model="newShopName" :class="authInputClass" placeholder="Quick Prints">
+          <AuthField label="Shop name" :helper="prefilledName ? 'From your sign-up — edit if you like' : 'e.g. Quick Prints'">
+            <input v-model="newShopName" :class="authInputClass" placeholder="Quick Prints" autofocus>
           </AuthField>
           <AuthField label="Area you serve" helper="e.g. Kasarani">
             <input v-model="newArea" :class="authInputClass" placeholder="Kasarani">
           </AuthField>
-          <AuthField label="WhatsApp number" helper="Customers and managers message you here">
+          <AuthField label="WhatsApp number" :helper="prefilledWhatsapp ? 'From your account — edit if different' : 'Customers and managers message you here'">
             <input v-model="newWhatsapp" type="tel" :class="authInputClass" placeholder="0712 345 678">
           </AuthField>
         </div>

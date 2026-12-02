@@ -399,6 +399,10 @@ onMounted(async () => {
             <span class="mt-1 block text-xs text-ink-2">Added for paper from {{ thresholdGsm }}gsm up.</span>
           </label>
         </div>
+        <p class="mt-3 text-xs text-ink-2">
+          Pre-filled with typical prices — change them if yours are different. We add each
+          paper's cost automatically, so customers always see the full price.
+        </p>
       </DesignCard>
 
       <!-- 2. Papers -->
@@ -438,7 +442,10 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
-        <p class="mt-3 text-xs text-ink-2">Prices update as you type above — paper cost + your print charge.</p>
+        <p class="mt-3 text-xs text-ink-2">
+          Prices update as you type above — paper cost + your print charge.
+          (gsm = how thick the paper is: 80 is thin, 300 is card.)
+        </p>
       </DesignCard>
 
       <!-- 3. Turnaround -->
@@ -525,7 +532,7 @@ onMounted(async () => {
         <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <p class="text-xs text-ink-2">
             <template v-if="confirmed">Your list is live — changes save instantly.</template>
-            <template v-else>One button and your shop goes live.</template>
+            <template v-else>One button and your shop goes live — you can change prices anytime.</template>
           </p>
           <DesignButton :disabled="saving" @click="save">
             {{ saving ? 'Saving…' : confirmed ? 'Save changes' : 'Save & go live' }}

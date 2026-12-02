@@ -75,7 +75,40 @@ export function clearSignupRole(): void {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.removeItem(SIGNUP_ROLE_KEY)
+    window.localStorage.removeItem(SIGNUP_DETAILS_KEY)
   } catch {
     // Ignore.
+  }
+}
+
+/**
+ * Optional details typed during printer sign-up (shop name, phone). They
+ * pre-fill the create-shop form so the second screen needs almost no typing.
+ */
+const SIGNUP_DETAILS_KEY = 'printy_signup_details'
+
+export interface SignupDetails {
+  organisation?: string
+  phone?: string
+}
+
+export function rememberSignupDetails(details: SignupDetails): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(SIGNUP_DETAILS_KEY, JSON.stringify(details))
+  } catch {
+    // Storage unavailable — the forms still work empty.
+  }
+}
+
+export function peekSignupDetails(): SignupDetails | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(SIGNUP_DETAILS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as SignupDetails
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
   }
 }

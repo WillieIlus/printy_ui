@@ -19,6 +19,7 @@ const mode = ref<Mode>('email')
 const email = ref('')
 const phone = ref('')
 const password = ref('')
+const showPassword = ref(false)
 const error = ref('')
 const busy = ref(false)
 
@@ -101,7 +102,21 @@ async function submit() {
         </label>
         <label class="field">
           Password
-          <input v-model="password" type="password" autocomplete="current-password" placeholder="••••••••">
+          <span class="relative block">
+            <input
+              v-model="password"
+              :type="showPassword ? 'text' : 'password'"
+              :style="{ paddingRight: '3.5rem' }"
+              autocomplete="current-password"
+              placeholder="••••••••"
+            >
+            <button
+              type="button"
+              class="absolute inset-y-0 right-0 px-3 text-xs font-bold text-ink-2 hover:text-ink"
+              :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              @click="showPassword = !showPassword"
+            >{{ showPassword ? 'Hide' : 'Show' }}</button>
+          </span>
         </label>
 
         <UiAlert v-if="error">{{ error }}</UiAlert>

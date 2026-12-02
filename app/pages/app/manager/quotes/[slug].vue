@@ -247,6 +247,10 @@ function chooseShop(shop: ManagerPricingShop) {
   if (shop.eligible === false) return
   selectedShopId.value = shopKey(shop)
   openShopId.value = openShopId.value === shopKey(shop) ? null : shopKey(shop)
+  if (selectedSpeed.value || speedOptions.value.length) {
+    selectedSpeed.value = ''
+    speedOptions.value = []
+  }
 }
 
 async function prepareQuote() {
@@ -456,7 +460,7 @@ onMounted(async () => {
 
         <DesignCard v-if="breakdown" class="p-5">
           <DesignSectionLabel>Printer timelines</DesignSectionLabel>
-          <p class="mt-1 text-sm text-ink-2">Choose the speed the printer can meet. Your margin is applied to the chosen tier.</p>
+          <p class="mt-1 text-sm text-ink-2">These timelines are sent with the quote. Your margin is applied to every price so the client can choose one.</p>
           <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
           <p v-else-if="speedLoading" class="mt-3 text-sm text-ink-2">Loading speed options…</p>
           <div v-else-if="speedOptions.length" class="mt-4 grid gap-2 sm:grid-cols-3">

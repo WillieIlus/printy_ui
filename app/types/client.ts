@@ -1,4 +1,4 @@
-import type { DashboardCollectionResponse } from '~/shared/types'
+import type { DashboardCollectionResponse, QuoteSpeedOption } from '~/shared/types'
 
 export interface ClientDashboardHomeStats {
   open_jobs: number
@@ -55,6 +55,8 @@ export interface ClientQuoteLatestResponse {
   estimated_ready_at: string | null
   human_ready_text: string
   turnaround_label: string
+  speed?: QuoteSpeedOption | null
+  speed_options?: QuoteSpeedOption[]
   created_at: string
   sent_at: string | null
   response_snapshot?: Record<string, unknown>

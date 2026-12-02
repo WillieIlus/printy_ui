@@ -270,6 +270,17 @@ export interface QuoteManagerPayload {
   support_email?: string
 }
 
+export interface QuoteSpeedOption {
+  key: string
+  label: string
+  price: string | number
+  turnaround_hours?: number | null
+  ready_by?: string | null
+  ready_label?: string | null
+  surcharge_percent?: number | null
+  is_estimate?: boolean
+}
+
 export interface QuoteLatestResponse {
   id: number
   quote_reference: string
@@ -291,6 +302,7 @@ export interface QuoteLatestResponse {
     surcharge_percent?: number | null
     is_estimate?: boolean
   } | null
+  speed_options?: QuoteSpeedOption[]
   created_at: string
   sent_at?: string | null
 }

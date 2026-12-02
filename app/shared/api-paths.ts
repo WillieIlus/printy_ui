@@ -102,6 +102,7 @@ export const API = {
     request: (id: number | string) => `/client/requests/${id}/`,
     responses: '/client/responses/',
     responseAccept: (id: number | string) => `/client/responses/${id}/accept/`,
+    responseSpeed: (id: number | string) => `/client/responses/${id}/speed/`,
     responseAcknowledge: (id: number | string) => `/client/responses/${id}/acknowledge/`,
     responseAcknowledgeDate: (id: number | string) => `/client/responses/${id}/acknowledge-date/`,
     responseReject: (id: number | string) => `/client/responses/${id}/reject/`,

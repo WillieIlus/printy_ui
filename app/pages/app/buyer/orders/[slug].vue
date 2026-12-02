@@ -45,7 +45,16 @@ const busy = ref(false)
 const copied = ref(false)
 const file = ref<File | null>(null)
 const phone = ref('')
+const speedBusy = ref('')
+const speedError = ref('')
 const open = ref<Record<string, boolean>>({ Price: true })
+
+const speedOptions = computed(() => request.value?.latest_response?.speed_options ?? [])
+const selectedSpeedKey = computed(() => request.value?.latest_response?.speed?.key || '')
+const canChooseSpeed = computed(() => (
+  Boolean(request.value?.latest_response)
+  && ['sent', 'revised', 'modified'].includes(String(request.value?.latest_response?.status || ''))
+))
 
 const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
@@ -97,7 +106,7 @@ async function load() {
   request.value = null
   try {
     if (mode.value === 'request') {
-      request.value = await api<QuoteRequestSummary>(API.quoteRequests.detail(id.value))
+      request.value = await api<QuoteRequestSummary>(API.client.request(id.value))
       return
     }
     const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
@@ -159,6 +168,24 @@ async function uploadArtwork() {
   }
 }
 
+async function chooseSpeed(key: string) {
+  const response = request.value?.latest_response
+  if (!response?.id || !key || speedBusy.value) return
+  speedBusy.value = key
+  speedError.value = ''
+  try {
+    await api(API.client.responseSpeed(response.id), {
+      method: 'POST',
+      body: { speed_tier: key },
+    })
+    await load()
+  } catch (caught) {
+    speedError.value = getApiErrorMessage(caught, 'We could not change the speed.')
+  } finally {
+    speedBusy.value = ''
+  }
+}
+
 async function pay() {
   if (!id.value || !phone.value.trim()) {
     actionError.value = 'Enter the M-Pesa phone number to pay from.'
@@ -199,7 +226,7 @@ onMounted(load)
           <span class="rounded-full bg-role-soft px-3 py-1 text-xs font-bold text-role-deep">{{ request.status_label || request.status }}</span>
           <span class="text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
         </div>
-        <p class="mt-3 text-sm text-ink-2">Your manager is preparing one clear price. You review and accept it before anything is printed.</p>
+        <p class="mt-3 text-sm text-ink-2">Choose the speed that works for you. The price updates with your choice.</p>
 
         <div class="mt-5 flex flex-col gap-3">
           <div v-for="row in request.spec_summary || []" :key="row.title" class="rounded-2xl border border-line bg-paper-2/40 p-4">
@@ -220,6 +247,30 @@ onMounted(load)
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
             <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ request.latest_response.speed.label }} · {{ request.latest_response.speed.ready_label }}</p>
           </div>
+        </div>
+
+        <div v-if="canChooseSpeed && speedOptions.length" class="mt-3 rounded-2xl border border-line bg-card p-4">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Choose your speed</p>
+          <p class="mt-1 text-sm text-ink-2">Every price includes your manager's margin.</p>
+          <div class="mt-3 grid gap-2 sm:grid-cols-3">
+            <button
+              v-for="option in speedOptions"
+              :key="option.key"
+              type="button"
+              class="rounded-2xl border p-4 text-left transition"
+              :class="selectedSpeedKey === option.key ? 'border-role bg-role-soft' : 'border-line bg-paper-2/30 hover:border-role/40'"
+              :disabled="Boolean(speedBusy)"
+              @click="chooseSpeed(option.key)"
+            >
+              <p class="font-bold">{{ option.label }}</p>
+              <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || (option.turnaround_hours ? `${option.turnaround_hours} hours` : 'Ready time confirmed by your manager') }}</p>
+              <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKSh(option.price) }}</p>
+              <p class="text-[11px] font-semibold" :class="selectedSpeedKey === option.key ? 'text-role-deep' : 'text-ink-3'">
+                {{ speedBusy === option.key ? 'Updating…' : selectedSpeedKey === option.key ? 'Selected' : 'Choose this speed' }}
+              </p>
+            </button>
+          </div>
+          <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
         </div>
 
         <div v-if="request.delivery" class="mt-3 rounded-2xl border border-line bg-card p-4">

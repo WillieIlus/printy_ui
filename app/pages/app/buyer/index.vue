@@ -4,6 +4,7 @@ import UiButton from '~/components/UiButton.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
+import { useShopStore } from '~/stores/shop'
 import { formatKSh } from '~/utils/money'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
 
@@ -31,6 +32,9 @@ interface OrderRow {
 
 const clientJobs = useClientJobsStore()
 const calculator = useCalculatorStore()
+const shop = useShopStore()
+// Only offer the "open a print shop" card after we know the account has none.
+const shopsLoaded = ref(false)
 const query = ref('')
 const filter = ref<Filter>('All')
 const quoteItems = ref<BuyerQuoteItem[]>([])
@@ -166,7 +170,10 @@ async function load() {
   ])
 }
 
-onMounted(load)
+onMounted(async () => {
+  await Promise.allSettled([load(), shop.fetchShops()])
+  shopsLoaded.value = true
+})
 </script>
 
 <template>
@@ -177,6 +184,14 @@ onMounted(load)
       <UiButton to="/app/buyer/new">New quote</UiButton>
     </div>
     <p class="mt-2 text-sm text-ink-2">Review your quotations and follow your orders in one place.</p>
+
+    <div v-if="shopsLoaded && !shop.hasShop" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-mint p-4">
+      <div>
+        <p class="font-bold">Run a print shop?</p>
+        <p class="text-sm text-ink-2">Open your shop, set your prices in one screen, and get found by managers — about two minutes.</p>
+      </div>
+      <UiButton to="/app/printer/shop">Open my shop</UiButton>
+    </div>
 
     <input v-model="query" class="mt-5 w-full text-sm" placeholder="Search by job code, title or manager" aria-label="Search orders">
 

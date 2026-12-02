@@ -8,6 +8,9 @@ export const API = {
   },
   auth: {
     register: '/auth/register/',
+    /* Printer applicants: creates a plain client account (audit #3 — the
+       production role is only granted once the printer creates their shop). */
+    registerProduction: '/auth/register/production/',
     login: '/auth/login/',
     refresh: '/auth/token/refresh/',
     me: '/auth/me/',
@@ -32,6 +35,7 @@ export const API = {
   rateCard: {
     setup: '/shops/rate-card/setup/',
     setupStatus: '/setup-status/',
+    shopSetupStatus: (shop: number | string) => `/shops/${shop}/setup-status/`,
     preview: '/shops/rate-card/preview/',
     complete: '/shops/rate-card/onboarding-complete/',
     publicConfig: '/for-shops/rate-card/public-config/',

@@ -4,7 +4,7 @@ import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
 import { getApiErrorMessage } from '~/shared/api'
-import { buildSignUpPayload, signInHrefFor, type SignUpRole } from '~/shared/signup'
+import { buildSignUpPayload, rememberSignupRole, signInHrefFor, type SignUpRole } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
@@ -13,8 +13,13 @@ useHead({ title: 'Sign Up' })
 type SignupRole = SignUpRole
 
 const auth = useAuthStore()
-const step = ref<1 | 2 | 3>(1)
-const role = ref<SignupRole>('buyer')
+const route = useRoute()
+// Deep links like /sign-up?role=printer preselect a role and skip the chooser
+// (used by the "start as a printer" calls to action).
+const requestedRole = typeof route.query.role === 'string' ? route.query.role : ''
+const startsAtDetails = requestedRole === 'printer' || requestedRole === 'manager'
+const step = ref<1 | 2 | 3>(startsAtDetails ? 2 : 1)
+const role = ref<SignupRole>(startsAtDetails ? (requestedRole as SignupRole) : 'buyer')
 const name = ref('')
 const organisation = ref('')
 const email = ref('')
@@ -45,6 +50,7 @@ async function submit() {
 
   busy.value = true
   try {
+    rememberSignupRole(role.value)
     const payload = buildSignUpPayload(role.value, {
       name: name.value,
       email: email.value,

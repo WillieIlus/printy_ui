@@ -6,12 +6,15 @@ import DesignCard from '~/components/design/Card.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import AuthField from '~/components/auth/Field.vue'
+import SetupStepper from '~/components/printer/SetupStepper.vue'
 import { authInputClass } from '~/utils/design/auth'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { useShopStore } from '~/stores/shop'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage } from '~/shared/api'
+import { stepRoute } from '~/shared/printer-onboarding'
+import { clearSignupRole } from '~/shared/signup'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Shop setup' })
@@ -40,12 +43,21 @@ const { api } = useApi()
 const loading = ref(true)
 const error = ref('')
 const saved = ref('')
+const justCreated = ref(false)
 
 // Create-shop form (shown when the account has no shop yet)
 const creating = ref(false)
 const newShopName = ref('')
 const newArea = ref('')
 const newWhatsapp = ref('')
+
+// Add-machine form
+const showAddMachine = ref(false)
+const addingMachine = ref(false)
+const machineName = ref('')
+const machineType = ref('DIGITAL')
+const machineWidth = ref('320')
+const machineHeight = ref('450')
 
 // Existing-shop profile editor
 const savingProfile = ref(false)
@@ -101,11 +113,13 @@ async function createShop() {
     })
     // Creating the shop grants the printer role — refresh the session so the
     // printer workspace unlocks for this account.
+    clearSignupRole()
     await auth.fetchMe()
     auth.setActiveRole('production')
     hydrate()
     await loadStatus()
-    saved.value = 'Your shop is open! Next, set your prices.'
+    justCreated.value = true
+    saved.value = 'Your shop is open!'
   } catch (caught) {
     error.value = shop.error || getApiErrorMessage(caught, "We couldn't create your shop.")
   } finally {
@@ -135,6 +149,39 @@ async function saveProfile() {
     error.value = shop.error
   } finally {
     savingProfile.value = false
+  }
+}
+
+async function addMachine() {
+  error.value = ''
+  saved.value = ''
+  const name = machineName.value.trim()
+  const width = Number(machineWidth.value)
+  const height = Number(machineHeight.value)
+  if (!name) {
+    error.value = 'Give the machine a name.'
+    return
+  }
+  if (!(width > 0) || !(height > 0)) {
+    error.value = 'Enter the machine’s printable width and height in mm.'
+    return
+  }
+  addingMachine.value = true
+  try {
+    await shop.createMachine({
+      name,
+      machine_type: machineType.value,
+      max_width_mm: width,
+      max_height_mm: height,
+      is_active: true,
+    })
+    saved.value = `${name} added.`
+    showAddMachine.value = false
+    machineName.value = ''
+  } catch {
+    error.value = shop.error
+  } finally {
+    addingMachine.value = false
   }
 }
 
@@ -173,12 +220,18 @@ onMounted(async () => {
   <div>
     <DesignSectionLabel>Printer desk</DesignSectionLabel>
     <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Shop setup</h1>
+    <SetupStepper :status="status?.setup_status" :has-shop="Boolean(active)" />
 
     <div v-if="loading" class="mt-6 h-48 animate-pulse rounded-3xl border border-line bg-card" />
 
     <div v-else class="mt-6 flex flex-col gap-4">
       <DesignAlert v-if="error" kind="error">{{ error }}</DesignAlert>
-      <DesignAlert v-if="saved" kind="success">{{ saved }}</DesignAlert>
+      <DesignAlert v-if="saved" kind="success">
+        {{ saved }}
+        <div v-if="justCreated" class="mt-2">
+          <DesignButton href="/app/printer/rates" size="sm">Set your prices →</DesignButton>
+        </div>
+      </DesignAlert>
 
       <!-- No shop yet: open one in under a minute -->
       <DesignCard v-if="!active" class="p-6">
@@ -220,15 +273,20 @@ onMounted(async () => {
             <DesignButton v-else href="/app/printer/rates" size="sm" tone="outline">Edit prices</DesignButton>
           </div>
           <ul v-if="steps.length" class="mt-4 flex flex-col gap-2">
-            <li v-for="step in steps" :key="step.code" class="flex items-start gap-3 text-sm">
-              <span
-                class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                :class="step.done ? 'bg-delivered text-white' : 'border border-line bg-paper text-ink-3'"
-              >{{ step.done ? '✓' : '○' }}</span>
-              <span>
-                <span class="font-semibold" :class="step.done ? 'text-ink-2 line-through decoration-ink-3' : ''">{{ step.title }}</span>
-                <span v-if="!step.done" class="block text-xs text-ink-2">{{ step.hint }}</span>
-              </span>
+            <li v-for="step in steps" :key="step.code">
+              <NuxtLink
+                :to="stepRoute(step)"
+                class="flex items-start gap-3 rounded-xl px-2 py-1.5 text-sm transition hover:bg-paper-2"
+              >
+                <span
+                  class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+                  :class="step.done ? 'bg-delivered text-white' : 'border border-line bg-paper text-ink-3'"
+                >{{ step.done ? '✓' : '○' }}</span>
+                <span>
+                  <span class="font-semibold" :class="step.done ? 'text-ink-2 line-through decoration-ink-3' : ''">{{ step.title }}</span>
+                  <span v-if="!step.done" class="block text-xs text-ink-2">{{ step.hint }}</span>
+                </span>
+              </NuxtLink>
             </li>
           </ul>
           <DesignAlert v-else-if="confirmed" kind="success" class="mt-4">
@@ -256,8 +314,42 @@ onMounted(async () => {
 
         <!-- Machines -->
         <DesignCard class="p-6">
-          <DesignSectionLabel>Machines</DesignSectionLabel>
-          <p class="mt-1 text-sm text-ink-2">Every new shop starts with a default digital press, so you can take jobs immediately.</p>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <DesignSectionLabel>Machines</DesignSectionLabel>
+              <p class="mt-1 text-sm text-ink-2">Every new shop starts with a default digital press, so you can take jobs immediately.</p>
+            </div>
+            <DesignButton size="sm" tone="outline" @click="showAddMachine = !showAddMachine">
+              {{ showAddMachine ? 'Cancel' : '+ Add machine' }}
+            </DesignButton>
+          </div>
+
+          <div v-if="showAddMachine" class="mt-4 rounded-xl border border-line bg-paper p-4">
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <AuthField label="Machine name">
+                <input v-model="machineName" :class="authInputClass" placeholder="e.g. Ricoh SP 9200">
+              </AuthField>
+              <AuthField label="Type">
+                <select v-model="machineType" :class="authInputClass">
+                  <option value="DIGITAL">Digital</option>
+                  <option value="OFFSET">Offset</option>
+                  <option value="LARGE_FORMAT">Large format</option>
+                </select>
+              </AuthField>
+              <AuthField label="Max width (mm)">
+                <input v-model="machineWidth" type="number" min="1" :class="authInputClass" placeholder="320">
+              </AuthField>
+              <AuthField label="Max height (mm)">
+                <input v-model="machineHeight" type="number" min="1" :class="authInputClass" placeholder="450">
+              </AuthField>
+            </div>
+            <div class="mt-4">
+              <DesignButton size="sm" :disabled="addingMachine" @click="addMachine">
+                {{ addingMachine ? 'Adding…' : 'Add machine' }}
+              </DesignButton>
+            </div>
+          </div>
+
           <div v-if="shop.machines.length" class="mt-4 flex flex-col gap-2">
             <label v-for="machine in shop.machines" :key="machine.id" class="flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-sm">
               <span>

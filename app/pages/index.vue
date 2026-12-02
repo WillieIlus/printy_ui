@@ -51,6 +51,9 @@ function stepActive(delta: number) {
 
 const speedId = computed(() => calculator.spec?.speed_tier ?? 'standard')
 
+const printerCta = computed(() => (auth.isAuthenticated ? '/app/printer/shop' : '/sign-up?role=printer'))
+const printerCtaLabel = computed(() => (auth.isAuthenticated ? 'Open my shop' : 'Start as a printer'))
+
 function lockManager(manager: { publicId: string; name: string; firstName: string }) {
   calculator.rememberManagerSelection({ publicId: manager.publicId, name: manager.name })
   if (auth.isAuthenticated && auth.canAccessClientDashboard) {
@@ -110,6 +113,28 @@ onBeforeUnmount(() => {
         </div>
       </UiCard>
       <p class="mt-3 text-sm text-ink-2">Your manager coordinates production for your print job.</p>
+    </section>
+
+    <section class="border-t border-line py-12">
+      <div class="grid items-center gap-6 md:grid-cols-2">
+        <div>
+          <p class="eyebrow">For printers</p>
+          <h2 class="mt-2 text-3xl font-bold">Run a print shop? Get found by managers.</h2>
+          <p class="mt-3 max-w-xl text-ink-2">
+            Open your shop, set your paper and finishing prices on one screen, and go live in about two minutes.
+            Your prices, your turnaround — you stay in control.
+          </p>
+          <ul class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+            <li class="chip">Your own price list</li>
+            <li class="chip">Jobs from managers</li>
+            <li class="chip">You set your speeds</li>
+          </ul>
+        </div>
+        <div class="flex flex-wrap gap-3 md:justify-end">
+          <UiButton :to="printerCta">{{ printerCtaLabel }}</UiButton>
+          <UiButton v-if="!auth.isAuthenticated" to="/sign-in" tone="outline">I already have an account</UiButton>
+        </div>
+      </div>
     </section>
 
     <section id="price" class="py-12">

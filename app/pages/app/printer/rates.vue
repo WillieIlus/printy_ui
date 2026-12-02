@@ -4,9 +4,12 @@ import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import SetupStepper from '~/components/printer/SetupStepper.vue'
 import { useApi } from '~/composables/useApi'
+import { useShopStore } from '~/stores/shop'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, getApiErrorPayload } from '~/shared/api'
+import type { PrinterSetupStatus } from '~/shared/printer-onboarding'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Price list' })
@@ -82,6 +85,7 @@ interface MissingStep {
 }
 
 const { api } = useApi()
+const shop = useShopStore()
 
 const loading = ref(true)
 const saving = ref(false)
@@ -89,6 +93,8 @@ const error = ref('')
 const saved = ref('')
 const missingSteps = ref<MissingStep[]>([])
 const noShop = ref(false)
+const wentLive = ref(false)
+const setupStatus = ref<PrinterSetupStatus | null>(null)
 
 const papers = ref<RatePaperRow[]>([])
 const finishings = ref<RateFinishingRow[]>([])
@@ -233,9 +239,10 @@ async function goLive() {
   try {
     await api<{ completed?: boolean }>(API.rateCard.complete, { method: 'POST', body: {} })
     confirmed.value = true
-    saved.value = 'Your price list is live! Managers can now find and quote your shop.'
+    wentLive.value = true
     error.value = ''
     missingSteps.value = []
+    await refreshSetupStatus()
   } catch (caught) {
     const payload = getApiErrorPayload(caught)
     const steps = payload?.missing_steps
@@ -252,12 +259,27 @@ watch(singlePrint, (value) => {
   master.value.double_print = Number.isFinite(single) && single > 0 ? String(single * 2) : ''
 })
 
+async function refreshSetupStatus() {
+  const slug = shop.active?.slug
+  if (!slug) return
+  try {
+    const status = await api<{ setup_status?: PrinterSetupStatus }>(API.rateCard.shopSetupStatus(slug))
+    setupStatus.value = status.setup_status ?? null
+  } catch {
+    setupStatus.value = null
+  }
+}
+
 onMounted(async () => {
   loading.value = true
   error.value = ''
   try {
-    const data = await api<RateCardSetup>(`${API.rateCard.setup}?activate_defaults=1`)
+    const [data] = await Promise.all([
+      api<RateCardSetup>(`${API.rateCard.setup}?activate_defaults=1`),
+      shop.fetchShops().catch(() => {}),
+    ])
     applySetup(data)
+    await refreshSetupStatus()
   } catch (caught) {
     const statusCode = (caught as { statusCode?: number } | null)?.statusCode
     if (statusCode === 404) {
@@ -301,8 +323,26 @@ onMounted(async () => {
     </div>
 
     <div v-else class="mt-6 flex flex-col gap-4 pb-24">
+      <SetupStepper :status="setupStatus" :has-shop="true" />
+
+      <DesignCard v-if="wentLive" class="border-delivered/50 bg-delivered-soft p-6">
+        <h2 class="text-xl font-bold tracking-tight">You're live! 🎉</h2>
+        <p class="mt-1 max-w-xl text-sm text-ink-2">
+          Your price list is saved and confirmed — managers can now find and quote your shop.
+          Come back anytime to change a price; it saves instantly.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <DesignButton href="/app/printer" size="sm">Go to my dashboard</DesignButton>
+          <DesignButton href="/app/printer/shop" size="sm" tone="outline">Shop setup</DesignButton>
+        </div>
+      </DesignCard>
+
       <DesignAlert v-if="error" kind="error">{{ error }}</DesignAlert>
       <DesignAlert v-if="saved" kind="success">{{ saved }}</DesignAlert>
+      <DesignAlert v-if="!confirmed && !wentLive" kind="warning">
+        Your shop isn't visible to managers yet. When your prices look right, tap
+        <strong>Save &amp; go live</strong> — it takes one click.
+      </DesignAlert>
 
       <ul v-if="missingSteps.length" class="rounded-xl border border-amber/40 bg-amber-soft p-4 text-sm">
         <li v-for="step in missingSteps" :key="step.code || step.title" class="flex gap-2">
@@ -402,7 +442,7 @@ onMounted(async () => {
       </DesignCard>
 
       <!-- 3. Turnaround -->
-      <DesignCard class="p-6">
+      <DesignCard id="shop-profile" class="p-6 scroll-mt-24">
         <DesignSectionLabel>3 · How fast are you?</DesignSectionLabel>
         <p class="mt-1 text-sm text-ink-2">Pick your standard turnaround — managers filter by this.</p>
         <div class="mt-4 flex flex-wrap gap-2">

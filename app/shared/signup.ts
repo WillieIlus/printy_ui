@@ -44,3 +44,38 @@ export function signUpPath(role: SignUpRole): string {
 export function signInHrefFor(role: SignUpRole): string {
   return role === 'printer' ? '/sign-in?redirect=/app/printer/shop' : '/sign-in'
 }
+
+/**
+ * Remember the chosen sign-up role in localStorage so the email-confirmation
+ * → sign-in detour still lands printer applicants on their shop setup, even
+ * when the sign-in link carries no ?redirect=. Cleared once the shop exists.
+ */
+const SIGNUP_ROLE_KEY = 'printy_signup_role'
+
+export function rememberSignupRole(role: SignUpRole): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(SIGNUP_ROLE_KEY, role)
+  } catch {
+    // Storage unavailable (private mode) — the plain flow still works.
+  }
+}
+
+export function peekSignupRole(): SignUpRole | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const value = window.localStorage.getItem(SIGNUP_ROLE_KEY)
+    return value === 'buyer' || value === 'manager' || value === 'printer' ? value : null
+  } catch {
+    return null
+  }
+}
+
+export function clearSignupRole(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(SIGNUP_ROLE_KEY)
+  } catch {
+    // Ignore.
+  }
+}

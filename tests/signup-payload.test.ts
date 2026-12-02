@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { buildSignUpPayload, signInHrefFor, signUpPath } from '~/shared/signup'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  buildSignUpPayload,
+  clearSignupRole,
+  peekSignupRole,
+  rememberSignupRole,
+  signInHrefFor,
+  signUpPath,
+} from '~/shared/signup'
 
 const fields = {
   name: '  Amina K. ',
@@ -55,5 +62,26 @@ describe('signInHrefFor', () => {
   it('sends everyone else to plain sign-in', () => {
     expect(signInHrefFor('buyer')).toBe('/sign-in')
     expect(signInHrefFor('manager')).toBe('/sign-in')
+  })
+})
+
+describe('signup role handoff (localStorage)', () => {
+  beforeEach(() => clearSignupRole())
+
+  it('remembers the printer role across the email-confirmation detour', () => {
+    expect(peekSignupRole()).toBeNull()
+    rememberSignupRole('printer')
+    expect(peekSignupRole()).toBe('printer')
+  })
+
+  it('clears the flag once the shop exists', () => {
+    rememberSignupRole('printer')
+    clearSignupRole()
+    expect(peekSignupRole()).toBeNull()
+  })
+
+  it('ignores unexpected stored values', () => {
+    window.localStorage.setItem('printy_signup_role', 'nope')
+    expect(peekSignupRole()).toBeNull()
   })
 })

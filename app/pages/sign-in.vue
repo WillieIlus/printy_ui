@@ -5,6 +5,7 @@ import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
 import { getApiErrorMessage } from '~/shared/api'
 import { resolvePostAuthRedirect } from '~/shared/buyer-entry'
+import { peekSignupRole } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
@@ -23,10 +24,32 @@ const busy = ref(false)
 
 const redirect = computed(() => typeof route.query.redirect === 'string' ? route.query.redirect : null)
 const canSubmit = computed(() => Boolean(password.value) && (mode.value === 'email' ? Boolean(email.value.trim()) : Boolean(phone.value.trim())))
+// Sign-in is blocked until the activation email is confirmed — offer the
+// resend right where the printer applicant is stuck.
+const needsActivation = computed(() => /verif|activat/i.test(error.value))
+const resending = ref(false)
+const resendNote = ref('')
 
 function switchMode(next: Mode) {
   mode.value = next
   error.value = ''
+  resendNote.value = ''
+}
+
+async function resendActivation() {
+  const target = email.value.trim()
+  if (resending.value || !target) return
+  resending.value = true
+  resendNote.value = ''
+  try {
+    await auth.resendConfirmation(target)
+    error.value = ''
+    resendNote.value = 'Activation email sent — check your inbox (and spam folder).'
+  } catch (caught) {
+    error.value = getApiErrorMessage(caught, 'We could not resend the email. Try again.')
+  } finally {
+    resending.value = false
+  }
 }
 
 async function submit() {
@@ -36,7 +59,12 @@ async function submit() {
   try {
     if (mode.value === 'phone') await auth.signInWithPhone(phone.value.trim(), password.value)
     else await auth.signIn(email.value.trim(), password.value)
-    await navigateTo(resolvePostAuthRedirect({ redirect: redirect.value, dashboardRole: auth.dashboardRole }))
+    // Printer applicants who confirmed their email come back here without a
+    // ?redirect= — send them straight to shop setup until their shop exists.
+    const fallback = (!redirect.value && peekSignupRole() === 'printer' && auth.dashboardRole !== 'production')
+      ? '/app/printer/shop'
+      : null
+    await navigateTo(resolvePostAuthRedirect({ redirect: redirect.value ?? fallback, dashboardRole: auth.dashboardRole }))
   } catch (caught) {
     error.value = getApiErrorMessage(caught, 'Could not sign in. Check your details and try again.')
   } finally {
@@ -77,6 +105,13 @@ async function submit() {
         </label>
 
         <UiAlert v-if="error">{{ error }}</UiAlert>
+        <div v-if="needsActivation && mode === 'email'" class="rounded-xl border border-brand/30 bg-mint p-3 text-sm">
+          <p>Confirm your email first — we can send the activation link again.</p>
+          <UiButton class="mt-2" tone="outline" :disabled="resending || !email.trim()" @click="resendActivation">
+            {{ resending ? 'Sending…' : 'Resend activation email' }}
+          </UiButton>
+        </div>
+        <p v-if="resendNote" class="text-sm font-semibold text-brand">{{ resendNote }}</p>
         <UiButton type="submit" class="w-full" :disabled="busy || !canSubmit">{{ busy ? 'Signing in…' : 'Sign in' }}</UiButton>
 
         <NuxtLink to="/auth/forgot-password" class="block text-sm text-brand underline">Forgot password?</NuxtLink>

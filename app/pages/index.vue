@@ -54,6 +54,9 @@ function stepActive(delta: number) {
   active.value = (active.value + delta + stages.length) % stages.length
 }
 
+const printerCta = computed(() => (auth.isAuthenticated ? '/app/printer/shop' : '/sign-up?role=printer'))
+const printerCtaLabel = computed(() => (auth.isAuthenticated ? 'Open my shop' : 'Start as a printer'))
+
 function lockManager(manager: { publicId: string; name: string; firstName: string }) {
   calculator.rememberManagerSelection({ publicId: manager.publicId, name: manager.name })
   if (auth.isAuthenticated && auth.canAccessClientDashboard) {
@@ -144,6 +147,30 @@ onBeforeUnmount(() => {
             </div>
           </DesignCard>
           <p class="mt-3 text-xs text-ink-2">The printer is never shown to you. Your manager runs production.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-t border-line">
+      <div class="mx-auto max-w-6xl px-4 py-16">
+        <div class="grid items-center gap-6 md:grid-cols-2">
+          <div>
+            <DesignSectionLabel>For printers</DesignSectionLabel>
+            <h2 class="mt-2 text-3xl font-bold tracking-tight md:text-4xl">Run a print shop? Get found by managers.</h2>
+            <p class="mt-3 max-w-xl text-ink-2">
+              Open your shop, set your paper and finishing prices on one screen, and go live in about two minutes.
+              Your prices, your turnaround — you stay in control.
+            </p>
+            <ul class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+              <li class="chip">Your own price list</li>
+              <li class="chip">Jobs from managers</li>
+              <li class="chip">You set your speeds</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap gap-3 md:justify-end">
+            <DesignButton :href="printerCta" tone="primary" size="lg">{{ printerCtaLabel }}</DesignButton>
+            <DesignButton v-if="!auth.isAuthenticated" href="/sign-in" tone="outline" size="lg">I already have an account</DesignButton>
+          </div>
         </div>
       </div>
     </section>

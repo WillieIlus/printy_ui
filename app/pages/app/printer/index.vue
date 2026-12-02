@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import DesignButton from '~/components/design/Button.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
@@ -7,6 +7,8 @@ import DesignStat from '~/components/design/Stat.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { useShopStore } from '~/stores/shop'
+import { useApi } from '~/composables/useApi'
+import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import type { JobAssignment } from '~/shared/types'
 
@@ -28,6 +30,13 @@ const pendingPayout = computed(() => items.value
 const paidOut = computed(() => completed.value.reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
 
 const shopReady = computed(() => shop.hasShop)
+// null = not checked yet, so the setup banner doesn't flash for live shops.
+const rateCardConfirmed = ref<boolean | null>(null)
+const setupNeeded = computed(() => !shopReady.value || rateCardConfirmed.value === false)
+const setupHref = computed(() => (shopReady.value ? '/app/printer/rates' : '/app/printer/shop'))
+const setupMessage = computed(() => (shopReady.value
+  ? 'Finish your price list — you are not visible to managers until it is saved and confirmed.'
+  : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
 const groups = computed(() => [
   { name: 'Needs you', items: needs.value },
@@ -57,6 +66,16 @@ function amount(item: JobAssignment): string {
 
 onMounted(async () => {
   await Promise.all([printerJobs.load(), shop.fetchShops()])
+  const slug = shop.active?.slug
+  if (slug) {
+    try {
+      const { api } = useApi()
+      const status = await api<{ setup_status?: { is_confirmed?: boolean } }>(API.rateCard.shopSetupStatus(slug))
+      rateCardConfirmed.value = Boolean(status.setup_status?.is_confirmed)
+    } catch {
+      rateCardConfirmed.value = null
+    }
+  }
 })
 </script>
 
@@ -65,9 +84,9 @@ onMounted(async () => {
     <DesignSectionLabel>Printer desk</DesignSectionLabel>
     <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Jobs</h1>
 
-    <div v-if="!shopReady" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber-soft p-4">
-      <p class="text-sm font-semibold">Finish setting up your shop. You are not visible to managers until your rate card is saved and confirmed.</p>
-      <DesignButton href="/app/printer/setup" tone="primary" size="sm">Continue setup</DesignButton>
+    <div v-if="setupNeeded" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber-soft p-4">
+      <p class="text-sm font-semibold">{{ setupMessage }}</p>
+      <DesignButton :href="setupHref" tone="primary" size="sm">{{ shopReady ? 'Finish price list' : 'Open my shop' }}</DesignButton>
     </div>
 
     <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

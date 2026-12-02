@@ -213,18 +213,19 @@ export const useAuthStore = defineStore('auth', {
         this.initialized = true
       }
     },
-    async register(payload: RegisterPayload) {
+    async register(payload: RegisterPayload, path: string = API.auth.register) {
       const { publicApi } = useApi()
-      return publicApi<RegisterResponse>(API.auth.register, {
+      return publicApi<RegisterResponse>(path, {
         method: 'POST',
         body: payload,
         auth: false,
       })
     },
-    async signUp(data: Record<string, unknown>) {
+    async signUp(data: Record<string, unknown>, opts?: { production?: boolean }) {
       this.isLoading = true
       try {
-        return await this.register(data as unknown as RegisterPayload)
+        const path = opts?.production ? API.auth.registerProduction : API.auth.register
+        return await this.register(data as unknown as RegisterPayload, path)
       } finally {
         this.isLoading = false
       }

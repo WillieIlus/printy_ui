@@ -37,7 +37,7 @@ async function signOut() {
       <nav class="flex flex-col gap-1 text-sm">
         <NuxtLink :to="deskHref" class="rounded-lg px-2 py-2 font-bold text-role hover:bg-paper-2">Open {{ label }}</NuxtLink>
         <NuxtLink to="/app/settings" class="rounded-lg px-2 py-2 hover:bg-paper-2">Settings</NuxtLink>
-        <NuxtLink v-if="role === 'production'" to="/app/printer/setup" class="rounded-lg px-2 py-2 hover:bg-paper-2">Shop setup</NuxtLink>
+        <NuxtLink v-if="role === 'production'" to="/app/printer/shop" class="rounded-lg px-2 py-2 hover:bg-paper-2">Shop setup</NuxtLink>
         <NuxtLink to="/terms" class="rounded-lg px-2 py-2 hover:bg-paper-2">Terms</NuxtLink>
         <NuxtLink to="/privacy" class="rounded-lg px-2 py-2 hover:bg-paper-2">Privacy</NuxtLink>
         <NuxtLink to="/help" class="rounded-lg px-2 py-2 hover:bg-paper-2">Help</NuxtLink>

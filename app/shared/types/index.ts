@@ -50,7 +50,9 @@ export interface RegisterPayload {
   email: string
   password: string
   name: string
-  role: 'client' | 'partner' | 'production'
+  /* Omitted for printer sign-up: /auth/register/production/ always creates a
+     client-role account and rejects any role value (audit #3). */
+  role?: 'client' | 'partner' | 'production'
   partner_profile_enabled?: boolean
   session_key?: string
   guest_draft_id?: number | null

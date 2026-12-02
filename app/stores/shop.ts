@@ -56,6 +56,22 @@ export const useShopStore = defineStore('shop', {
     setActive(slug: string) {
       this.activeSlug = slug
     },
+    async createShop(payload: { name: string; service_area?: string; public_whatsapp_number?: string; phone_number?: string }) {
+      const { api } = useApi()
+      this.saving = true
+      this.error = ''
+      try {
+        const created = await api<ShopRecord>(API.shop.list, { method: 'POST', body: payload })
+        this.shops.push(created)
+        this.activeSlug = created.slug
+        return created
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "We couldn't create your shop.")
+        throw error
+      } finally {
+        this.saving = false
+      }
+    },
     async updateShop(patch: ShopPatch) {
       const shop = this.active
       if (!shop) return null

@@ -4,12 +4,13 @@ import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
 import { getApiErrorMessage } from '~/shared/api'
+import { buildSignUpPayload, signInHrefFor, type SignUpRole } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
 useHead({ title: 'Sign Up' })
 
-type SignupRole = 'buyer' | 'manager' | 'printer'
+type SignupRole = SignUpRole
 
 const auth = useAuthStore()
 const step = ref<1 | 2 | 3>(1)
@@ -26,12 +27,13 @@ const sentTo = ref('')
 const cooldown = ref(0)
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
 
-const rolePayload = computed(() => role.value === 'buyer' ? 'client' : role.value === 'manager' ? 'partner' : 'production')
-
 function chooseRole(next: SignupRole) {
   role.value = next
   step.value = 2
 }
+
+const organisationLabel = computed(() => (role.value === 'printer' ? 'Shop name (optional)' : 'Organisation'))
+const signInHref = computed(() => signInHrefFor(role.value))
 
 async function submit() {
   error.value = ''
@@ -43,14 +45,14 @@ async function submit() {
 
   busy.value = true
   try {
-    const result = await auth.signUp({
-      name: name.value.trim(),
-      email: email.value.trim(),
+    const payload = buildSignUpPayload(role.value, {
+      name: name.value,
+      email: email.value,
       password: password.value,
-      role: rolePayload.value,
-      phone: phone.value.trim(),
-      ...(role.value === 'printer' && organisation.value ? { shop_name: organisation.value.trim() } : {}),
+      phone: phone.value,
+      organisation: organisation.value,
     })
+    const result = await auth.signUp(payload, { production: role.value === 'printer' })
     sentTo.value = result.email || email.value.trim()
     step.value = 3
   } catch (caught) {
@@ -111,7 +113,7 @@ onBeforeUnmount(() => {
         <h2 class="text-2xl font-bold">Your details</h2>
         <form class="mt-4 space-y-3" @submit.prevent="submit">
           <label class="field">Full name<input v-model="name" autocomplete="name"></label>
-          <label class="field">Organisation<input v-model="organisation" autocomplete="organization"></label>
+          <label class="field">{{ organisationLabel }}<input v-model="organisation" :placeholder="role === 'printer' ? 'e.g. Quick Prints' : ''" autocomplete="organization"></label>
           <label class="field">Email<input v-model="email" type="email" autocomplete="email"></label>
           <label class="field">Phone<input v-model="phone" type="tel" autocomplete="tel"></label>
           <label class="field">Password<input v-model="password" type="password" autocomplete="new-password"></label>
@@ -130,10 +132,11 @@ onBeforeUnmount(() => {
       <template v-else>
         <h2 class="text-2xl font-bold">Check your inbox.</h2>
         <p class="my-4">We sent an activation link to <strong>{{ sentTo }}</strong>. Confirm your email to activate your Printy account, then sign in.</p>
+        <p v-if="role === 'printer'" class="mb-4 rounded-xl border border-brand/30 bg-mint p-3 text-sm">After you sign in we'll walk you through opening your shop and setting your prices — it takes about two minutes.</p>
         <UiAlert v-if="error" class="mb-4">{{ error }}</UiAlert>
         <div class="flex flex-wrap gap-2">
           <UiButton tone="outline" :disabled="cooldown > 0 || busy" @click="resend">{{ cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend activation email' }}</UiButton>
-          <UiButton to="/sign-in">Go to sign in</UiButton>
+          <UiButton :to="signInHref">Go to sign in</UiButton>
         </div>
       </template>
     </UiCard>

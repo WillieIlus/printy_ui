@@ -62,7 +62,7 @@ const nav = computed<Array<{ label: string; to: string }>>(() => {
   }
   return [
     { label: 'Jobs', to: '/app/printer' },
-    { label: 'Setup', to: '/app/printer/setup' },
+    { label: 'Setup', to: '/app/printer/shop' },
   ]
 })
 

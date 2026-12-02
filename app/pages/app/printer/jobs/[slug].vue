@@ -7,6 +7,8 @@ import DesignCard from '~/components/design/Card.vue'
 import DesignOwnerChip from '~/components/design/OwnerChip.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
+import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -46,6 +48,10 @@ const nextAction = computed(() => assignment.value?.printer_action ?? null)
 const stages = computed(() => assignment.value?.printer_workflow?.stages ?? [])
 const timelineSteps = computed(() => assignment.value?.production_timeline_steps ?? [])
 const canAct = computed(() => Boolean(nextAction.value?.kind && nextAction.value.kind !== 'none') && !completed.value)
+const cardNextCode = computed(() => jobCard.value?.next_action?.code || '')
+const requiresQc = computed(() => cardNextCode.value === 'pass_qc' || nextAction.value?.stage_key === 'quality_check')
+const qcChecks = ref(['Colour matches approved proof', 'Trim & alignment correct', 'Finishing is clean', 'Quantity verified', 'Packed & labelled'].map(label => ({ label, ok: false })))
+const qcReady = computed(() => qcChecks.value.every(item => item.ok))
 
 function toggle(name: string) {
   open.value = { ...open.value, [name]: !open.value[name] }
@@ -173,18 +179,35 @@ onMounted(load)
         <div v-if="printerJobs.pendingCount" class="mt-4"><DesignAlert kind="warning">{{ printerJobs.pendingCount }} update{{ printerJobs.pendingCount === 1 ? '' : 's' }} waiting to send. Nothing was lost. We retry automatically.</DesignAlert></div>
         <div v-if="error" class="mt-4"><DesignAlert kind="error">{{ error }}</DesignAlert></div>
 
-        <div class="relative mt-5 overflow-hidden rounded-2xl bg-ink p-5 text-paper md:p-6">
-          <div class="dot-grid-light absolute inset-0 opacity-30" aria-hidden="true" />
-          <div class="relative">
-            <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-paper/60">Next step</p>
-            <p class="mt-1 text-lg font-bold">{{ canAct ? nextAction?.label : (completed ? 'Job complete' : (workflow?.next_action?.label || 'Waiting')) }}</p>
-            <p class="mt-1 text-sm text-paper/70">{{ canAct ? `Stage: ${nextAction?.stage_label || assignment.production_stage_label}` : (workflow?.owner?.label ? `${workflow.owner.label} has the ball.` : 'We will show the next action here.') }}</p>
-            <div class="mt-4 flex flex-wrap gap-2">
-              <DesignButton v-if="canAct" tone="primary" :disabled="busy" @click="advance">{{ busy ? 'Working…' : (nextAction?.label || 'Continue') }}</DesignButton>
-              <DesignButton v-if="assignment.can_undo" tone="outline" :disabled="busy" @click="undo">Undo</DesignButton>
-              <span class="rounded-full border border-paper/30 px-3 py-1.5 text-xs font-semibold text-paper/70">Due {{ dateLabel(assignment.timing?.due_date || assignment.due_at) }}</span>
+        <JobDetailTimeline
+          v-if="assignment.printer_workflow?.stages?.length || workflow?.stages?.length"
+          class="mt-5"
+          :stages="assignment.printer_workflow?.stages?.length ? assignment.printer_workflow.stages : (workflow?.stages || [])"
+          :current-key="assignment.printer_workflow?.current_stage || workflow?.current?.key || ''"
+          :completed="completed"
+          viewer-role="printer"
+          :note="canAct ? 'Action needed' : 'In progress'"
+          :owner="workflow?.owner?.label || 'Printer'"
+          :active-title="nextAction?.label || workflow?.next_action?.label || assignment.production_stage_label || ''"
+        >
+          <div class="flex flex-col gap-4">
+            <div v-if="requiresQc" class="rounded-xl border border-white/20 p-4">
+              <p class="text-sm font-semibold">QC sign-off — {{ qcChecks.filter(item => item.ok).length }} / 5</p>
+              <label v-for="item in qcChecks" :key="item.label" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/90">
+                <input v-model="item.ok" type="checkbox" class="size-5 accent-blue-600"> {{ item.label }}
+              </label>
+              <p class="mt-2 text-xs text-white/70">Complete each inspection before passing QC. The server records the stage transition; these ticks reset if you reload.</p>
             </div>
+            <div class="flex flex-wrap gap-2">
+              <DesignButton v-if="canAct" tone="primary" :disabled="busy || (requiresQc && !qcReady)" @click="advance">{{ busy ? 'Working…' : (nextAction?.label || 'Continue') }}</DesignButton>
+              <DesignButton v-if="assignment.can_undo" tone="outline" :disabled="busy" @click="undo">Undo</DesignButton>
+            </div>
+            <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="printer" :action-code="cardNextCode" @updated="load" />
           </div>
+        </JobDetailTimeline>
+        <div v-else class="mt-5 rounded-2xl bg-ink p-5 text-paper">
+          <p class="text-lg font-bold">{{ canAct ? nextAction?.label : (completed ? 'Job complete' : (workflow?.next_action?.label || 'Waiting')) }}</p>
+          <p class="mt-1 text-sm text-paper/70">{{ canAct ? `Stage: ${nextAction?.stage_label || assignment.production_stage_label}` : 'We will show the next action here.' }}</p>
         </div>
       </DesignCard>
 
@@ -194,33 +217,7 @@ onMounted(load)
         <p class="text-sm text-ink-2">{{ assignment.payout_status_label || (assignment.payment_confirmed ? 'Payment confirmed' : 'Payment pending') }}</p>
       </DesignCard>
 
-      <section class="rounded-2xl border border-line bg-card">
-        <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Production" @click="toggle('Production')">
-          <span><span class="font-bold">Production</span><span class="ml-2 text-sm text-ink-2">{{ stages.length || timelineSteps.length }} stages</span></span>
-          <ChevronDown class="h-5 w-5 transition-transform" :class="open.Production && 'rotate-180'" aria-hidden="true" />
-        </button>
-        <div v-if="open.Production" class="border-t border-line px-5 py-4 text-sm">
-          <ol v-if="stages.length" class="flex flex-col gap-2">
-            <li v-for="stage in stages" :key="stage.key" class="flex items-center gap-3 rounded-xl border px-3 py-2" :class="stage.state === 'current' || stage.state === 'in_progress' ? 'border-role bg-role-soft/50' : 'border-line'">
-              <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'done' ? 'bg-delivered text-white' : stage.state === 'current' || stage.state === 'in_progress' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">
-                <Check v-if="stage.state === 'done'" class="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <span class="font-semibold">{{ stage.label }}</span>
-              <span v-if="stage.is_overdue" class="ml-auto text-xs font-semibold text-red">Overdue</span>
-              <span v-else-if="stage.state === 'current' || stage.state === 'in_progress'" class="ml-auto text-xs font-semibold text-role-deep">Current</span>
-            </li>
-          </ol>
-          <ol v-else-if="timelineSteps.length" class="flex flex-col gap-2">
-            <li v-for="step in timelineSteps" :key="step.key" class="flex items-center gap-3 rounded-xl border px-3 py-2" :class="step.state === 'current' ? 'border-role bg-role-soft/50' : 'border-line'">
-              <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="step.state === 'completed' ? 'bg-delivered text-white' : step.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">
-                <Check v-if="step.state === 'completed'" class="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <span class="font-semibold">{{ step.label }}</span>
-            </li>
-          </ol>
-          <p v-else class="text-ink-2">No production stages reported yet.</p>
-        </div>
-      </section>
+      <!-- Stage timeline is rendered above as the main job card. -->
 
       <DesignCard class="p-5">
         <DesignSectionLabel>Artwork and proofs</DesignSectionLabel>

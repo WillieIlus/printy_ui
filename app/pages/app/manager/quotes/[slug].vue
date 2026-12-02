@@ -46,6 +46,12 @@ const artworkError = ref('')
 
 const quote = computed<ManagerQuoteRow | null>(() => manager.activeQuote)
 const prefill = computed(() => manager.prefill)
+const quoteTitle = computed(() => {
+  const p = prefill.value
+  const raw = p?.product_type || quote.value?.product || 'print job'
+  const label = readable(raw)
+  return p?.quantity ? `${p.quantity.toLocaleString('en-KE')} ${label}` : label
+})
 const shops = computed<ManagerPricingShop[]>(() => manager.pricingPreview?.eligible_shops ?? manager.shopOptions?.results ?? [])
 const breakdown = computed(() => manager.pricingPreview?.breakdown ?? null)
 const selectedShop = computed(() => shops.value.find(shop => shopKey(shop) === selectedShopId.value) ?? null)
@@ -308,7 +314,7 @@ onMounted(async () => {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <DesignSectionLabel>Quote prep</DesignSectionLabel>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ quote.product || 'Print job' }}</h1>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ quoteTitle }}</h1>
             <p class="mt-1 text-sm text-ink-2">
               {{ quote.client_name || quote.customer_name || 'Client' }} · {{ quote.code || quote.quote_request_reference || quote.reference }}
             </p>

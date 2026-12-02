@@ -121,10 +121,11 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   const response = request.latest_response
   const total = response?.total ?? null
   const code = request.code || request.request_reference
+  const spec = request.spec_summary?.[0]
   return {
     key: `request-${request.id}`,
     href: `/app/buyer/orders/${request.id}?type=request`,
-    title: request.spec_summary?.[0]?.product_name || request.spec_summary?.[0]?.title || 'Quote request',
+    title: spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : 'Quote request',
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),

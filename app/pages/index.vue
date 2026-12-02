@@ -7,7 +7,6 @@ import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignOwnerChip from '~/components/design/OwnerChip.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
-import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import ManagerCards from '~/components/marketing/ManagerCards.vue'
 import { usePublicCalculator } from '~/composables/usePublicCalculator'
 import { useAuthStore } from '~/stores/auth'
@@ -160,7 +159,6 @@ onBeforeUnmount(() => {
           <CalculatorFields />
           <div class="flex flex-col gap-6">
             <PricePanel />
-            <SpeedOptions />
           </div>
         </div>
       </DesignCard>

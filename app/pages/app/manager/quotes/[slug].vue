@@ -44,6 +44,26 @@ const showDecline = ref(false)
 const artworkBusy = ref(false)
 const artworkError = ref('')
 
+interface SpeedOption {
+  key: string
+  label: string
+  price: string
+  turnaround_hours: number | null
+  ready_label: string
+  surcharge_percent?: number
+  price_change_percent?: number
+}
+
+interface SpeedOptionsResponse {
+  options?: SpeedOption[]
+  options_detail?: unknown[]
+}
+
+const speedOptions = ref<SpeedOption[]>([])
+const selectedSpeed = ref('')
+const speedLoading = ref(false)
+const speedError = ref('')
+
 const quote = computed<ManagerQuoteRow | null>(() => manager.activeQuote)
 const prefill = computed(() => manager.prefill)
 const quoteTitle = computed(() => {
@@ -181,8 +201,45 @@ async function calculate() {
       markup_pct: markupPct.value,
     })
     if (!result) actionError.value = manager.error
+    else await loadSpeedOptions()
   } finally {
     calculating.value = false
+  }
+}
+
+function speedClientPrice(option: SpeedOption): string {
+  const production = Number(option.price)
+  const markup = Number(markupPct.value)
+  if (!Number.isFinite(production)) return '—'
+  const rate = Number.isFinite(markup) ? markup : 0
+  return formatKSh(Math.round(production * (1 + rate / 100)))
+}
+
+async function loadSpeedOptions() {
+  const shop = selectedShop.value
+  const base = breakdown.value?.production_cost || shop?.production_cost
+  if (!shop || !base) {
+    speedOptions.value = []
+    return
+  }
+  speedLoading.value = true
+  speedError.value = ''
+  try {
+    const payload = await api<SpeedOptionsResponse>(API.pricing.speedOptions, {
+      query: {
+        shop: shopKey(shop),
+        base_production_cost: base,
+        product_category: prefill.value?.product_type || '',
+      },
+    })
+    speedOptions.value = Array.isArray(payload.options) ? payload.options : []
+    if (!speedOptions.value.some(option => option.key === selectedSpeed.value)) {
+      selectedSpeed.value = speedOptions.value[0]?.key || ''
+    }
+  } catch (caught) {
+    speedError.value = getApiErrorMessage(caught, 'Could not load printer speed options.')
+  } finally {
+    speedLoading.value = false
   }
 }
 
@@ -220,6 +277,9 @@ async function sendQuote() {
   actionError.value = ''
   try {
     const body: Record<string, string> = {}
+    body.broker_margin_value = markupPct.value
+    if (selectedSpeed.value) body.speed_tier = selectedSpeed.value
+    if (prefill.value?.product_type) body.product_category = prefill.value.product_type
     if (!quote.value?.on_behalf_of_user_id) {
       if (quote.value?.client_name || quote.value?.customer_name) body.client_name = String(quote.value?.client_name || quote.value?.customer_name)
       if (quote.value?.client_phone) body.client_phone = String(quote.value.client_phone)
@@ -394,10 +454,34 @@ onMounted(async () => {
           <p v-else class="mt-3 text-sm text-ink-2">Find printer options to see who can produce this job and at what cost.</p>
         </DesignCard>
 
+        <DesignCard v-if="breakdown" class="p-5">
+          <DesignSectionLabel>Printer timelines</DesignSectionLabel>
+          <p class="mt-1 text-sm text-ink-2">Choose the speed the printer can meet. Your margin is applied to the chosen tier.</p>
+          <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
+          <p v-else-if="speedLoading" class="mt-3 text-sm text-ink-2">Loading speed options…</p>
+          <div v-else-if="speedOptions.length" class="mt-4 grid gap-2 sm:grid-cols-3">
+            <button
+              v-for="option in speedOptions"
+              :key="option.key"
+              type="button"
+              class="rounded-2xl border p-4 text-left"
+              :class="selectedSpeed === option.key ? 'border-role bg-role-soft' : 'border-line bg-card'"
+              @click="selectedSpeed = option.key"
+            >
+              <p class="font-bold">{{ option.label }}</p>
+              <p class="mt-1 text-sm text-ink-2">{{ option.turnaround_hours ? `${option.turnaround_hours} hours` : option.ready_label }}</p>
+              <p class="mt-2 text-xs text-ink-2">Printer {{ formatKSh(option.price) }}</p>
+              <p class="mt-1 text-lg font-bold tabular-nums">{{ speedClientPrice(option) }}</p>
+              <p class="text-[11px] text-ink-3">Client price at {{ markupPct }}% margin</p>
+            </button>
+          </div>
+          <p v-else class="mt-3 text-sm text-ink-2">No speed tiers are available for this printer.</p>
+        </DesignCard>
+
         <DesignCard class="p-5">
           <DesignSectionLabel>Margin and price</DesignSectionLabel>
           <div class="mt-4 flex flex-wrap items-center gap-3">
-            <input v-model="markupPct" type="range" min="0" max="60" aria-label="Your margin" class="w-56">
+            <input v-model="markupPct" type="range" min="0" max="100" aria-label="Your margin" class="w-56">
             <span class="font-bold tabular-nums">{{ markupPct }}%</span>
             <DesignButton tone="outline" size="sm" :disabled="calculating || !selectedShopId" @click="calculate">{{ calculating ? 'Calculating…' : 'Calculate' }}</DesignButton>
           </div>

@@ -218,6 +218,7 @@ onMounted(load)
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Latest price</p>
             <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKSh(request.latest_response.total) : 'Awaiting quote' }}</p>
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
+            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ request.latest_response.speed.label }} · {{ request.latest_response.speed.ready_label }}</p>
           </div>
         </div>
 

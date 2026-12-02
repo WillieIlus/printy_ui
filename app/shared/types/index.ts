@@ -281,6 +281,14 @@ export interface QuoteLatestResponse {
   estimated_ready_at?: string | null
   human_ready_text?: string | null
   turnaround_label?: string | null
+  speed?: {
+    key?: string | null
+    label?: string | null
+    turnaround_hours?: number | null
+    ready_label?: string | null
+    surcharge_percent?: number | null
+    is_estimate?: boolean
+  } | null
   created_at: string
   sent_at?: string | null
 }

@@ -25,6 +25,7 @@ figma-export/
 ├── images/                  # key raster imagery (hero, products, proofs, …)
 ├── desktop/                 # 1440px full-page captures (PNG + rendered HTML)
 ├── mobile/                  # 390px full-page captures  (PNG + rendered HTML)
+├── pdf/                     # editable vector PDFs (desktop/ + mobile/) — open in Illustrator
 └── scripts/                 # token + asset generation + capture scripts
 ```
 
@@ -36,6 +37,7 @@ figma-export/
 | `images/`    | Place onto frames as image fills               |
 | `desktop/`   | One frame per template, 1440px wide            |
 | `mobile/`    | One frame per template, 390px wide             |
+| `pdf/`       | Vector PDF of each template, editable in Illustrator |
 
 ---
 
@@ -164,7 +166,36 @@ Dashboards — **Admin**: `admin-overview`, `admin-jobs`, `admin-quotes`,
 
 ---
 
-## 7. Regenerating everything
+## 7. Editable PDFs (Illustrator)
+
+Since a native `.fig` isn't possible, every template is also exported as a **fully
+editable vector PDF** in `pdf/desktop/` and `pdf/mobile/` (one `.pdf` per template,
+same naming as the PNG/HTML captures). These open directly in **Adobe Illustrator**
+for direct editing — no plugin needed.
+
+**What makes them editable:**
+
+- **Vector, not raster** — text and shapes are real vector paths, not screenshots.
+  Scale freely without losing quality.
+- **Editable text** — text is real, selectable text (glyph operators), not an image.
+- **Fonts embedded & subsetted** — Aglet Sans and Montserrat are embedded, so the
+  type renders correctly on any machine. (Aglet Sans is a variable font, so Chromium
+  embeds it as **Type 3** glyph outlines — these are editable vector paths in
+  Illustrator. Retype the copy in Figma/Illustrator for live, font-driven text.)
+- **Full page** — each PDF is a complete full-page sheet matching the PNG capture.
+
+**Page sizes:** each PDF is sized to the template's exact content dimensions
+(1440px or 390px wide × full content height). A small number of very tall pages
+(the long legal docs, some dashboards) can't render as a single oversized page in
+Chromium's print engine, so those fall back to a **paginated A3 landscape** sheet —
+still fully vector and editable, just split across multiple A3 pages.
+
+**Tip:** open a PDF in Illustrator, use **Select** / **Direct Selection** to edit
+paths and text, and **File → Place** or copy-paste into a Figma canvas to rebuild.
+
+---
+
+## 8. Regenerating everything
 
 The scripts in `scripts/` reproduce this folder from source:
 
@@ -181,15 +212,18 @@ node figma-export/scripts/capture.mjs   # requires the Nuxt dev server on :3000
 
 # Dashboard captures (mocked auth + API) → desktop/ + mobile/
 node figma-export/scripts/capture-dashboards.mjs   # requires the dev server on :3000
+
+# Editable vector PDFs (Illustrator) → pdf/desktop/ + pdf/mobile/
+node figma-export/scripts/export-pdf.mjs   # requires the dev server on :3000
 ```
 
 Capture scripts read `PRINTY_BASE_URL` (default `http://localhost:3000`). The
-dashboard script mocks the session and all `/api/**` responses in the browser
+dashboard and PDF scripts mock the session and all `/api/**` responses in the browser
 (`scripts/dashboard-mock.js`) because no backend is running locally.
 
 ---
 
-## 8. Notes & caveats
+## 9. Notes & caveats
 
 - **Aglet Sans is proprietary.** Confirm a commercial licence before production use.
 - **Dashboard captures use mocked data.** The repo is frontend-only — no backend

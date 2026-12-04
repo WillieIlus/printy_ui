@@ -73,7 +73,8 @@ async function mountWith(row: Record<string, unknown>) {
   return wrapper
 }
 
-const SENT_COPY = 'This quote has been sent'
+// Batch 2 item 7 replaced the one-line "sent" alert with the locked summary card.
+const SENT_COPY = 'Sent quote · locked'
 const PREP_COPY = 'Find printer options'
 
 beforeEach(() => {

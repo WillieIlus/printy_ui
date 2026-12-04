@@ -305,6 +305,12 @@ export interface QuoteLatestResponse {
   speed_options?: QuoteSpeedOption[]
   created_at: string
   sent_at?: string | null
+  expires_at?: string | null
+  is_expired?: boolean
+  note?: string | null
+  revision_number?: number | null
+  /** Who sent the quote (the buyer's manager), QA BUG-022. */
+  created_by_name?: string | null
 }
 
 export interface BuyerSpecSummaryRow {
@@ -319,6 +325,19 @@ export interface BuyerSpecSummaryRow {
 export interface BuyerDeliverySummary {
   preference: string
   address: string
+  location?: string
+}
+
+/** Unified request artwork (printy_api build_request_artwork_payload). */
+export interface RequestArtworkPayload {
+  state: 'missing' | 'uploaded' | 'with_manager'
+  reference: string
+  files: Array<{ id: number; name: string; download_url: string; created_at?: string }>
+  declared_at?: string | null
+  message?: string
+  review?: { state?: string | null; file_id?: number | null; file_name?: string | null; note?: string | null; reviewed_at?: string | null; reviewed_by?: string | null } | null
+  approved?: boolean
+  payment_block_reason?: string | null
 }
 
 export interface QuoteRequestSummary {
@@ -344,6 +363,8 @@ export interface QuoteRequestSummary {
   spec_summary?: BuyerSpecSummaryRow[]
   delivery?: BuyerDeliverySummary | null
   latest_response?: QuoteLatestResponse | null
+  artwork?: RequestArtworkPayload | null
+  managed_job?: { id: number; managed_reference?: string; status?: string; payment_status?: string; client_total?: string | null } | null
   responses_count?: number
   attachments?: unknown[]
   created_at: string
@@ -406,8 +427,8 @@ export interface ClientQuoteResponse extends ServerListMeta {
   ready_text?: string
   holder?: string
   price_updated?: boolean
-  price_updated_old_total?: string | null
-  price_updated_new_total?: string | null
+  price_updated_old_total?: string | number | null
+  price_updated_new_total?: string | number | null
   price_acknowledged_at?: string | null
   date_updated?: boolean
   date_updated_old?: string | null
@@ -416,6 +437,17 @@ export interface ClientQuoteResponse extends ServerListMeta {
   due_date?: string | null
   created_at: string
   updated_at: string
+}
+
+/** POST /client/responses/<id>/accept/ — acceptance opens one pending payment. */
+export interface ClientAcceptResult {
+  id: number
+  request_id: number
+  status: string
+  accepted_at?: string | null
+  payment_id?: number | null
+  payment_status?: string | null
+  message?: string
 }
 
 export type ClientReplyType =
@@ -974,6 +1006,9 @@ export interface ManagerQuoteArtwork {
   files: ManagerQuoteArtworkFile[]
   declared_at?: string | null
   message?: string
+  review?: RequestArtworkPayload['review']
+  approved?: boolean
+  payment_block_reason?: string | null
 }
 
 export interface ManagerQuoteRow extends ServerListMeta {

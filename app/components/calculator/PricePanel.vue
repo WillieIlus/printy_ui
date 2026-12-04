@@ -17,7 +17,11 @@ const speed = computed(() => store.spec?.speed_tier ?? 'standard')
 const selectedSpeed = computed(() => speedPriceOptions(store.preview, store.previewSpec?.speed_tier ?? speed.value, store.config?.speed_tiers ?? []).find(option => option.key === speed.value))
 const turnaroundText = computed(() => {
   const hours = selectedSpeed.value?.turnaroundHours
-  return typeof hours === 'number' && hours > 0 ? `Ready in about ${hours}h` : 'Timing confirmed with your quote'
+  const timing = typeof hours === 'number' && hours > 0 ? `Ready in about ${hours}h` : 'Timing confirmed with your quote'
+  // QA BUG-012: say which speed this price includes, so a paper change while
+  // Fastest is selected is not mistaken for the Standard price.
+  const label = selectedSpeed.value?.label
+  return label ? `${label} speed · ${timing}` : timing
 })
 </script>
 
@@ -35,7 +39,7 @@ const turnaroundText = computed(() => {
           {{ priceText || '—' }}
           <span v-if="perPieceText" class="text-base font-semibold text-paper/70">· {{ perPieceText }}</span>
         </p>
-        <p class="mt-2 text-xs text-paper/60">{{ turnaroundText }}</p>
+        <p class="mt-2 text-xs text-paper/60" data-testid="price-speed">{{ turnaroundText }}</p>
       </template>
     </div>
   </div>

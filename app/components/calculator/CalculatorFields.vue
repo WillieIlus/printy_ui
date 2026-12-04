@@ -163,7 +163,7 @@ function chooseTier(id: string) {
       <div v-if="tiers.length">
         <DesignSectionLabel class="mb-2">Paper</DesignSectionLabel>
         <div class="flex flex-wrap gap-2">
-          <DesignChip v-for="tier in tiers" :key="tier.id" :selected="activeTier?.id === tier.id" @click="chooseTier(tier.id)">
+          <DesignChip v-for="tier in tiers" :key="tier.id" :aria-label="`Paper: ${tier.label}`" :data-paper="tier.id" :selected="activeTier?.id === tier.id" @click="chooseTier(tier.id)">
             {{ tier.label }}
           </DesignChip>
         </div>

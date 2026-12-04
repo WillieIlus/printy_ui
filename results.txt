@@ -1090,3 +1090,389 @@ law.txt: not present in printy_ui or printy_api (see details.txt). The
 Branch: a new branch could not be created (this session is locked to
   arena/18f266f9-printy-ui, branched from main @ 347ddd8). The work is
   committed there, not on main/master.
+
+
+====================================================================
+FRONTEND FIXES, BATCH 2: QUOTE REQUEST -> ACCEPT -> PAY
+====================================================================
+Date: 4 December 2026
+Branch: arena/18f266f9-printy-ui (batch 1 = ab35a7c). The request asked for a
+new branch. This Arena session is locked to the branch above, so batch 2 is a
+new commit on top of it.
+Scope: printy_ui only. printy_api was read and run locally and never changed.
+No models, migrations or design tokens were touched. No real M-Pesa: Django ran
+with MPESA_FORCE_STUB=1, and callbacks were simulated against test accounts.
+
+What was missing from the brief
+  - law.txt: not found anywhere on this machine (find / -name law.txt was
+    empty). printy_api/README.md places it outside the repo. The rules used
+    here are the ones the backend enforces and documents in its "law X.Y"
+    docstrings. Any copy that touches those rules says only what the API
+    enforces.
+  - "NEEDS UI" list in the backend results.txt: not present in printy_api.
+    The items below come from the request text and from qa/results.txt
+    (BUG-003/004/005/012/013/014/021/022/023/024/029/044). The API calls were
+    worked out by running the real endpoints (qa/fix2/flow1-7.py).
+
+Shared rules: app/shared/quote-flow.ts (new). One place for each of these:
+  - buyer stages: buyerQuoteStage, acceptGate, payGate, isPaid
+  - artwork: buyerArtworkStatus, artworkFileError, ARTWORK_ACCEPT/MAX_BYTES
+  - normalizeMpesaPhone, paymentCopy, paymentStateLabel
+  - deliveryText / deliverySnapshot, quoteRowPlacement
+  - managerQuoteMath, managerSendState, managerSendGate
+Every gate returns { allowed, reason }. The page disables the button and
+prints the reason, so nothing is ever greyed out without saying why.
+
+Method for each item: run the flow against the local API to find the cause,
+fix it, then write a test. Each test fails on the old code (the source changes
+were stashed with `git stash push -u -- <source files>` and the new tests run
+against the old code) and passes on the new code. The live walkthrough is at
+the end.
+
+--------------------------------------------------------------------
+ITEM 1 - BUG-003 Accept on a received quote + "price updated"     FIXED
+--------------------------------------------------------------------
+Cause
+  buyer/orders/[slug].vue (type=request) showed the quote but had no Accept
+  action. When a manager revised a sent quote, the API set price_updated /
+  price_updated_old_total / price_updated_new_total on the buyer's response,
+  but the UI ignored those fields. The API also refuses (with a 500, see
+  BACKEND FOLLOW-UPS) an accept that comes before the price change is
+  acknowledged.
+Fix
+  New components/buyer/QuoteWorkflow.vue, mounted on the request page:
+  - "<manager> sent you this quote." Step chips: Artwork, Accept, Manager
+    approves artwork, Pay.
+  - Price updated card: "KSh 915 -> KSh 976". The "I have seen the new price"
+    button calls POST /client/responses/<id>/acknowledge/. Accept stays locked
+    with the reason "Your manager changed the price. Confirm you have seen the
+    new price first."
+  - Accept <total> opens an inline confirm ("Accepting locks this price. You
+    pay next."). A busy flag lets only one request through, so a double-click
+    accepts once. After accepting, the page reloads the request from the
+    server.
+  - Gate order (acceptGate): price acknowledged -> not expired -> artwork
+    present (uploaded or with the manager) -> allowed.
+  - stores/responses.ts gains acknowledge().
+Tests: tests/quote-accept.test.ts, 9 tests. Before: 9 failed. After: 9 passed.
+
+--------------------------------------------------------------------
+ITEM 2 - BUG-004 Pay from the accepted quote                      FIXED
+--------------------------------------------------------------------
+Cause
+  The mpesa store could push for a quote payment, but no screen called it.
+  Polling had no time limit. Nothing guarded against a second push while the
+  first was waiting for the PIN.
+Fix
+  New components/buyer/QuotePayPanel.vue, shown once the quote is accepted:
+  - The amount always comes from the server payment, which is opened at
+    accept. The client sends only { payment_id, phone_number } to
+    /payments/stk-push/.
+  - payGate keeps Pay disabled and shows why, checked in this order:
+    1. "Accept the quote to unlock payment."
+    2. "Payment is opening…"
+    3. Artwork:
+       - waiting for approval: "Waiting for your manager to approve the
+         artwork. You can pay as soon as they do."
+       - changes asked: the change-request copy
+       - none on the order: "No artwork on this order. Ask your manager to
+         confirm they hold it, then you can pay."
+    4. Phone missing or invalid: "Enter the M-Pesa number to pay from…"
+    5. While a prompt is open: "Check your phone and enter your M-Pesa PIN…"
+  - Phone: any of these formats is normalised to 2547/2541XXXXXXXX:
+    07xx / 01xx / +254 / 254 / 7xx.
+  - Double-click guard: the store getter inFlight, plus a store-level refusal.
+  - STK push, then polling of GET /payments/<id>/ every 3 s, with a
+    120-second limit (MPESA_POLL_TIMEOUT_MS).
+  - States and their copy:
+    - paid: receipt
+    - cancelled (1032): "You cancelled the M-Pesa prompt. No money moved."
+    - failed (2001 etc.): wrong PIN or insufficient funds, as one message
+      (the API sends one status for both)
+    - expired / timeout: "Check again" button; a late success still lands
+    - needs_review
+    - network error: after 3 failed polls in a row
+  - Receipt: amount, M-Pesa receipt code, paid-on date, order code, the
+    escrow note, and "Open the job card".
+  - Found during the walkthrough and fixed: after a page reload the receipt
+    lost its M-Pesa code and date, and a reload during the PIN prompt offered
+    Pay again. New mpesa.resume(paymentId) reads the payment once on mount.
+    A paid payment fills in the receipt. A payment still waiting for the PIN
+    goes back to "waiting" and polling, so no second push is possible.
+Tests: tests/quote-pay.test.ts, 14 tests. Before: 12 of the first 12 failed.
+  The two reload tests fail with the resume call removed (checked by hand).
+  After: 14 passed.
+
+--------------------------------------------------------------------
+ITEM 3 - BUG-013 "Deliver to"                                     FIXED
+--------------------------------------------------------------------
+Cause
+  The request form had no delivery field, so the API never received one.
+  The API already stores
+  request_details_snapshot.{delivery_address, delivery_preference} on
+  POST /calculator/drafts/<id>/send/ and returns it to the buyer and
+  printer. The manager only gets it from the partner job, after payment.
+Fix
+  - buyer/new.vue: a required "Deliver to" field. Request quote stays
+    disabled until it is filled.
+  - stores/calculator.ts requestQuote(..., { deliveryAddress }) sends the
+    snapshot, with preference "delivery".
+  - Shown back:
+    - buyer request page: "Deliver to" card
+    - buyer job card: read from the source request
+    - manager and printer job workspace: JobWorkspaceResources "Deliver to"
+      row, from canonical.delivery.address
+    - manager quote page: the address once paid; before that, "Shown here
+      once the client pays." (the API does not expose it to the manager
+      earlier, see follow-ups)
+Tests: tests/delivery.test.ts, 6 tests. Before: 5 failed, 1 passed (the
+  blank-address guard, which was already true). After: 6 passed.
+
+--------------------------------------------------------------------
+ITEM 4 - BUG-005 / 023 / 024 Artwork as a workflow step           FIXED
+--------------------------------------------------------------------
+Causes
+  - BUG-023: the form's "already has artwork" choice was never sent, because
+    withManager was dropped.
+  - BUG-024: there was no file-type check.
+  - BUG-005: the manager's approve control only showed for the with_manager
+    state, so an uploaded file could not be approved.
+  - Payment blocks reached the buyer as raw codes, with no plain explanation.
+Fix
+  - Request form:
+    - The file input accepts PDF, AI, EPS, PNG and JPG up to 50 MB. Other
+      types are refused before upload: "That file type is not supported.
+      Choose a PDF, AI, EPS, PNG or JPG file."
+    - Checkbox "My manager already has the artwork". It sends
+      { state: 'with_manager' } through declareArtworkWithManager after the
+      request is created.
+  - Quote page, artwork step (before Accept):
+    - Status pill: Artwork needed, With your manager, Changes requested,
+      Artwork approved.
+    - Upload, with the same type and size check, to
+      /quote-requests/<id>/attachments/.
+    - "My manager already has it" button.
+    - The manager's change note is shown.
+    - A plain line explains whether payment is waiting on the buyer or on
+      the manager.
+  - Manager quote page, artwork card:
+    - Approve latest file (by attachment id) or Ask for changes, which needs
+      a note.
+    - For a with_manager claim: "Confirm I have the artwork" or "I don't
+      have it".
+    - With no artwork at all: "I already hold the artwork" (manager_holds).
+    - Once done: "Artwork approved: <file>. The client can pay now."
+Tests: tests/artwork-step.test.ts, 11 tests. Before: 10 failed, 1 passed (a
+  file with no claim already worked). After: 11 passed.
+
+--------------------------------------------------------------------
+ITEM 5 - BUG-014, BUG-021 (UI), BUG-022, BUG-029, BUG-044          FIXED
+--------------------------------------------------------------------
+BUG-014 "Needs you" missed received quotes
+  Cause: buyer/index.vue filtered on row.group === 'needs', which excluded
+  rows in the quoted section.
+  Fix: quoteRowPlacement() puts a received or price-updated quote under
+  Needs you ("Quote ready · review"). An accepted, unpaid one shows
+  "Accepted · pay to start", or "Artwork needed". "Manager checking artwork"
+  sits under In progress, because the buyer has nothing to do. Requests
+  still waiting for a price stay out. Rows that appear both as a request and
+  as a response are de-duplicated.
+BUG-021 two sends gave two emails (UI side)
+  The race itself is in the backend (follow-up). UI side: a sending flag and
+  a disabled button mean one click sends once. After sending, the quote shows
+  as "Sent quote · locked". A repeat the server already saw (already_sent)
+  says "This quote was already sent. Nothing was sent twice." See item 7.
+BUG-022 quote attributed to "Printy" instead of the manager
+  The email and notification text are backend (follow-up). The buyer quote
+  page now names the sender: "Otieno Manager QA sent you this quote."
+  (assigned_manager / latest_response sender).
+BUG-029 ErrorDetail reprs leaked to users
+  shared/api.ts cleanServerMessage() turns
+  "{'phone_number': [ErrorDetail(string='Phone number is required.', …)]}"
+  into "Phone number is required.". A nested rate-card error keeps its
+  label. Every getApiErrorMessage path goes through it.
+BUG-044 "Payment · Held in escrow" after the job completed
+  paymentStateLabel(): a completed job shows "Paid · released after
+  delivery". In progress it still says "Paid · held in escrow"
+  (data-testid job-payment-label).
+Tests: tests/quote-ui-fixes.test.ts, 8 tests. Before: 6 failed, 2 passed
+  (the "still waiting stays out" guard and the "ordinary messages untouched"
+  guard). After: 8 passed. BUG-021 and BUG-022 are covered in
+  manager-quote-prep and quote-accept.
+
+--------------------------------------------------------------------
+ITEM 6 - Speed picker; BUG-012 "Standard dearer than Fastest"     FIXED
+--------------------------------------------------------------------
+Cause (diagnosed with qa/fix2/repro-speed*.mjs against the live calculator)
+  The speed cards and the server price were correct:
+  Standard 893 / Faster 1,562.75 / Fastest 2,344.13 for QA's job.
+  QA's 2,619.75 came from clicking the PAPER tier chip labelled "Standard",
+  not the speed card. That chip has the same text, and its tier patch raised
+  the paper cost to 998 while Fastest stayed selected: 998 x 2.625 = 2,619.75.
+  That paper tier patch also sets corner_rounding=false and lamination=none on
+  purpose, which is why rounding "reset". This is intended configuration
+  behaviour, not a bug.
+Fix
+  - The speed group gets a heading and aria-labelledby ("Pick how fast").
+    Speed cards are labelled "Speed: Standard" etc.; paper chips are
+    labelled "Paper: Standard" etc.
+  - The price panel names the active speed ("Fastest +162.5% speed"), so a
+    paper change can no longer hide which speed is priced.
+  - Every tier sends urgency_type "standard"; the speed goes only in
+    speed_tier.
+  - Buyer quote page: when the manager sent speed options, a "Choose your
+    speed" list shows each option with its price.
+Note on the requested labels: the brief says Faster +50% / Fastest +100%.
+  The live config multipliers are x1.75 / x2.625, and the UI shows the
+  config's own labels ("Faster +75%", "Fastest +162.5%"). Changing the
+  multipliers is a pricing-config change on the backend, so it was not made
+  here (follow-up).
+Tests: tests/speed-picker.test.ts, 5 tests. Before: 4 failed, 1 passed (the
+  buyer list rendered already, but the request was unreachable without the
+  item-1 page). After: 5 passed. Live check: Fastest, then Standard, gives
+  back KSh 718.
+
+--------------------------------------------------------------------
+ITEM 7 - Manager: prepare, send, send-twice lock, revise          FIXED
+--------------------------------------------------------------------
+Cause
+  The manager page showed the printer price and a margin box, but:
+  - there was no running total
+  - the Printy fee and what the manager keeps were not shown
+  - nothing stopped a second send
+  - a sent quote could not be revised
+Fix (manager/quotes/[slug].vue)
+  - Mini calculator. Pick a printer option, set the margin with the slider or
+    the number box, and the price re-quotes by itself (debounced 350 ms) via
+    /dashboard/manager/quote-requests/<id>/preview-pricing/. It shows:
+    - Production (printer)
+    - Your margin (%)
+    - Client pays, and per piece
+    - Printy fee (from your margin)
+    - You keep
+    All numbers come from the server breakdown (managerQuoteMath). A waived
+    fee shows as 0 and the manager keeps the whole margin.
+  - Send: send to client stays disabled with a reason ("Prepare the quote
+    first.") until a prepare matches the current margin. It sends once
+    (sending flag) with { broker_margin_value, product_category }.
+  - Locked card after sending: "Sent quote · locked" with the client total,
+    production, margin and sent time. Accepted or paid quotes show "The
+    client accepted this quote. The price is locked." / "The client has
+    paid. The price is locked." with no Revise button.
+  - Revise and resend: reopens the calculator ("When you resend, the client
+    sees 'price updated' and must confirm the new price before accepting").
+    The resend goes through prepare again. Cancel revision restores the
+    lock.
+  - Found while testing: the margin number box used v-model on
+    type="number". Vue casts that to a Number, so the margin was sometimes
+    the string '60' and sometimes the number 60. This is the same class of
+    bug as batch 1 item 1. It is now an explicit :value / @input binding that
+    keeps a string.
+Tests: tests/manager-quote-prep.test.ts, 9 tests. Before: 9 failed. After: 9
+  passed. tests/manager-quote-sent.test.ts SENT_COPY was updated to the new
+  card title "Sent quote · locked".
+
+Pure rules: tests/quote-flow-rules.test.ts, 25 tests covering:
+  - phone formats accepted and refused
+  - Accept and Pay gate ordering
+  - managerQuoteMath with and without a fee waiver
+  - artwork file types and the 50 MB limit
+  Before: the file cannot load (the module did not exist). After: 25 passed.
+
+--------------------------------------------------------------------
+TEST RUN (final)
+--------------------------------------------------------------------
+`npx nuxi typecheck`: exit 0, 0 errors.
+`npx vitest run`:
+  Test Files  19 passed (19)
+       Tests  187 passed (187)
+  (Batch 1 ended at 100 tests. Batch 2 adds 87 across 8 new files.)
+
+--------------------------------------------------------------------
+WALKTHROUGH (live: Nuxt dev :3010 -> Django :8000, stub M-Pesa)
+--------------------------------------------------------------------
+Script: qa/batch2/walk2.mjs (with h.mjs and api.py). Screenshots are in
+qa/screenshots/batch2/, with -d = 1440 px wide and -m = 390 px wide.
+The run used request QR-20261204-0005. Buyer: Wanjiku (test). Manager:
+Otieno (test). Printer: Kamau Quick Prints.
+
+Buyer
+  01-buyer-request-form-d/m
+    Speed cards Standard KSh 718 / Faster +75% KSh 1,256.5 / Fastest
+    +162.5% KSh 1,884.75. Going Fastest then Standard gives back 718.
+    A .txt artwork is refused with the type message. Deliver to is filled,
+    Otieno is picked, and the request becomes QR-20261204-0005.
+  02-buyer-awaiting-quote-d/m
+    The Deliver to card shows "Westlands, Sarit Centre gate B, 0712345678".
+  05-buyer-quote-received-d/m
+    "Otieno Manager QA sent you this quote." Accept is disabled: "Add your
+    artwork first. Files cannot be changed after you accept."
+  06-buyer-artwork-uploaded-d
+    The PDF is uploaded from the quote page; status "With your manager".
+  08-buyer-price-updated-d/m
+    "Your manager updated the price: KSh 915 -> KSh 976". Accept is locked
+    until "I have seen the new price".
+  09-buyer-confirm-accept-d
+    Inline confirmation before accepting.
+  10-buyer-pay-panel-d/m
+    With a short number, Pay is disabled with the reason "Enter the M-Pesa
+    number to pay from, for example 0712 345 678."
+  11-buyer-waiting-for-pin-d
+    A double-click on Pay made exactly 1 STK request (payment 4).
+  12-buyer-pay-cancelled-d
+    After callback 1032: "Payment cancelled. You cancelled the M-Pesa
+    prompt. No money moved." The button becomes Try again.
+  13-buyer-receipt-d/m
+    After callback 0: Payment received, KSh 976, M-Pesa receipt QJK7WALK02,
+    paid 4 Dec 2026 23:06, QR-20261204-0005, Open the job card. This view is
+    after a reload, so it uses the new resume path.
+  15-buyer-orders-d/m
+    The orders list.
+Manager
+  03-manager-mini-calculator-d
+    Kamau 610 + 50% margin 305 = client pays 915 (9.15 per piece). Printy
+    fee 122 comes out of the margin, so the manager keeps 183. Send is
+    disabled: "Prepare the quote first."
+  04-manager-sent-locked-d/m
+    After Prepare, a double-click on Send made 1 send request. The card
+    reads "Sent quote · locked", KSh 915, with Revise and resend.
+  07-manager-revising-d
+    The artwork is approved ("Artwork approved: business-card-front.pdf.
+    The client can pay now."). Revise is open with the margin at 60%,
+    giving 976. After prepare and send: "Revised quote sent. The client must
+    confirm the new price before accepting." The card reads "Sent ·
+    revision 2".
+  14-manager-paid-locked-d/m
+    "Accepted · revision 2 … The client has paid. The price is locked."
+    There is no Revise button. Deliver to now shows the address.
+The run had no page errors or console errors in any of the 4 browser
+contexts.
+
+--------------------------------------------------------------------
+BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
+--------------------------------------------------------------------
+1. POST /client/responses/<id>/accept/ before acknowledging a price update
+   returns HTTP 500 (HTML). It should be a 400 with a message. The UI
+   prevents this by requiring the acknowledgement first.
+2. GET /api/workflow/quote-requests/<id>/ returns 500. The UI does not use
+   it.
+3. A failed payment does not distinguish wrong PIN from insufficient funds:
+   every non-1032 ResultCode becomes "failed". The UI shows one combined
+   message. It would need ResultCode or a reason on GET /payments/<id>/.
+4. The manager cannot see the delivery address before payment. It is only
+   exposed on the partner job (canonical.delivery). It is needed on
+   /dashboard/partner/quotes/<id>/ to price delivery.
+5. The buyer cannot add or replace artwork after accepting: attachments
+   returns 403 and the with_manager claim returns 400. If the manager then
+   asks for changes, the buyer is stuck. The UI says so plainly ("Files
+   cannot be changed after accepting, so sort it out with your manager.").
+6. Speed multipliers are x1.75 / x2.625, not the requested +50% / +100%.
+   This is a pricing-config change. Also, Kamau's shop 1 has no speed tiers,
+   so the manager's speed list is empty for it, and sending with speed_tier
+   while quote_request.shop is null returns 400 "This request has no
+   production shop yet." (prepare does not set the shop).
+7. BUG-021 race: two simultaneous send-to-client calls can both send. This
+   needs a lock or idempotency key on the server; the UI guard covers single
+   browser double-clicks only.
+8. BUG-022 email and notification text names "Verified Print Partner" /
+   "Printy" instead of the manager.

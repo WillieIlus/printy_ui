@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, normalizeApiList } from '~/shared/api'
+import { deliveryText, type DeliveryLike } from '~/shared/quote-flow'
 import { useMpesaStore } from '~/stores/mpesa'
 import type { ClientJobFileRecord, CanonicalJobResult, ManagerJobDetailPayload, JobAssignment } from '~/shared/types'
 import type { ViewerRole } from '~/shared/vocabulary'
@@ -41,7 +42,12 @@ const productionRows = computed(() => {
   const spec = c.spec_summary
   if (spec) for (const key of ['quantity', 'paper', 'paper_label', 'gsm', 'size', 'sides', 'colour_mode']) rows.push([key.replaceAll('_', ' '), spec[key]])
   const delivery = c.delivery
-  if (delivery) for (const key of ['courier', 'tracking_reference', 'tracking_number', 'delivery_address']) rows.push([key.replaceAll('_', ' '), delivery[key]])
+  // QA BUG-013: the canonical payload names it `address` (api/canonical_jobs.py
+  // _delivery_for_job); reading only `delivery_address` hid it on every desk.
+  if (delivery) {
+    rows.push(['Deliver to', deliveryText(delivery as DeliveryLike)])
+    for (const key of ['courier', 'tracking_reference', 'tracking_number']) rows.push([key.replaceAll('_', ' '), delivery[key]])
+  }
   return rows.filter((row): row is [string, string | number] => (typeof row[1] === 'string' && row[1] !== '') || typeof row[1] === 'number')
 })
 let generation = 0

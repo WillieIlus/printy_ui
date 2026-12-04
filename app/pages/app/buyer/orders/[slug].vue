@@ -6,14 +6,17 @@ import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
+import QuoteWorkflow from '~/components/buyer/QuoteWorkflow.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { isPerformableAction, performJobAction } from '~/shared/job-actions'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
-import type { ClientJobRecord, QuoteRequestSummary } from '~/shared/types'
+import type { ClientJobRecord, ClientQuoteResponse, QuoteRequestSummary } from '~/shared/types'
+import { deliveryText, paymentStateLabel } from '~/shared/quote-flow'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
+import { useClientResponsesStore } from '~/stores/responses'
 import { formatKSh } from '~/utils/money'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -23,6 +26,7 @@ const route = useRoute()
 const { api } = useApi()
 const clientJobs = useClientJobsStore()
 const mpesa = useMpesaStore()
+const responses = useClientResponsesStore()
 
 const id = computed(() => {
   const raw = route.params.slug
@@ -34,6 +38,12 @@ const mode = computed(() => String(route.query.type || '') === 'request' ? 'requ
 const card = ref<JobCardEnvelope | null>(null)
 const job = ref<ClientJobRecord | null>(null)
 const request = ref<QuoteRequestSummary | null>(null)
+/** The inbox row for this request: carries price_updated and the payment. */
+const response = ref<ClientQuoteResponse | null>(null)
+/** Job mode: the source request, read only for its delivery address. */
+const jobRequest = ref<QuoteRequestSummary | null>(null)
+const requestDelivery = computed(() => deliveryText(request.value?.delivery))
+const jobDelivery = computed(() => deliveryText(jobRequest.value?.delivery))
 const requestTitle = computed(() => {
   const spec = request.value?.spec_summary?.[0]
   return spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : 'Your quote request'
@@ -70,6 +80,8 @@ const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && is
 const total = computed(() => job.value?.pricing?.client_total || '')
 const paymentStatus = computed(() => String(job.value?.payment_status || ''))
 const canPay = computed(() => !completed.value && !job.value?.payment_confirmed && ['awaiting_payment', 'payment_pending', ''].includes(paymentStatus.value))
+// QA BUG-044: never say "held in escrow" once the job is completed.
+const paymentLabel = computed(() => paymentStateLabel({ paymentConfirmed: job.value?.payment_confirmed, completed: completed.value, paymentStatus: paymentStatus.value }))
 
 function jobCode(): string {
   return job.value?.code || jobCard.value?.code || job.value?.job_reference || job.value?.reference || '—'
@@ -93,6 +105,27 @@ async function copyCode() {
   } catch { /* clipboard unavailable */ }
 }
 
+async function loadRequest(requestId: number) {
+  const [detail] = await Promise.all([
+    api<QuoteRequestSummary>(API.client.request(requestId)),
+    responses.fetch().catch(() => {}),
+  ])
+  request.value = detail
+  const rows = responses.items.filter(item => item.request_id === requestId)
+  response.value = rows.sort((a, b) => b.id - a.id)[0] ?? null
+}
+
+/** Re-read after an action without blanking the page. */
+async function refresh() {
+  if (!id.value) return
+  try {
+    if (mode.value === 'request') await loadRequest(id.value)
+    else await load()
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, "We couldn't refresh this page.")
+  }
+}
+
 async function load() {
   if (!id.value) {
     error.value = 'That link is missing a valid reference.'
@@ -104,9 +137,10 @@ async function load() {
   card.value = null
   job.value = null
   request.value = null
+  response.value = null
   try {
     if (mode.value === 'request') {
-      request.value = await api<QuoteRequestSummary>(API.client.request(id.value))
+      await loadRequest(id.value)
       return
     }
     const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
@@ -117,6 +151,12 @@ async function load() {
       job.value = null
     }
     if (!card.value && !job.value) error.value = 'This job is not available in your workspace.'
+    const sourceRequestId = job.value?.quote_request_id
+    if (sourceRequestId) {
+      api<QuoteRequestSummary>(API.client.request(sourceRequestId))
+        .then((detail) => { jobRequest.value = detail })
+        .catch(() => { jobRequest.value = null })
+    }
   } catch (caught) {
     error.value = getApiErrorMessage(caught, "We couldn't load this job card.")
   } finally {
@@ -178,7 +218,7 @@ async function chooseSpeed(key: string) {
       method: 'POST',
       body: { speed_tier: key },
     })
-    await load()
+    await refresh()
   } catch (caught) {
     speedError.value = getApiErrorMessage(caught, 'We could not change the speed.')
   } finally {
@@ -226,7 +266,7 @@ onMounted(load)
           <span class="rounded-full bg-role-soft px-3 py-1 text-xs font-bold text-role-deep">{{ request.status_label || request.status }}</span>
           <span class="text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
         </div>
-        <p class="mt-3 text-sm text-ink-2">Choose the speed that works for you. The price updates with your choice.</p>
+        <p v-if="canChooseSpeed && speedOptions.length" class="mt-3 text-sm text-ink-2">Choose the speed that works for you. The price updates with your choice.</p>
 
         <div class="mt-5 flex flex-col gap-3">
           <div v-for="row in request.spec_summary || []" :key="row.title" class="rounded-2xl border border-line bg-paper-2/40 p-4">
@@ -273,13 +313,13 @@ onMounted(load)
           <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
         </div>
 
-        <div v-if="request.delivery" class="mt-3 rounded-2xl border border-line bg-card p-4">
-          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Delivery</p>
-          <p class="mt-1 text-sm">{{ request.delivery.address }}</p>
+        <div class="mt-3 rounded-2xl border border-line bg-card p-4" data-testid="deliver-to">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</p>
+          <p class="mt-1 text-sm">{{ requestDelivery || 'No delivery address on this request. Tell your manager where to deliver.' }}</p>
         </div>
 
-        <!-- TODO: quote-response accept/acknowledge actions use the client response
-             endpoints (API.client.responseAccept etc.) once a response id is exposed here. -->
+        <QuoteWorkflow class="mt-5" :request="request" :response="response" @updated="refresh" />
+
         <p class="mt-5 text-xs text-ink-2">Updated {{ dateLabel(request.updated_at) }}</p>
       </UiCard>
     </template>
@@ -344,7 +384,8 @@ onMounted(load)
           </button>
           <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm">
             <div class="flex items-center justify-between"><span class="text-ink-2">Client total</span><span class="font-bold tabular-nums">{{ total ? formatKSh(total) : '—' }}</span></div>
-            <div class="mt-1 flex items-center justify-between"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ job?.payment_confirmed ? 'Paid · held in escrow' : paymentStatus || 'Not paid' }}</span></div>
+            <div class="mt-1 flex items-center justify-between"><span class="text-ink-2">Payment</span><span class="font-semibold" data-testid="job-payment-label">{{ paymentLabel }}</span></div>
+            <div v-if="jobDelivery" class="mt-1 flex items-center justify-between gap-3"><span class="text-ink-2">Deliver to</span><span class="text-right font-semibold" data-testid="job-deliver-to">{{ jobDelivery }}</span></div>
             <p class="mt-3 text-xs text-ink-2">Price is locked once you accept and pay. Any later date change needs your OK.</p>
           </div>
         </section>
@@ -383,11 +424,11 @@ onMounted(load)
         <!-- Payment -->
         <section class="mt-3 rounded-2xl border border-line bg-card">
           <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Payment" @click="toggle('Payment')">
-            <span><span class="font-bold">Payment</span><span class="ml-2 text-sm text-ink-2">{{ job?.payment_confirmed ? 'Held in escrow' : paymentStatus || 'Not paid' }}</span></span>
+            <span><span class="font-bold">Payment</span><span class="ml-2 text-sm text-ink-2">{{ paymentLabel }}</span></span>
             <ChevronDown class="h-5 w-5 transition-transform" :class="open.Payment && 'rotate-180'" aria-hidden="true" />
           </button>
           <div v-if="open.Payment" class="border-t border-line px-5 py-4 text-sm">
-            <p v-if="job?.payment_confirmed" class="font-semibold text-delivered">Paid. Printy holds the money until you confirm delivery.</p>
+            <p v-if="job?.payment_confirmed" class="font-semibold text-delivered">{{ completed ? 'Paid. This job is complete.' : 'Paid. Printy holds the money until you confirm delivery.' }}</p>
             <div v-else-if="canPay" class="flex flex-col gap-3">
               <p class="text-ink-2">Pay with M-Pesa. Printy holds the money in escrow.</p>
               <label class="block">

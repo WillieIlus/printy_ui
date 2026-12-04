@@ -6,6 +6,7 @@ import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKSh } from '~/utils/money'
+import { quoteRowPlacement } from '~/shared/quote-flow'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -122,6 +123,8 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   const total = response?.total ?? null
   const code = request.code || request.request_reference
   const spec = request.spec_summary?.[0]
+  // QA BUG-014: a quote waiting on the buyer belongs under "Needs you".
+  const placement = quoteRowPlacement(request)
   return {
     key: `request-${request.id}`,
     href: `/app/buyer/orders/${request.id}?type=request`,
@@ -129,19 +132,24 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),
-    pillLabel: request.status_label || humanize(request.status),
+    pillLabel: placement.pill || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
     amount: total !== null && total !== undefined ? formatKSh(total) : '—',
-    needsAction: false,
+    needsAction: placement.needsAction,
     completed: false,
     late: false,
-    group: 'quotes',
+    group: placement.group,
   }
 }
 
+// Once a request is paid its job row represents it; do not list it twice.
+const requestsWithJobs = computed(() => new Set(clientJobs.jobs.map(job => job.quote_request_id).filter(Boolean)))
 const allRows = computed<OrderRow[]>(() => [
   ...clientJobs.jobs.map(toJobRow),
-  ...quoteItems.value.map(toQuoteRow).filter((row): row is OrderRow => Boolean(row)),
+  ...quoteItems.value
+    .filter(item => item.item_type !== 'quote_request' || !requestsWithJobs.value.has(item.quote_request.id))
+    .map(toQuoteRow)
+    .filter((row): row is OrderRow => Boolean(row)),
 ])
 
 const filtered = computed(() => {

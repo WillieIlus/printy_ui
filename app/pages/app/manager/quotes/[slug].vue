@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BadgeCheck, Loader2 } from 'lucide-vue-next'
 import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
@@ -12,7 +12,7 @@ import { API } from '~/shared/api-paths'
 import type { CostLine, ManagerPricingShop, ManagerQuoteRow } from '~/shared/types'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
-import { hasQuoteBeenSent } from '~/shared/manager-quote'
+import { deliveryText, managerQuoteMath, managerSendGate, managerSendState, type DeliveryLike } from '~/shared/quote-flow'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quote' })
@@ -44,6 +44,16 @@ const declineReason = ref('')
 const showDecline = ref(false)
 const artworkBusy = ref(false)
 const artworkError = ref('')
+const artworkNote = ref('')
+const artworkNotice = ref('')
+/** Item 7: the sent quote is locked; Revise unlocks the prep form on purpose. */
+const revising = ref(false)
+/** Prepared for exactly this shop + margin (any change needs a new prepare). */
+const preparedFor = ref('')
+/** The shop + margin the current breakdown was calculated for. */
+const pricedFor = ref('')
+/** Deliver-to, read from the job once one exists (the quote row has none). */
+const jobDelivery = ref('')
 
 interface SpeedOption {
   key: string
@@ -79,7 +89,26 @@ const selectedShop = computed(() => shops.value.find(shop => shopKey(shop) === s
 
 // Decided by the manager's response, not the request status: a freshly
 // submitted request arrives as status "sent" (= sent to the manager).
-const quoteSent = computed(() => hasQuoteBeenSent(quote.value))
+const sendState = computed(() => managerSendState(quote.value))
+const showPrep = computed(() => !sendState.value.locked || revising.value)
+const math = computed(() => managerQuoteMath(breakdown.value))
+const calcKey = computed(() => `${selectedShopId.value ?? ''}|${markupPct.value}`)
+const calculated = computed(() => Boolean(breakdown.value) && pricedFor.value === calcKey.value)
+const prepared = computed(() => calculated.value && preparedFor.value === calcKey.value)
+const sendGate = computed(() => managerSendGate({
+  prepared: prepared.value,
+  calculated: calculated.value,
+  sending: sending.value,
+  locked: sendState.value.locked && !revising.value,
+}))
+const sentResponse = computed(() => (quote.value?.latest_response ?? null) as null | {
+  total?: number | string | null
+  sent_at?: string | null
+  status_label?: string | null
+  revision_number?: number | null
+  human_ready_text?: string | null
+  speed?: { label?: string | null } | null
+})
 const canDecline = computed(() => {
   const row = quote.value
   if (!row) return false
@@ -182,6 +211,7 @@ async function loadOptions() {
     if (priced) {
       selectedShopId.value = shopKey(priced)
       openShopId.value = shopKey(priced)
+      if (showPrep.value) await calculate()
     }
   } finally {
     optionsLoading.value = false
@@ -190,6 +220,7 @@ async function loadOptions() {
 
 async function calculate() {
   if (!id.value || !selectedShopId.value) return
+  const key = calcKey.value
   calculating.value = true
   actionError.value = ''
   try {
@@ -199,11 +230,23 @@ async function calculate() {
       markup_pct: markupPct.value,
     })
     if (!result) actionError.value = manager.error
-    else await loadSpeedOptions()
+    else {
+      pricedFor.value = key
+      await loadSpeedOptions()
+    }
   } finally {
     calculating.value = false
   }
 }
+
+// The mini calculator re-prices by itself when the margin or printer changes.
+let recalcTimer: ReturnType<typeof setTimeout> | null = null
+watch(calcKey, () => {
+  if (!showPrep.value || !selectedShopId.value) return
+  if (recalcTimer) clearTimeout(recalcTimer)
+  recalcTimer = setTimeout(() => { void calculate() }, 350)
+})
+onBeforeUnmount(() => { if (recalcTimer) clearTimeout(recalcTimer) })
 
 function speedClientPrice(option: SpeedOption): string {
   const production = Number(option.price)
@@ -252,7 +295,8 @@ function chooseShop(shop: ManagerPricingShop) {
 }
 
 async function prepareQuote() {
-  if (!id.value || !selectedShopId.value || !manager.shopOptions?.pricing_snapshot) return
+  if (!id.value || !selectedShopId.value || !manager.shopOptions?.pricing_snapshot || preparing.value) return
+  const key = calcKey.value
   preparing.value = true
   actionError.value = ''
   try {
@@ -265,7 +309,8 @@ async function prepareQuote() {
       actionError.value = manager.error
       return
     }
-    actionNote.value = 'Quote prepared. You can send it to the client now.'
+    preparedFor.value = key
+    actionNote.value = 'Quote prepared. Check the total, then send it to the client.'
     const numeric = Number(markupPct.value)
     if (Number.isFinite(numeric) && numeric >= 0) void manager.saveDefaultMarkup(numeric)
   } finally {
@@ -274,9 +319,12 @@ async function prepareQuote() {
 }
 
 async function sendQuote() {
-  if (!id.value || sending.value) return
+  // QA BUG-021 (UI side): one send per click; a sent quote is locked.
+  if (!id.value || sending.value || !sendGate.value.allowed) return
   sending.value = true
   actionError.value = ''
+  actionNote.value = ''
+  const wasRevision = revising.value
   try {
     const body: Record<string, string> = {}
     body.broker_margin_value = markupPct.value
@@ -292,16 +340,37 @@ async function sendQuote() {
       actionError.value = manager.error
       return
     }
-    sentNote.value = result.offline_client
-      ? 'Sent. A client record was created and a claim link is ready.'
-      : 'Quote sent to the client.'
+    sentNote.value = result.already_sent
+      ? 'This quote was already sent. Nothing was sent twice.'
+      : result.offline_client
+        ? 'Sent. A client record was created and a claim link is ready.'
+        : wasRevision
+          ? 'Revised quote sent. The client must confirm the new price before accepting.'
+          : 'Quote sent to the client.'
     claimUrl.value = result.offline_client && result.client_invite_token
       ? `${window.location.origin}/app/client-invite?token=${result.client_invite_token}`
       : ''
-    await manager.fetchQuotes()
+    revising.value = false
+    preparedFor.value = ''
+    await Promise.all([manager.fetchQuote(id.value), manager.fetchQuotes()])
   } finally {
     sending.value = false
   }
+}
+
+function startRevision() {
+  if (!sendState.value.canRevise) return
+  revising.value = true
+  sentNote.value = ''
+  actionNote.value = ''
+  preparedFor.value = ''
+  if (selectedShopId.value) void calculate()
+  else void loadOptions()
+}
+
+function cancelRevision() {
+  revising.value = false
+  preparedFor.value = ''
 }
 
 async function declineQuote() {
@@ -324,18 +393,40 @@ async function declineQuote() {
 
 async function reviewArtwork(action: 'approve' | 'request_changes' | 'manager_holds') {
   if (!id.value || artworkBusy.value) return
+  const note = artworkNote.value.trim()
+  if (action === 'request_changes' && !note) {
+    artworkError.value = 'Tell the client what to change.'
+    return
+  }
   artworkBusy.value = true
   artworkError.value = ''
+  artworkNotice.value = ''
   try {
+    // QA BUG-005: a real uploaded file is reviewed by version, so the client
+    // can pay only for the file the manager actually approved.
+    const latestFile = artwork.value?.state === 'uploaded' ? artwork.value.files?.[0] : null
     const payload = await api<Record<string, unknown>>(API.quoteRequests.artwork(id.value), {
       method: 'POST',
-      body: { action, note: '' },
+      body: { action, note, ...(latestFile && action !== 'manager_holds' ? { attachment_id: latestFile.id } : {}) },
     })
     if (quote.value) quote.value.artwork = payload as unknown as ManagerQuoteRow['artwork']
+    artworkNote.value = ''
+    artworkNotice.value = action === 'request_changes' ? 'Changes requested. The client has been asked for a new file.' : 'Artwork approved. The client can pay now.'
   } catch (caught) {
     artworkError.value = getApiErrorMessage(caught, "We couldn't save that artwork review.")
   } finally {
     artworkBusy.value = false
+  }
+}
+
+async function loadJobDelivery() {
+  const jobId = Number((quote.value?.managed_job as { id?: number } | null)?.id)
+  if (!Number.isFinite(jobId) || jobId <= 0) return
+  try {
+    const detail = await api<{ canonical?: { delivery?: DeliveryLike | null } | null }>(API.partner.job(jobId))
+    jobDelivery.value = deliveryText(detail?.canonical?.delivery)
+  } catch {
+    jobDelivery.value = ''
   }
 }
 
@@ -353,6 +444,7 @@ onMounted(async () => {
     const row = manager.quotes.find(item => item.id === id.value)
     if (row) manager.activeQuote = row
     await Promise.all([manager.fetchQuote(id.value), manager.fetchPrefill(id.value)])
+    void loadJobDelivery()
     await loadOptions()
   } finally {
     loading.value = false
@@ -393,9 +485,13 @@ onMounted(async () => {
           </div>
         </div>
         <p v-if="prefill?.client_notes" class="mt-4 rounded-xl bg-paper-2 px-3 py-2 text-sm text-ink-2">“{{ prefill.client_notes }}”</p>
+        <div class="mt-4" data-testid="manager-deliver-to">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</p>
+          <p class="mt-0.5 text-sm">{{ jobDelivery || 'Shown here once the client pays.' }}</p>
+        </div>
       </DesignCard>
 
-      <DesignAlert v-if="quoteSent || sentNote" kind="success">{{ sentNote || 'This quote has been sent. Waiting on the client to accept.' }}</DesignAlert>
+      <DesignAlert v-if="sentNote" kind="success">{{ sentNote }}</DesignAlert>
       <DesignAlert v-if="actionNote" kind="success">{{ actionNote }}</DesignAlert>
       <DesignAlert v-if="actionError" kind="error">{{ actionError }}</DesignAlert>
 
@@ -406,24 +502,38 @@ onMounted(async () => {
             {{ artwork.state === 'uploaded' ? 'File received' : artwork.state === 'with_manager' ? 'Client says you have it' : 'Not received yet' }}
           </span>
         </div>
+        <p v-if="artwork.approved" class="mt-3 rounded-xl border border-delivered/30 bg-delivered-soft px-3 py-2 text-sm font-semibold" data-testid="artwork-approved">Artwork approved{{ artwork.review?.file_name ? `: ${artwork.review.file_name}` : '' }}.</p>
+        <p v-else-if="artwork.payment_block_reason && artwork.state !== 'missing'" class="mt-3 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-sm font-semibold" data-testid="artwork-waiting-on-you">
+          {{ artwork.review?.state === 'changes_requested' ? 'You asked the client for changes. Waiting for a new file.' : 'The client cannot pay until you approve the artwork.' }}
+        </p>
         <div v-if="artwork.state === 'uploaded' && artwork.files.length" class="mt-3 flex flex-col gap-2">
-          <a v-for="file in artwork.files" :key="file.id" :href="file.download_url" target="_blank" rel="noopener" class="flex items-center justify-between rounded-xl border border-line bg-paper-2 px-4 py-3 text-sm hover:border-role">
-            <span class="truncate font-semibold">{{ file.name }}</span>
+          <a v-for="(file, index) in artwork.files" :key="file.id" :href="file.download_url" target="_blank" rel="noopener" class="flex items-center justify-between gap-3 rounded-xl border border-line bg-paper-2 px-4 py-3 text-sm hover:border-role">
+            <span class="truncate font-semibold">{{ file.name }}<span v-if="index === 0 && artwork.files.length > 1" class="ml-2 text-xs font-normal text-ink-2">latest</span></span>
             <span class="text-xs font-bold uppercase tracking-wider text-role-deep">Download</span>
           </a>
         </div>
-        <div v-else-if="artwork.state === 'with_manager'" class="mt-3 rounded-xl border border-line bg-paper-2 p-4">
-          <p class="text-sm text-ink-2">The client says the artwork is already with you. Confirm it before payment; you can still quote now.</p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <DesignButton tone="primary" size="sm" :disabled="artworkBusy" @click="reviewArtwork('approve')">Confirm I have the artwork</DesignButton>
-            <DesignButton tone="outline" size="sm" :disabled="artworkBusy" @click="reviewArtwork('request_changes')">I don't have it</DesignButton>
+        <p v-else-if="artwork.state === 'with_manager'" class="mt-3 text-sm text-ink-2">The client says the artwork is already with you. Confirm it before payment; you can still quote now.</p>
+        <p v-else class="mt-3 text-sm text-ink-2">No artwork yet. The client adds it before accepting. If you already hold it, say so and the client can pay.</p>
+        <div v-if="!artwork.approved" class="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-paper-2 p-4" data-testid="artwork-review">
+          <input v-model="artworkNote" placeholder="Note to the client (needed when asking for changes)" aria-label="Artwork note" class="h-10 rounded-lg border border-line bg-card px-3 text-sm outline-none focus:border-role">
+          <div class="flex flex-wrap gap-2">
+            <template v-if="artwork.state === 'uploaded'">
+              <DesignButton tone="primary" size="sm" :disabled="artworkBusy" data-testid="artwork-approve" @click="reviewArtwork('approve')">Approve latest file</DesignButton>
+              <DesignButton tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">Ask for changes</DesignButton>
+            </template>
+            <template v-else-if="artwork.state === 'with_manager'">
+              <DesignButton tone="primary" size="sm" :disabled="artworkBusy" data-testid="artwork-approve" @click="reviewArtwork('approve')">Confirm I have the artwork</DesignButton>
+              <DesignButton tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">I don't have it</DesignButton>
+            </template>
+            <DesignButton v-else tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-manager-holds" @click="reviewArtwork('manager_holds')">I already hold the artwork</DesignButton>
           </div>
-          <p v-if="artworkError" class="mt-2 text-xs font-semibold text-red">{{ artworkError }}</p>
         </div>
-        <p v-else class="mt-3 text-sm text-ink-2">No artwork uploaded. You can quote now and the client can add the file before paying.</p>
+        <p v-if="artworkError" class="mt-2 text-xs font-semibold text-red">{{ artworkError }}</p>
+        <p v-if="artworkNotice" class="mt-2 text-xs font-semibold text-delivered">{{ artworkNotice }}</p>
       </DesignCard>
 
-      <template v-if="!quoteSent">
+      <template v-if="showPrep">
+        <DesignAlert v-if="revising" kind="warning">Revising a sent quote. When you resend, the client sees “price updated” and must confirm the new price before accepting.</DesignAlert>
         <DesignCard class="p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <DesignSectionLabel>Printer options</DesignSectionLabel>
@@ -481,26 +591,36 @@ onMounted(async () => {
         </DesignCard>
 
         <DesignCard class="p-5">
-          <DesignSectionLabel>Margin and price</DesignSectionLabel>
+          <DesignSectionLabel>Prepare quote</DesignSectionLabel>
+          <p class="mt-1 text-sm text-ink-2">{{ selectedShop ? `Producing at ${selectedShop.name}.` : 'Pick a printer above.' }} Set your margin; the price updates by itself.</p>
           <div class="mt-4 flex flex-wrap items-center gap-3">
-            <input v-model="markupPct" type="range" min="0" max="100" aria-label="Your margin" class="w-56">
-            <span class="font-bold tabular-nums">{{ markupPct }}%</span>
-            <DesignButton tone="outline" size="sm" :disabled="calculating || !selectedShopId" @click="calculate">{{ calculating ? 'Calculating…' : 'Calculate' }}</DesignButton>
+            <label for="manager-margin" class="text-sm font-semibold">Your margin</label>
+            <input id="manager-margin" v-model="markupPct" type="range" min="0" max="100" class="w-56" data-testid="margin-slider">
+            <input :value="markupPct" type="number" min="0" max="100" inputmode="numeric" @input="markupPct = ($event.target as HTMLInputElement).value" aria-label="Your margin in percent" class="h-9 w-20 rounded-lg border border-line bg-card px-2 text-sm tabular-nums outline-none focus:border-role" data-testid="margin-input">
+            <span class="text-sm font-bold">%</span>
+            <span v-if="calculating" class="inline-flex items-center gap-1 text-xs text-ink-2"><Loader2 class="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating…</span>
           </div>
-          <div v-if="breakdown" class="mt-4 grid gap-2 rounded-2xl border border-line bg-paper-2/40 p-4 text-sm sm:grid-cols-2">
-            <p class="flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ breakdown.production_cost ? formatKSh(breakdown.production_cost) : '—' }}</span></p>
-            <p class="flex justify-between gap-3"><span class="text-ink-2">Your margin</span><span class="font-semibold tabular-nums">{{ breakdown.markup_amount ? formatKSh(breakdown.markup_amount) : '—' }}</span></p>
-            <p class="flex justify-between gap-3"><span class="text-ink-2">Printy fee</span><span class="font-semibold tabular-nums">{{ breakdown.platform_fee ? formatKSh(breakdown.platform_fee) : '—' }}</span></p>
-            <p class="flex justify-between gap-3 font-bold"><span>Client total</span><span class="tabular-nums">{{ breakdown.client_total ? formatKSh(breakdown.client_total) : (breakdown.broker_client_price ? formatKSh(breakdown.broker_client_price) : '—') }}</span></p>
-          </div>
+          <dl v-if="breakdown" class="mt-4 grid gap-2 rounded-2xl border border-line bg-paper-2/40 p-4 text-sm" :class="!calculated && 'opacity-60'" data-testid="quote-math">
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Production (printer)</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your margin ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ math.total != null ? formatKSh(math.total) : '—' }}</dd></div>
+            <div v-if="math.perPiece != null" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKSh(math.perPiece) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printy fee {{ math.feeWaived ? '(waived: your client)' : '(from your margin)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
+            <div class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
+          </dl>
           <div class="mt-4 flex flex-wrap gap-2">
-            <DesignButton tone="primary" size="sm" :disabled="preparing || !selectedShopId || !manager.shopOptions?.pricing_snapshot" @click="prepareQuote">
+            <DesignButton tone="outline" size="sm" :disabled="preparing || !calculated || prepared || !manager.shopOptions?.pricing_snapshot" data-testid="prepare-quote" @click="prepareQuote">
               <Loader2 v-if="preparing" class="h-4 w-4 animate-spin" aria-hidden="true" />
-              {{ preparing ? 'Preparing…' : 'Prepare quote' }}
+              {{ preparing ? 'Preparing…' : prepared ? 'Prepared' : 'Prepare quote' }}
             </DesignButton>
-            <DesignButton tone="outline" size="sm" :disabled="sending" @click="sendQuote">{{ sending ? 'Sending…' : 'Send to client' }}</DesignButton>
-            <DesignButton v-if="canDecline" tone="ghost" size="sm" @click="showDecline = !showDecline">Decline request</DesignButton>
+            <DesignButton tone="primary" size="sm" :disabled="!sendGate.allowed" data-testid="send-quote" @click="sendQuote">
+              <Loader2 v-if="sending" class="h-4 w-4 animate-spin" aria-hidden="true" />
+              {{ sending ? 'Sending…' : revising ? 'Resend to client' : 'Send to client' }}
+            </DesignButton>
+            <DesignButton v-if="revising" tone="ghost" size="sm" :disabled="sending" @click="cancelRevision">Cancel revision</DesignButton>
+            <DesignButton v-if="canDecline && !revising" tone="ghost" size="sm" @click="showDecline = !showDecline">Decline request</DesignButton>
           </div>
+          <p v-if="!sendGate.allowed && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendGate.reason }}</p>
           <div v-if="showDecline" class="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-paper-2 p-3">
             <input v-model="declineReason" placeholder="Reason for declining" class="h-10 rounded-lg border border-line bg-card px-3 text-sm outline-none focus:border-role">
             <div><DesignButton tone="danger" size="sm" :disabled="declining || !declineReason.trim()" @click="declineQuote">{{ declining ? 'Declining…' : 'Confirm decline' }}</DesignButton></div>
@@ -509,10 +629,23 @@ onMounted(async () => {
         </DesignCard>
       </template>
 
-      <DesignCard v-else class="p-5">
-        <DesignSectionLabel>Next</DesignSectionLabel>
-        <p class="mt-2 text-sm text-ink-2">This quote is with the client. You will see their response in the quote board.</p>
-        <div class="mt-3"><DesignButton href="/app/manager/quotes" tone="outline" size="sm">Back to quote board</DesignButton></div>
+      <DesignCard v-else class="p-5" data-testid="sent-quote">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <DesignSectionLabel>Sent quote · locked</DesignSectionLabel>
+          <span class="rounded-full bg-paper-2 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">{{ sentResponse?.status_label || 'Sent' }}{{ sentResponse?.revision_number && sentResponse.revision_number > 1 ? ` · revision ${sentResponse.revision_number}` : '' }}</span>
+        </div>
+        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div class="flex justify-between gap-3"><dt class="text-ink-2">Client pays</dt><dd class="font-bold tabular-nums" data-testid="sent-total">{{ sentResponse?.total != null ? formatKSh(sentResponse.total) : (quote.client_total ? formatKSh(quote.client_total) : '—') }}</dd></div>
+          <div v-if="quote.production_cost" class="flex justify-between gap-3"><dt class="text-ink-2">Production</dt><dd class="tabular-nums">{{ formatKSh(quote.production_cost) }}</dd></div>
+          <div v-if="quote.gross_margin" class="flex justify-between gap-3"><dt class="text-ink-2">Your margin</dt><dd class="tabular-nums">{{ formatKSh(quote.gross_margin) }}{{ quote.margin_percent ? ` (${Math.round(Number(quote.margin_percent))}%)` : '' }}</dd></div>
+          <div v-if="sentResponse?.sent_at" class="flex justify-between gap-3"><dt class="text-ink-2">Sent</dt><dd>{{ new Date(sentResponse.sent_at).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) }}</dd></div>
+          <div v-if="sentResponse?.speed?.label || sentResponse?.human_ready_text" class="flex justify-between gap-3"><dt class="text-ink-2">Timeline</dt><dd>{{ sentResponse?.speed?.label || sentResponse?.human_ready_text }}</dd></div>
+        </dl>
+        <p class="mt-3 text-sm text-ink-2">{{ sendState.reason }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DesignButton v-if="sendState.canRevise" tone="primary" size="sm" data-testid="revise-quote" @click="startRevision">Revise and resend</DesignButton>
+          <DesignButton href="/app/manager/quotes" tone="outline" size="sm">Back to quote board</DesignButton>
+        </div>
       </DesignCard>
     </div>
   </div>

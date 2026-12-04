@@ -16,6 +16,7 @@ import { useAuthStore } from '~/stores/auth'
 import { API } from '~/shared/api-paths'
 import { safeTrim } from '~/shared/text'
 import { checkQuantityInput } from '~/shared/quantity'
+import { deliverySnapshot } from '~/shared/quote-flow'
 import type {
   BuyerQuoteItem,
   CalculatorDraft,
@@ -31,6 +32,12 @@ const PENDING_MANAGER_KEY = 'printy_pending_manager'
 const PENDING_INTAKE_KEY = 'printy_pending_intake'
 
 export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+/** What the buyer adds to a quote request besides the spec. */
+export interface QuoteRequestDetails {
+  deliveryAddress?: string | null
+  artworkWithManager?: boolean
+}
 export type ConfigStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 interface PendingDraft {
@@ -530,7 +537,12 @@ export const useCalculatorStore = defineStore('calculator', {
      * rest are routed through Printy's own manager instead of waiting forever
      * in an unsent draft.
      */
-    async requestQuote(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null) {
+    async requestQuote(
+      spec: CalculatorSpec,
+      preview: ServerCalculatorPreview | null,
+      artwork?: CalculatorArtworkRef | null,
+      details: QuoteRequestDetails = {},
+    ) {
       const draft = this.editingDraftId
         ? await this.updateDraft(this.editingDraftId, spec, preview, artwork)
         : await this.createDraft(spec, preview, artwork)
@@ -539,14 +551,24 @@ export const useCalculatorStore = defineStore('calculator', {
       const hasPickedManager = Boolean(pickedManager && (pickedManager.publicId || pickedManager.id))
       const quoteRequests = await this.sendDraft(
         draft.id,
-        hasPickedManager && pickedManager
-          ? {
-              selectedManagerId: pickedManager.id ?? null,
-              selectedManagerPublicId: pickedManager.publicId || null,
-              managerSelectionMode: 'client_selected' as const,
-            }
-          : undefined,
+        {
+          ...(hasPickedManager && pickedManager
+            ? {
+                selectedManagerId: pickedManager.id ?? null,
+                selectedManagerPublicId: pickedManager.publicId || null,
+                managerSelectionMode: 'client_selected' as const,
+              }
+            : {}),
+          deliveryAddress: details.deliveryAddress,
+        },
       )
+      // QA BUG-023: "My manager already has the artwork" is a real artwork
+      // state on the request, recorded right after it exists. Without it the
+      // manager sees "Not received yet" and payment says "Upload your artwork".
+      if (details.artworkWithManager && !artwork?.token) {
+        const list = Array.isArray(quoteRequests) ? quoteRequests : []
+        await Promise.all(list.map(item => (item?.id ? this.declareArtworkWithManager(item.id) : null)))
+      }
       this.editingDraftId = null
       this.forgetPendingDraft()
       this.forgetPendingIntake()
@@ -566,10 +588,15 @@ export const useCalculatorStore = defineStore('calculator', {
         selectedManagerId?: number | null
         selectedManagerPublicId?: string | null
         managerSelectionMode?: 'client_selected' | 'printy_auto'
+        deliveryAddress?: string | null
       },
     ) {
       const { api } = useApi()
       const body: Record<string, unknown> = {}
+      // QA BUG-013: the address travels in request_details_snapshot, which
+      // send_calculator_draft_to_shops copies onto the quote request.
+      const delivery = deliverySnapshot(safeTrim(options?.deliveryAddress))
+      if (Object.keys(delivery).length) body.request_details_snapshot = delivery
       const publicId = safeTrim(options?.selectedManagerPublicId)
       const numericId = options?.selectedManagerId ?? null
       if (publicId) {
@@ -588,6 +615,14 @@ export const useCalculatorStore = defineStore('calculator', {
       return api<QuoteRequestSummary[]>(API.quoteDrafts.send(draftId), {
         method: 'POST',
         body,
+      })
+    },
+    /** Record that the buyer's manager already holds the artwork. */
+    async declareArtworkWithManager(requestId: number | string, message = '') {
+      const { api } = useApi()
+      return api(API.quoteRequests.artwork(requestId), {
+        method: 'POST',
+        body: { state: 'with_manager', message },
       })
     },
     async fetchBuyerQuotes() {

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { normalizeApiList } from '~/shared/api'
-import type { ApiListResponse, ClientQuoteResponse, ClientReplyPayload } from '~/shared/types'
+import type { ApiListResponse, ClientAcceptResult, ClientQuoteResponse, ClientReplyPayload } from '~/shared/types'
 
 /**
  * Client-facing quote responses (offers sent back by print partners).
@@ -43,12 +43,14 @@ export const useClientResponsesStore = defineStore('clientResponses', {
         this.loading = false
       }
     },
-    async accept(response: ClientQuoteResponse) {
+    /** Returns the server result, which carries the new `payment_id`. */
+    async accept(response: Pick<ClientQuoteResponse, 'id'>) {
       const { api } = useApi()
       this.actingId = response.id
       try {
-        await api<{ status: string }>(API.client.responseAccept(response.id), { method: 'POST' })
-        this.upsert({ id: response.id, status: 'accepted' })
+        const result = await api<ClientAcceptResult>(API.client.responseAccept(response.id), { method: 'POST' })
+        this.upsert({ id: response.id, status: 'accepted', ...(result?.payment_id ? { payment: { id: result.payment_id, status: result.payment_status || 'pending', payer_phone: null } } : {}) })
+        return result
       } finally {
         this.actingId = null
       }

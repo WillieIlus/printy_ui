@@ -73,16 +73,39 @@ function humanizeFieldName(field: string) {
 
 function humanizeFieldMessage(field: string, message: string) {
   const normalized = message.trim()
+  const label = humanizeFieldName(field)
   if (/^this field is required\.?$/i.test(normalized)) {
-    return `${humanizeFieldName(field)} is required.`
+    return `${label} is required.`
   }
-  return `${humanizeFieldName(field)}: ${normalized}`
+  // The server sometimes already names the field ("Phone number is …").
+  if (normalized.toLowerCase().startsWith(label.toLowerCase())) {
+    return normalized
+  }
+  return `${label}: ${normalized}`
+}
+
+const ERROR_DETAIL_PATTERN = /ErrorDetail\(string=(['"])((?:\\.|(?!\1).)*)\1/g
+
+/**
+ * QA BUG-029: some API messages are Python reprs of a ValidationError, e.g.
+ * "{'phone_number': [ErrorDetail(string='Phone number is required.', code='invalid')]}".
+ * Keep only the human sentences (and a leading "Label:" if there was one).
+ */
+export function cleanServerMessage(text: string): string {
+  if (!text.includes('ErrorDetail(')) return text
+  const sentences = [...text.matchAll(ERROR_DETAIL_PATTERN)]
+    .map(match => (match[2] ?? '').replace(/\\(['"])/g, '$1').trim())
+    .filter(Boolean)
+  const unique = sentences.filter((sentence, index) => sentences.indexOf(sentence) === index)
+  if (!unique.length) return 'Please check the details and try again.'
+  const prefix = text.match(/^([A-Za-z][\w ]*):\s*[{[]/)?.[1]
+  return `${prefix ? `${prefix}: ` : ''}${unique.join(' ')}`
 }
 
 export function getApiErrorDetail(error: unknown) {
   const stringifyErrorValue = (value: unknown): string | null => {
     if (typeof value === 'string' && value.trim()) {
-      return value.trim()
+      return cleanServerMessage(value.trim())
     }
     if (Array.isArray(value)) {
       const parts = value

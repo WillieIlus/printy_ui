@@ -30,11 +30,12 @@ withDefaults(defineProps<{
     :data-completed="completed ? 'true' : undefined"
   >
     <div class="flex flex-wrap justify-between gap-2">
-      <div class="min-w-0">
+      <div class="min-w-0 flex-1">
         <!-- Batch 3 item 4: only rows that need the viewer are bold. -->
-        <h2 :class="needsAction ? 'font-extrabold' : completed ? 'font-normal' : 'font-medium'" data-testid="job-row-title">{{ title }}</h2>
-        <p class="mt-1 text-sm text-ink-2">{{ counterpart }} · {{ subState }}</p>
-        <p class="mt-1 text-xs" :class="needsAction ? 'font-bold text-ink' : 'text-ink-2'">{{ pillLabel }}</p>
+        <h2 class="break-words" :class="needsAction ? 'font-extrabold' : completed ? 'font-normal' : 'font-medium'" data-testid="job-row-title">{{ title }}</h2>
+        <!-- Batch 4 item 1: status + owner come from shared/job-status on every desk. -->
+        <p class="mt-1 text-sm text-ink-2"><span>{{ counterpart }}</span> · <span data-testid="job-status">{{ subState }}</span></p>
+        <p class="mt-1 text-xs" :class="needsAction ? 'font-bold text-ink' : 'text-ink-2'" data-testid="job-owner">{{ pillLabel }}</p>
       </div>
       <div class="text-right text-sm">
         <p :class="late ? 'font-bold text-red' : ''">{{ dueLabel }}</p>
@@ -42,6 +43,10 @@ withDefaults(defineProps<{
       </div>
     </div>
     <div class="ticket-divider my-3" />
-    <p class="text-xs font-semibold tabular-nums">{{ code }}</p>
+    <!-- Batch 4 item 4: every card ends with the one job code (law 10.1). -->
+    <p class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span class="font-semibold tabular-nums tracking-wide" data-testid="job-code">{{ code }}</span>
+      <span class="text-ink-2">Open job →</span>
+    </p>
   </NuxtLink>
 </template>

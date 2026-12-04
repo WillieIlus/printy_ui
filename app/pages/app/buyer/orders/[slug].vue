@@ -6,6 +6,9 @@ import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
+import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
+import { jobStatusView, trackHref } from '~/shared/job-status'
+import { useBreadcrumbLeaf } from '~/composables/useBreadcrumbLeaf'
 import QuoteWorkflow from '~/components/buyer/QuoteWorkflow.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
@@ -111,8 +114,17 @@ const canPay = computed(() => !completed.value && !job.value?.payment_confirmed 
 // QA BUG-044: never say "held in escrow" once the job is completed.
 const paymentLabel = computed(() => paymentStateLabel({ paymentConfirmed: job.value?.payment_confirmed, completed: completed.value, paymentStatus: paymentStatus.value }))
 
+// Batch 4 item 1: one status/owner/code for this job, shared with every desk.
+const statusView = computed(() => jobStatusView('buyer', job.value, jobCard.value))
+useBreadcrumbLeaf(computed(() => {
+  if (mode.value === 'request') return request.value ? `Quote ${request.value.code || request.value.request_reference}` : ''
+  return statusView.value.code ? `Job ${statusView.value.code}` : ''
+}))
+// The receipt form goes inside the timeline's black panel when one is active.
+const receiptInPanel = computed(() => Boolean(tracked.value) && Boolean(currentStageKey.value) && !completed.value)
+
 function jobCode(): string {
-  return job.value?.code || jobCard.value?.code || job.value?.job_reference || job.value?.reference || '—'
+  return statusView.value.code || '—'
 }
 
 function dateLabel(value: string | null | undefined) {
@@ -319,7 +331,7 @@ onMounted(load)
     <UiAlert v-else-if="error" class="mt-5">{{ error }}</UiAlert>
 
     <template v-else-if="mode === 'request' && request">
-      <UiCard class="mt-5 p-5 md:p-8">
+      <UiCard class="mt-5 p-5 md:p-8" data-testid="quote-card">
         <p class="eyebrow">Quote request</p>
         <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ requestTitle }}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -380,42 +392,33 @@ onMounted(load)
 
         <QuoteWorkflow class="mt-5" :request="request" :response="response" @updated="refresh" />
 
-        <p class="mt-5 text-xs text-ink-2">Updated {{ dateLabel(request.updated_at) }}</p>
+        <div class="ticket-divider my-4" />
+        <p class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-ink-2">Updated {{ dateLabel(request.updated_at) }}</span><span class="font-semibold tabular-nums tracking-wide" data-testid="job-code-footer">{{ request.code || request.request_reference }}</span></p>
       </UiCard>
     </template>
 
     <template v-else>
-      <UiCard class="mt-5 p-5 md:p-8">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p class="eyebrow">Job card</p>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl" data-testid="job-title">{{ jobTitle }}</h1>
-            <div class="mt-2 flex flex-wrap items-center gap-2">
-              <span class="rounded-full px-3 py-1 text-xs font-bold" :class="late ? 'bg-red-soft text-red' : completed ? 'bg-paper-3 text-ink-2' : 'bg-role-soft text-role-deep'">
-                {{ late ? 'Running late' : completed ? 'Completed' : job?.timing?.stage_label || workflow?.current?.label || job?.status }}
-              </span>
-              <span class="text-sm font-bold tabular-nums tracking-wide">{{ jobCode() }}</span>
-              <button type="button" aria-label="Copy job code" class="rounded-lg border border-line p-1.5 hover:bg-paper-2" @click="copyCode">
-                <Check v-if="copied" class="h-4 w-4 text-delivered" aria-hidden="true" />
-                <Copy v-else class="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <div class="text-right">
-            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><span class="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold">{{ workflow?.owner?.label || jobCard?.owner?.label || 'Printy' }}</span></div>
-          </div>
-        </div>
+      <UiCard class="mt-5 p-5 md:p-8" data-testid="job-card">
+        <!-- Batch 4 item 1: the shared status, owner and code (same words as the other desks). -->
+        <JobStatusHeader :view="statusView" :title="jobTitle" :late="late">
+          <template #code-actions>
+            <button type="button" aria-label="Copy job code" class="rounded-lg border border-line p-1.5 hover:bg-paper-2" @click="copyCode">
+              <Check v-if="copied" class="h-4 w-4 text-delivered" aria-hidden="true" />
+              <Copy v-else class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </template>
+        </JobStatusHeader>
 
-        <div v-if="late" class="mt-4"><UiAlert>This job is running late. Your payment is protected.</UiAlert></div>
+        <div v-if="late && !completed" class="mt-4"><UiAlert>This job is running late. Your payment is protected.</UiAlert></div>
         <div v-if="disputed" class="mt-4"><UiAlert>Problem reported · Under review</UiAlert></div>
         <div v-if="needsArtwork" class="mt-4"><div class="rounded-xl border border-amber/40 bg-amber-soft p-3 text-sm text-ink">Your manager needs artwork before this job can move.</div></div>
         <div v-if="actionError" class="mt-4"><UiAlert>{{ actionError }}</UiAlert></div>
 
         <div v-if="receiptNote" class="mt-4 rounded-xl border border-delivered/30 bg-delivered-soft px-4 py-3 text-sm font-semibold" role="status" data-testid="receipt-done">{{ receiptNote }}</div>
 
-        <!-- Batch 3 item 1: "I received it" with the handover code -->
-        <div v-if="canConfirmReceipt" class="mt-5 rounded-2xl bg-ink p-5 text-paper" data-testid="buyer-receipt">
+        <!-- Batch 3 item 1: "I received it" with the handover code. Batch 4 item 5:
+             it sits in the black next-step panel when the timeline has one. -->
+        <div v-if="canConfirmReceipt && !receiptInPanel" class="mt-5 rounded-2xl bg-ink p-5 text-paper" data-testid="buyer-receipt">
           <p class="text-lg font-bold">Got your print?</p>
           <p class="mt-1 text-sm text-paper/70">Your job is on its way or has arrived. Confirm only when you have it in your hands.</p>
           <div class="mt-4"><HandoverCodeForm mode="receive" tone="dark" :busy="busy" :error="receiptError" @submit="confirmReceipt" /></div>
@@ -438,7 +441,12 @@ onMounted(load)
             :owner="tracked.is_late ? 'Running late' : (tracked.due_at ? `Due ${stampLabel(tracked.due_at)}` : '')"
             :active-title="tracked.stage_note || tracked.current_stage || ''"
           >
-            <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-4" data-testid="next-step-panel">
+              <div v-if="canConfirmReceipt && receiptInPanel" data-testid="buyer-receipt">
+                <p class="text-lg font-bold">Got your print?</p>
+                <p class="mt-1 text-sm text-paper/70">Your job is on its way or has arrived. Confirm only when you have it in your hands.</p>
+                <div class="mt-4"><HandoverCodeForm mode="receive" tone="dark" :busy="busy" :error="receiptError" @submit="confirmReceipt" /></div>
+              </div>
               <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</UiButton>
               <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="buyer" :action-code="nextCode" @updated="load" />
             </div>
@@ -586,6 +594,9 @@ onMounted(load)
             <p>If something is wrong with this job, contact Printy support and we will open a review. Your payment stays protected in escrow.</p>
           </div>
         </section>
+
+        <div class="ticket-divider my-4" />
+        <p class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-ink-2">Job code</span><NuxtLink :to="trackHref(statusView.code)" class="font-semibold tabular-nums tracking-wide underline-offset-2 hover:underline" data-testid="job-code-footer">{{ statusView.code }}</NuxtLink></p>
       </UiCard>
     </template>
   </div>

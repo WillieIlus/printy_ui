@@ -91,3 +91,27 @@ export function disbursementLabel(payload: SettlementPayload | null | undefined)
   if (payload.disbursement === 'automatic') return 'Automatic transfer'
   return payload.disbursement
 }
+
+/**
+ * Batch 4 item 2 (QA BUG-019, display side): the manager's earnings are the
+ * settlement endpoint's own figure (expected_manager_payout, else
+ * broker_payout), never "client total − production cost". That subtraction
+ * showed "Margin 228" while the settlement paid 137 (the Printy fee comes out
+ * of the margin). Returns null when the API sent no figure: nothing is guessed.
+ */
+export interface ManagerEarnings {
+  value: string
+  status: string
+  printyFee: string
+}
+
+export function managerEarnings(payload: SettlementPayload | null | undefined): ManagerEarnings | null {
+  if (!payload || payload.status === 'not_available') return null
+  const value = [payload.expected_manager_payout, payload.broker_payout].find(present)
+  if (value === undefined) return null
+  return {
+    value: String(value),
+    status: String(payload.payout_status_label || payload.payout_status || ''),
+    printyFee: present(payload.printy_fee) ? String(payload.printy_fee) : '',
+  }
+}

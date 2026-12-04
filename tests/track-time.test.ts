@@ -42,10 +42,13 @@ beforeEach(() => {
 
 describe('public tracker — time taken (item 5)', () => {
   it('shows per-stage time and the total', async () => {
-    const Page = (await import('~/pages/track.vue')).default
+    const Page = (await import('~/pages/track/index.vue')).default
     const wrapper = await mountSuspended(Page)
     mounted.push(wrapper)
-    await wrapper.find('input').setValue('QR-20261204-0007')
+    await flushPromises()
+    await wrapper.find('[data-testid="track-code"]').setValue('QR-20261204-0007')
+    // Batch 4 item 3: signed out, the phone on the job is required.
+    await wrapper.find('[data-testid="track-phone"]').setValue('0712345678')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(wrapper.find('[data-testid="track-total"]').text()).toBe('Time taken so far 3 h 5 min')

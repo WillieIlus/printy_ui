@@ -139,3 +139,26 @@ describe('buyer job page — "I received it" (BUG-006)', () => {
     expect(wrapper.find('[data-testid="handover-error"]').text()).toContain('Contact Printy support')
   })
 })
+
+describe('buyer job page — one card (batch 4 items 1, 4, 5)', () => {
+  it('one card: shared status/owner, the black next-step panel inside it, code footer', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+    const jobCard = wrapper.find('[data-testid="job-card"]')
+    expect(jobCard.exists()).toBe(true)
+    expect(jobCard.find('[data-testid="job-status"]').exists()).toBe(true)
+    expect(jobCard.find('[data-testid="next-step-panel"]').exists()).toBe(true)
+    const footer = jobCard.find('[data-testid="job-code-footer"]')
+    expect(footer.text()).toBe('QR-20261204-0007')
+    expect(footer.attributes('href')).toBe('/track?code=QR-20261204-0007')
+  })
+
+  it('the receipt form ("I received it") is inside the black panel', async () => {
+    tracked = trackedJob('out_for_delivery', { can_confirm_completion: true })
+    nextCode = 'confirm_delivery'
+    const wrapper = await mountPage()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="next-step-panel"] [data-testid="buyer-receipt"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="buyer-receipt"]')).toHaveLength(1)
+  })
+})

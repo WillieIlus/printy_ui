@@ -8,6 +8,7 @@ import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKSh } from '~/utils/money'
 import { quoteRowPlacement } from '~/shared/quote-flow'
+import { jobStatusView } from '~/shared/job-status'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -56,10 +57,6 @@ function humanize(value: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
 }
 
-function jobCode(job: ClientJobRecord): string {
-  return job.code || job.job_reference || job.reference || ''
-}
-
 function jobCompleted(job: ClientJobRecord): boolean {
   if (job.muted || job.section === 'completed') return true
   const status = String(job.status || '').toLowerCase()
@@ -75,10 +72,6 @@ function jobNeedsAction(job: ClientJobRecord): boolean {
   if (job.needs_attention === true) return true
   if (job.next_step) return Boolean(job.next_step.is_mine || job.next_step.owner_role === 'buyer')
   return false
-}
-
-function jobSubState(job: ClientJobRecord): string {
-  return job.timing?.stage_label || job.next_step?.stage_label || humanize(String(job.status || ''))
 }
 
 function jobCounterpart(job: ClientJobRecord): string {
@@ -119,17 +112,19 @@ const requestTitles = computed(() => {
 })
 
 function toJobRow(job: ClientJobRecord): OrderRow {
-  const completed = jobCompleted(job)
+  // Batch 4 item 1: status, owner and code from the one shared helper.
+  const view = jobStatusView('buyer', job)
+  const completed = jobCompleted(job) || view.completed
   const late = jobLate(job)
   const needsAction = jobNeedsAction(job)
   return {
     key: `job-${job.id}`,
     href: `/app/buyer/orders/${job.id}`,
     title: jobDisplayTitle(job.title, null, (job.quote_request_id && requestTitles.value.get(job.quote_request_id)) || 'Print job'),
-    code: jobCode(job),
+    code: view.code,
     counterpart: jobCounterpart(job),
-    subState: jobSubState(job),
-    pillLabel: completed ? 'Completed' : late ? 'Running late' : needsAction ? 'Waiting on you' : jobSubState(job),
+    subState: view.label,
+    pillLabel: late && !completed ? `Running late · ${view.ownerLabel}` : (needsAction ? 'Waiting on you' : view.ownerLabel),
     dueLabel: jobDue(job),
     amount: jobAmount(job),
     needsAction,

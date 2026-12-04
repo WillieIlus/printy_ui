@@ -120,8 +120,12 @@ describe('manager job page — dispatch only when allowed (BUG-026)', () => {
     job = managerJob({ status: 'delivered' })
     nextCode = 'none'
     const wrapper = await mountPage()
-    expect(wrapper.text()).toContain('Dispatched · waiting for the client')
-    expect(calls(`/managed-jobs/${MANAGED_JOB_ID}/settlement/`)).toHaveLength(0)
+    // Batch 4: the shared vocabulary (shared/job-status) words this the same on every desk.
+    expect(wrapper.find('[data-testid="job-status"]').text()).toContain("Dispatched · waiting for the buyer's handover code")
+    expect(wrapper.find('[data-testid="job-status"]').text()).not.toContain('Completed')
+    // Batch 4 item 2: one settlement read for the earnings line; the payout card waits for completion.
+    expect(calls(`/managed-jobs/${MANAGED_JOB_ID}/settlement/`)).toHaveLength(1)
+    expect(wrapper.find('[data-testid="payout-pending"]').exists()).toBe(true)
   })
 })
 
@@ -163,6 +167,34 @@ describe('manager job page — payout after completion (item 7)', () => {
     expect(split).toContain('798')
     expect(split).toContain('570')
     expect(wrapper.find('[data-testid="payout-card"] input').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Gross margin (before Printy fee)')
+    // Batch 4 item 2 (BUG-019): no computed margin; earnings = the settlement figure.
+    expect(wrapper.text()).not.toMatch(/margin/i)
+    expect(wrapper.find('[data-testid="manager-earnings-value"]').text()).toContain('137')
+  })
+})
+
+describe('manager job page — one card (batch 4 items 1, 4, 5)', () => {
+  it('one card holds the status, the black next-step panel and the job code footer', async () => {
+    job = managerJob({ status: 'in_production' })
+    nextCode = 'coordinate_delivery'
+    const wrapper = await mountPage()
+    expect(wrapper.findAll('[data-testid="job-card"]')).toHaveLength(1)
+    const jobCard = wrapper.find('[data-testid="job-card"]')
+    expect(jobCard.find('[data-testid="job-status"]').exists()).toBe(true)
+    expect(jobCard.find('[data-testid="job-owner"]').exists()).toBe(true)
+    expect(jobCard.find('[data-testid="next-step-panel"]').exists()).toBe(true)
+    const footer = jobCard.find('[data-testid="job-code-footer"]')
+    expect(footer.text()).toBe('QR-20261204-0007')
+    expect(footer.attributes('href')).toBe('/track?code=QR-20261204-0007')
+    // The code is the QR- reference on every desk, never the MJ- one.
+    expect(wrapper.text()).not.toContain('MJ-20261204-0007')
+  })
+
+  it('the earnings line equals the settlement the API returns (BUG-019)', async () => {
+    job = managerJob({ status: 'in_production' })
+    nextCode = 'none'
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="manager-earnings-value"]').text()).toContain('137')
+    expect(wrapper.find('[data-testid="manager-earnings-value"]').text()).not.toContain('228')
   })
 })

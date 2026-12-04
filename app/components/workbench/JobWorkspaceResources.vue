@@ -37,7 +37,9 @@ const productionRows = computed(() => {
     ['Good sheets', c.good_sheets], ['Billed sheets', c.sheets_billed],
   ]
   if (props.viewerRole === 'manager' || props.viewerRole === 'admin') {
-    rows.push(['Production cost', pricing.value?.production_cost], ['Client total', pricing.value?.client_total], ['Margin', c.manager_margin ?? pricing.value?.markup_amount], ['Printer payout', c.printer_payout])
+    // Batch 4 item 2 (BUG-019): no "Margin" here. It was client total − cost,
+    // which is not what the manager is paid; the job card shows the settlement.
+    rows.push(['Production cost', pricing.value?.production_cost], ['Client total', pricing.value?.client_total], ['Printer payout', c.printer_payout])
   }
   const spec = c.spec_summary
   if (spec) for (const key of ['quantity', 'paper', 'paper_label', 'gsm', 'size', 'sides', 'colour_mode']) rows.push([key.replaceAll('_', ' '), spec[key]])

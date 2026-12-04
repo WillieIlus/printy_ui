@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { uniquePartnerClients, upsertPartnerClient } from '~/utils/partner-clients'
 import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { normalizeApiList, getApiErrorMessage } from '~/shared/api'
@@ -544,7 +545,7 @@ export const useManagerStore = defineStore('manager', {
         const payload = await api<{ results?: PartnerClientRow[] } | PartnerClientRow[]>(API.partner.clients, {
           query: search ? { search } : undefined,
         })
-        this.clients = normalizeApiList(payload) as PartnerClientRow[]
+        this.clients = uniquePartnerClients(normalizeApiList(payload) as PartnerClientRow[])
         return this.clients
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't load your clients.")
@@ -559,7 +560,7 @@ export const useManagerStore = defineStore('manager', {
       this.error = ''
       try {
         const created = await api<PartnerClientRow>(API.partner.clients, { method: 'POST', body })
-        this.clients.unshift(created)
+        this.clients = upsertPartnerClient(this.clients, created)
         return created
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't create that client.")

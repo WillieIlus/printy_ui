@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { humanProductLabel } from '~/shared/calculator-config'
 import { computed, onMounted, ref } from 'vue'
 import { Search } from 'lucide-vue-next'
 import DesignChip from '~/components/design/Chip.vue'
@@ -109,7 +110,7 @@ onMounted(() => { manager.fetchQuotes() })
             v-for="row in filtered.filter(item => groupOf(item) === group.key)"
             :key="row.id"
             :href="`/app/manager/quotes/${row.id}`"
-            :title="row.product || 'Print job'"
+            :title="humanProductLabel(row.product)"
             :code="row.code || row.quote_request_reference || row.reference"
             :counterpart="counterpart(row)"
             :sub-state="row.status_label || row.status"

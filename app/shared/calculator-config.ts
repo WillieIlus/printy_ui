@@ -112,8 +112,22 @@ export function configProductFirst(config: CalculatorConfig | null): CalculatorP
   return config?.products?.[0] ?? null
 }
 
+/**
+ * Batch 4 (BUG-008 follow-up): a product key such as "business_card" is never
+ * shown raw. The calculator config label wins; otherwise the key is turned
+ * into words ("Business cards").
+ */
+export function humanProductLabel(productKey: string | undefined | null): string {
+  const key = String(productKey ?? '').trim()
+  if (!key) return 'Print job'
+  if (!/[_-]/.test(key) && /[A-Z ]/.test(key)) return key
+  const words = key.replace(/[_-]+/g, ' ').trim().toLowerCase()
+  const plural = /(s|ing|wear|work)$/.test(words) ? words : `${words}s`
+  return plural.charAt(0).toUpperCase() + plural.slice(1)
+}
+
 export function configProductLabel(config: CalculatorConfig | null, productKey: string | undefined | null): string {
-  return configProduct(config, productKey)?.label ?? productKey ?? 'Print job'
+  return configProduct(config, productKey)?.label ?? humanProductLabel(productKey)
 }
 
 export function configProductField(product: CalculatorProductConfig | null, fieldKey: string): CalculatorConfigField | null {

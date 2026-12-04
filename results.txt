@@ -1682,3 +1682,226 @@ BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
     shows "Nobody · done").
 16. QC ticks are device-local. If they must survive a device switch, the
     server needs a checklist field on the assignment.
+
+====================================================================
+FRONTEND FIXES, BATCH 4: CROSS-ROLE CONSISTENCY
+====================================================================
+Date: 4 December 2026
+Branch: arena/18f266f9-printy-ui (batch 3 ended at eba7df0). This Arena
+session is locked to that branch, so a new branch could not be created:
+batch 4 is new commits on top of it.
+Scope: printy_ui only. printy_api was read and run locally and never changed.
+law.txt: still not on this machine. The rules come from the backend's "law"
+docstrings (law 7.5-7.7, 9.2, 10.1: jobs/job_codes.py, action_resolver.py,
+timing.py, tracking views) and from calling the live endpoints.
+Live data used: job 3 (QR-20261204-0004) was dispatched to Kamau's shop and
+accepted (assignment 3, now at "Artwork check") so all three desks could be
+compared mid-production. Job 4 (QR-20261204-0005) is the completed job.
+
+Tests: 284 -> 331 (30 files), all passing; nuxi typecheck clean.
+Before/after: with app/ reset to eba7df0 all 47 new tests fail (15 at run
+time; desk-nav, cross-role-status and track-page cannot even import, because
+the shared helpers did not exist). With the new app/ all 331 pass.
+Screenshots: qa/screenshots/batch4/before-*.png and after-*.png (every desk
+screen at 1440 and 390 px, signed in as each role, plus signed-out /track).
+Walk scripts: qa/batch4/ (capture.py runs walk.mjs; report JSON files kept
+next to them).
+
+New shared code (one place each, unit-tested)
+  - app/shared/job-status.ts  jobStatusView(viewer, ...payloads): the status
+    label, the owner ("who has the ball"), the owner label and the job code
+    for any job payload (list row, card, assignment row, track payload).
+    Every desk list, job page and the tracker read it; nobody computes
+    status, owner or code on their own any more.
+  - app/shared/desk-nav.ts    one navigation model per desk: side nav,
+    mobile tabs, breadcrumbs.
+  - app/shared/track-view.ts  stage states derived from the job's real
+    position, last-updated time, lookup messages.
+  - components: job/JobStatusHeader.vue (status/owner/code block),
+    track/TrackJob.vue (the one tracker), middleware/desk-home.ts.
+
+--------------------------------------------------------------------
+ITEM 1 - BUG-018 one status vocabulary, one owner, one job code  FIXED
+--------------------------------------------------------------------
+Cause
+  Each desk printed a different server field. The printer showed
+  production_stage_label ("Accepted"), the manager next_step.stage_label
+  ("Assigned"), the buyer the 7-stage workflow ("Production"). The printer
+  and tracker used the MJ- reference, while the manager and buyer used QR-.
+  Owner: the server deliberately maps printer -> manager for the buyer
+  (_role_for_owner), so the buyer read "Waiting on your manager" while the
+  printer held the job.
+Fix
+  - jobStatusView() maps every payload onto the 7 canonical stages
+    (quote, artwork, payment, production, finishing, qc, delivery) plus one
+    sub-state, e.g. "Production · Artwork check".
+  - Owner follows _status_owner without the buyer mask: an assigned job with
+    a live assignment is the printer's, delivered is the buyer's, and
+    completed or cancelled is nobody's. The label is worded for the viewer:
+    "Waiting on you" / "Waiting on the printer" / "Waiting on your manager".
+  - Code: the canonical law 10.1 code (the QR- quote reference, falling back
+    to MJ-), the same one the share link uses.
+  - "Delivered" reads "Dispatched · waiting for the buyer's handover code" on
+    every desk (it is not finished).
+  - Used by: buyer list and job page, manager dashboard, jobs list and job
+    page, client detail, printer list and job page, the tracker.
+Result (live job 3, at the same moment)
+  buyer   Production · Artwork check | Waiting on the printer | QR-20261204-0004
+  manager Production · Artwork check | Waiting on the printer | QR-20261204-0004
+  printer Production · Artwork check | Waiting on you         | QR-20261204-0004
+  track   Production                 | same owner per viewer  | QR-20261204-0004
+  (The track payload has no sub-state, so it shows the stage only.)
+Tests: tests/cross-role-status.test.ts (15, using GET-only payloads captured
+from the live API for jobs 3 and 4 in tests/fixtures/cross-role.ts), plus
+status/owner assertions in the job page tests.
+
+--------------------------------------------------------------------
+ITEM 2 - BUG-019 manager earnings = the settlement (display)    FIXED
+--------------------------------------------------------------------
+Cause
+  The resources panel showed "Margin 228" (client price 798 - production
+  570). The settlement pays the manager 137 and Printy 91.
+Fix
+  - Removed the computed Margin row.
+  - The manager job page loads GET /managed-jobs/<id>/settlement/ and shows
+    "Your earnings" = expected_manager_payout (falling back to
+    broker_payout), plus the Printy fee and the payout status, all as
+    returned. managerEarnings() does no maths.
+  - The payout card sits inside the job card.
+Tests: clients-earnings.test.ts (managerEarnings), manager-job.test.ts
+(earnings shows 137, never 228; no "margin" text anywhere).
+
+--------------------------------------------------------------------
+ITEM 3 - BUG-017 / 031 / 040 public and signed-in tracking      FIXED
+--------------------------------------------------------------------
+Cause
+  - The server leaves quote_accepted "current" (completed_at null) for the
+    whole life of the job, and the page printed it: "Quote accepted ·
+    Current" on a completed job, "Last updated —".
+  - Signed-in buyers, managers and printers were asked for a phone/email.
+  - /track?code= ignored the code; /track/<code> (the server's tracking_url)
+    was a 404.
+  - Errors were the raw "Not found." or "Enter the email address or phone
+    number...", even for a wrong phone.
+  - A hydration mismatch on every signed-in visit: /track is prerendered
+    signed-out, and the header swapped "Sign in" for "Open desk" while it
+    hydrated.
+Fix
+  - Stage states are derived from the job's position: completed jobs have
+    every stage done; otherwise stages before the server's current_stage are
+    done, that stage is current and the rest are pending.
+  - Last updated = the latest real event time (planned future times
+    ignored).
+  - Signed in: GET /track/<code>/ with the session and no phone. ?code= and
+    /track/<code> open the job straight away. Only if the job is not on the
+    account is the phone asked for.
+  - Signed out: job code + phone, both required and checked before calling.
+    Text that is not a job code is refused with an example.
+  - 404 (the server deliberately answers an unknown code and a wrong phone
+    the same way): "We couldn't find job <code> with that phone number.
+    Check the code on your confirmation and use the phone number the job was
+    placed with (for example 0712 345 678)." 429 -> "Too many tries...".
+  - The header's sign-in button is decided after mount, so there is no
+    hydration mismatch.
+Live result: the signed-out completed job (QR-0005) shows 5/5 Done,
+"Completed", "Nobody · job complete", "Last updated 4 Dec 2026, 23:57"
+Signed in as each role, the job opened with no phone field. Wrong phone and
+unknown code show the message above. No hydration warnings.
+Tests: track-page.test.ts (9), track-time.test.ts (updated: phone is now
+required when signed out).
+
+--------------------------------------------------------------------
+ITEM 4 - BUG-008 / 037 / 038 desk navigation                    FIXED
+--------------------------------------------------------------------
+  - Every desk shell now has:
+    - side navigation (desktop) and the same sections as a tab strip
+      (mobile), with the current section marked;
+    - breadcrumbs, e.g. "Manager desk › Jobs › Job QR-20261204-0004". Pages
+      publish their leaf with useBreadcrumbLeaf; the last crumb is not a
+      link;
+    - a "Track a job" code box at the top. It checks the code shape, then
+      opens /track?code=.
+  - Every job card has the job code in its footer as a link to the tracker
+    (law 7.7). Job list rows show the code at the foot of each row; the
+    whole row is already a link to the job.
+  - BUG-037 /app: was a 404. It now redirects to the signed-in desk (buyer
+    -> /app/buyer, manager -> /app/manager, printer -> /app/printer), or to
+    sign-in when signed out. A named middleware keeps the Nuxt context
+    across the await (an inline version answered 500 on the server).
+  - BUG-037 clients: re-adding a client the API already had pushed a second
+    copy into the list, so "CLIENTS 1" sat next to 2 rows. The list is now
+    deduped and creating a client is an upsert. The detail page finds a
+    client by its list key or its id, and says plainly when the client is
+    not on this account. A quote that became a job is shown once, as the
+    job.
+  - BUG-038: the printer shell loaded GET /shop/assignments/ for anyone, so
+    a buyer or manager opening /app/printer/shop (to open a shop) got a 403.
+    It now loads only for printer accounts.
+  - BUG-008: re-checked live. With a broken access-token cookie and a valid
+    refresh token, a hard reload of each desk stays on the desk (no bounce
+    to /sign-in).
+  - Product keys: the manager's "Waiting to be quoted" card and the quotes
+    list showed "business_card". They now show the calculator label
+    (fallback "Business cards").
+Tests: desk-nav.test.ts (10: nav model, crumbs, active section, track box,
+BUG-038 both ways, /app redirect per role, product labels),
+clients-earnings.test.ts (5 client tests).
+
+--------------------------------------------------------------------
+ITEM 5 - one card per job, black next-step panel inside it      FIXED
+--------------------------------------------------------------------
+  - Manager, printer and buyer job pages are each a single card: the status
+    header (shared status/owner/code), the timeline, and the black
+    next-step panel inside the timeline.
+  - The printer's artwork confirmation, QC checklist/proof, advance button
+    and workspace sit in the panel. So do the buyer's "I received it"
+    handover form and the manager's next action.
+  - Price, people and activity are collapsible sections inside the same
+    card, and the code is in the footer.
+  - The printer list hides a closed (declined/cancelled) assignment when a
+    newer one exists for the same job, so one job is one row.
+Tests: one-card tests in manager-job, printer-job and buyer-job (6): exactly
+one job-card, the next-step-panel inside it (with the artwork/receipt forms
+inside the panel), and a footer code linking to /track?code=QR-...
+
+--------------------------------------------------------------------
+ITEM 6 - mobile, 390 px, no horizontal overflow                 FIXED
+--------------------------------------------------------------------
+Before: /app/manager overflowed at 390 px. After: the walk measured
+scrollWidth == clientWidth on all 28 signed-in desk screens and the 4
+signed-out track screens at 390 px (and at 1440). The only console lines
+left are the browser's own "404" for the wrong-phone/unknown-code lookups,
+which are the expected API answers.
+
+Notes
+  - The job header counts the 7 canonical stages ("Stage 4 of 7"). The
+    printer's black panel counts its own 4 production steps ("Stage 1 of
+    4 · Artwork check"); both are labelled.
+  - The WorkspaceShell `crumbs` and `navCounts` props are kept for old
+    callers but are no longer used (the crumbs come from desk-nav).
+
+--------------------------------------------------------------------
+BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
+--------------------------------------------------------------------
+17. The owner masking (_role_for_owner maps printer -> manager for the
+    buyer) contradicts "who has the ball" on the buyer's card, next_step and
+    track. The UI shows the true owner; the API should too.
+18. The track timeline keeps quote_accepted "current" with completed_at null
+    on every job (also follow-up 13). Its planned started_at values are in
+    the future while completed_at is in the past (job 3: production
+    "completed" while timing.current_stage is production).
+19. Printer assignment rows have code = null and no workflow. They should
+    carry the canonical QR- code and the 7-stage workflow like the other
+    roles' rows.
+20. The two track endpoints disagree on errors.
+    /public/managed-jobs/track/<code>/ gives 400 "Enter the email address or
+    phone number..." for a wrong phone and 404 for an unknown code;
+    /track/<code>/ gives 404 for both. Pick one (the single 404 is the safer
+    one) and give it a clear message.
+21. The signed-in track payload has no sub-state (e.g. "Artwork check") and,
+    for the buyer, no assignment facts. The UI infers the printer from the
+    current stage.
+22. Status words differ per role for the same moment: production_stage_label
+    "Accepted", next_step.stage_label "Assigned", canonical_stage_label
+    "Artwork approval", workflow "Production". One vocabulary should come
+    from the server.

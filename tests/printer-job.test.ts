@@ -208,3 +208,38 @@ describe('printer job page — payout after completion (item 7)', () => {
     expect(calls(`/managed-jobs/${MANAGED_JOB_ID}/settlement/`)).toHaveLength(0)
   })
 })
+
+describe('printer job page — one card (batch 4 items 1, 4, 5)', () => {
+  it('one card: the next step (artwork/QC/advance) sits in the black panel; the code is in the footer', async () => {
+    rows = [assignment({}, 'artwork_check')]
+    nextCode = 'none'
+    const wrapper = await mountPage()
+    expect(wrapper.findAll('[data-testid="job-card"]')).toHaveLength(1)
+    const jobCard = wrapper.find('[data-testid="job-card"]')
+    const panel = jobCard.find('[data-testid="next-step-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-testid="artwork-confirm"]').exists()).toBe(true)
+    const footer = jobCard.find('[data-testid="job-code-footer"]')
+    expect(footer.text()).toBe('QR-20261204-0007')
+    expect(footer.attributes('href')).toBe('/track?code=QR-20261204-0007')
+    expect(wrapper.text()).not.toContain('MJ-20261204-0007')
+  })
+
+  it('status and owner come from the shared helper', async () => {
+    rows = [assignment({}, 'artwork_check')]
+    nextCode = 'none'
+    // Live job 3 card at this moment: production / "Artwork check", owner printer.
+    const live = card('none', {
+      stage: { key: 'production', label: 'Production' },
+      owner: { role: 'printer', label: 'Waiting on you' },
+    })
+    const workflow = live.jobs[0]!.workflow as Record<string, unknown>
+    workflow.current = { key: 'production', label: 'Production', substate: 'Artwork check' }
+    workflow.owner = { role: 'printer', label: 'Waiting on you' }
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string, options?: unknown) => (url === `/managed-jobs/${MANAGED_JOB_ID}/card/` ? live : base(url, options)))
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="job-status"]').text()).toContain('Artwork check')
+    expect(wrapper.find('[data-testid="job-owner"]').text()).toContain('Waiting on you')
+  })
+})

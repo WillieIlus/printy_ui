@@ -1,0 +1,1705 @@
+[
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app/buyer",
+  "http": 200,
+  "url": "/app/buyer",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on you",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders"
+  ],
+  "h1": [
+   "Your orders"
+  ],
+  "body": "Your orders Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Orders Track a job by its code Track BUYER DESK Your orders New quote Review your quotations and follow your orders in one place. Run a print shop? O",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app/buyer/orders/3",
+  "http": 200,
+  "url": "/app/buyer/orders/3",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards, 90×55 mm, double-sided, full colour"
+  ],
+  "body": "Job card Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Orders › Job QR-20261204-0004 Track a job by its code Track ← BACK TO ORDERS JOB CARD 100 business cards, 90×55 mm, double-sided, full colour Production",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app/buyer/orders/4",
+  "http": 200,
+  "url": "/app/buyer/orders/4",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders›Job QR-20261204-0005"
+  ],
+  "h1": [
+   "100 business cards, 90×55 mm, double-sided, full colour"
+  ],
+  "body": "Job card Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Orders › Job QR-20261204-0005 Track a job by its code Track ← BACK TO ORDERS JOB CARD 100 business cards, 90×55 mm, double-sided, full colour Completed ",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, ",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/track/QR-20261204-0005",
+  "http": 200,
+  "url": "/track/QR-20261204-0005",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Completed Nobody · job complete Completed Due 17 Dec 2026, 16:00 Last updated 4 Dec 2026, 2",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/buyer",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on you",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders"
+  ],
+  "h1": [
+   "Your orders"
+  ],
+  "body": "Your orders Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Orders Track a job by its code Track BUYER DESK Your orders New quote Review your quotations and follow your orders in one place. Run a print shop? O",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app/printer/shop",
+  "http": 200,
+  "url": "/app/printer/shop",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Setup"
+  ],
+  "h1": [
+   "Shop setup"
+  ],
+  "body": "Shop setup Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Setup Track a job by its code Track PRINTER DESK Shop setup 1 Your shop Name, area & machines → 2 Your prices → 3 Go live STEP 1 Open your print shop This ",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/notifications",
+  "http": 200,
+  "url": "/notifications",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Buyer desk›Notifications"
+  ],
+  "h1": [
+   "Notifications"
+  ],
+  "body": "Notifications Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Notifications Track a job by its code Track YOUR WORKSPACE Notifications Mark all read All Unread Action needed Job update MJ-20261204-0004 was acc",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 1440,
+  "path": "/app/buyer (BUG-008 bad access token)",
+  "url": "/app/buyer",
+  "overflow": false,
+  "scrollWidth": 0,
+  "clientWidth": 0,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [],
+  "body": "Your orders Skip to content Buyer Desk Buyer ⋯ BUYER DESK Orders New quote Notifications Settings Buyer desk › Orders ",
+  "errors": [],
+  "bug008": {
+   "hadAccessCookie": true,
+   "stayed": true
+  }
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager",
+  "http": 200,
+  "url": "/app/manager",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Calculator"
+  ],
+  "h1": [
+   "Calculator"
+  ],
+  "body": "Calculator Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Calculator Track a job by its code Track MANAGER DESK Calculator Price the work, then pick up the requests waiting on you. WAITING QUOTE",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/jobs",
+  "http": 200,
+  "url": "/app/manager/jobs",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs Track a job by its code Track MANAGER DESK Jobs All New Paid In progress Finished Completed NEW · 0 No jobs here. PAID · 1 Print job for ",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/jobs/3",
+  "http": 200,
+  "url": "/app/manager/jobs/3",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs › Job QR-20261204-0004 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Production · ",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/jobs/4",
+  "http": 200,
+  "url": "/app/manager/jobs/4",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs›Job QR-20261204-0005"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs › Job QR-20261204-0005 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Completed QR-",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/quotes",
+  "http": 200,
+  "url": "/app/manager/quotes",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Responded",
+   "Accepted",
+   "Accepted",
+   "Accepted",
+   "Accepted"
+  ],
+  "owner": [
+   "Responded",
+   "Accepted",
+   "Accepted",
+   "Accepted",
+   "Accepted"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0005",
+   "QR-20261204-0004",
+   "QR-20261204-0003",
+   "QR-20261204-0001"
+  ],
+  "crumbs": [
+   "Manager desk›Quotes"
+  ],
+  "h1": [
+   "Quotes"
+  ],
+  "body": "Quotes Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Quotes Track a job by its code Track MANAGER DESK Quotes All Unresponded Sent Replied Done UNRESPONDED · 0 No quotes here. SENT · 0 No quote",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/clients",
+  "http": 200,
+  "url": "/app/manager/clients",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Manager desk›Clients"
+  ],
+  "h1": [
+   "Clients"
+  ],
+  "body": "Clients Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Clients Track a job by its code Track MANAGER DESK Clients Add client Wanjiku QA 254712345678 · wanjiku.qa@example.com Client Printy client",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/clients/6",
+  "http": 200,
+  "url": "/app/manager/clients/6",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on the buyer",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Clients›Wanjiku QA"
+  ],
+  "h1": [
+   "Wanjiku QA"
+  ],
+  "body": "Client Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Clients › Wanjiku QA Track a job by its code Track ← BACK TO CLIENTS MANAGER DESK · CLIENTS Wanjiku QA PHONE 254712345678 EMAIL wanjiku.qa@e",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager/setup",
+  "http": 200,
+  "url": "/app/manager/setup",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Manager desk›Setup"
+  ],
+  "h1": [
+   "Setup"
+  ],
+  "body": "Setup Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Setup Track a job by its code Track MANAGER DESK Setup Profile OM Manager profile DISPLAY NAME BUSINESS NAME SHORT BIO AREAS SERVED Comma sep",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, ",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/manager",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Calculator"
+  ],
+  "h1": [
+   "Calculator"
+  ],
+  "body": "Calculator Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager desk › Calculator Track a job by its code Track MANAGER DESK Calculator Price the work, then pick up the requests waiting on you. WAITING QUOTE",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 1440,
+  "path": "/app/manager (BUG-008 bad access token)",
+  "url": "/app/manager",
+  "overflow": false,
+  "scrollWidth": 0,
+  "clientWidth": 0,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [],
+  "body": "Calculator Skip to content Manager Desk Manager ⋯ MANAGER DESK Calculator Quotes Jobs Clients Setup Settings Manager d",
+  "errors": [],
+  "bug008": {
+   "hadAccessCookie": true,
+   "stayed": true
+  }
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app/printer",
+  "http": 200,
+  "url": "/app/printer",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on you · Artwork checked",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Jobs Track a job by its code Track PRINTER DESK Jobs IN QUEUE 1 NEEDS YOU 1 PAYOUTS PENDING KSh 610 EARNED ON COMPLETED JOBS KSh 1,180 NEW · 0 Nothing here. PAID",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app/printer/jobs/3",
+  "http": 200,
+  "url": "/app/printer/jobs/3",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on you"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Jobs › Job QR-20261204-0004 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Production · Artwork check QR-20",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app/printer/rates",
+  "http": 200,
+  "url": "/app/printer/rates",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Prices"
+  ],
+  "h1": [
+   "Your price list"
+  ],
+  "body": "Price list Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Prices Track a job by its code Track PRINTER DESK Your price list ● Live These are the prices customers and managers see. Set them once — we do the maths o",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app/printer/shop",
+  "http": 200,
+  "url": "/app/printer/shop",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Setup"
+  ],
+  "h1": [
+   "Shop setup"
+  ],
+  "body": "Shop setup Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Setup Track a job by its code Track PRINTER DESK Shop setup ✓ Your shop → ✓ Your prices → ✓ Go live YOUR SETUP Your shop is live 🎉 Edit prices ✓ Add your ",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on you"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on you On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, 00:08 Pr",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/printer",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on you · Artwork checked",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Jobs Track a job by its code Track PRINTER DESK Jobs IN QUEUE 1 NEEDS YOU 1 PAYOUTS PENDING KSh 610 EARNED ON COMPLETED JOBS KSh 1,180 NEW · 0 Nothing here. PAID",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 1440,
+  "path": "/app/printer (BUG-008 bad access token)",
+  "url": "/app/printer",
+  "overflow": false,
+  "scrollWidth": 0,
+  "clientWidth": 0,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [],
+  "body": "Jobs Skip to content Printer Desk Printer ⋯ PRINTER DESK Jobs Prices Setup Settings Printer desk › Jobs Track a job by",
+  "errors": [],
+  "bug008": {
+   "hadAccessCookie": true,
+   "stayed": true
+  }
+ },
+ {
+  "role": "signed-out",
+  "width": 1440,
+  "path": "/track (done)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job Track JOB TICKET Completed Nobody · job complete Completed Due 17 Dec 2026, 16:00 ",
+  "errors": []
+ },
+ {
+  "role": "signed-out",
+  "width": 1440,
+  "path": "/track (wrongphone)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job We couldn't find job QR-20261204-0005 with that phone number. Check the code on yo",
+  "errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "role": "signed-out",
+  "width": 1440,
+  "path": "/track (unknown)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job We couldn't find job QR-19990101-0001 with that phone number. Check the code on yo",
+  "errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "role": "signed-out",
+  "width": 1440,
+  "path": "/track (mid)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Track a job Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/app/buyer",
+  "http": 200,
+  "url": "/app/buyer",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on you",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders"
+  ],
+  "h1": [
+   "Your orders"
+  ],
+  "body": "Your orders Skip to content Buyer Desk Buyer ⋯ Orders New quote Notifications Settings Buyer desk › Orders Track a job by its code Track BUYER DESK Your orders New quote Review your quotations and follow your orders in one place. Run a print shop? Open your sh",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/app/buyer/orders/3",
+  "http": 200,
+  "url": "/app/buyer/orders/3",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards, 90×55 mm, double-sided, full colour"
+  ],
+  "body": "Job card Skip to content Buyer Desk Buyer ⋯ Orders New quote Notifications Settings Buyer desk › Orders › Job QR-20261204-0004 Track a job by its code Track ← BACK TO ORDERS JOB CARD 100 business cards, 90×55 mm, double-sided, full colour Production · Artwork ",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/app/buyer/orders/4",
+  "http": 200,
+  "url": "/app/buyer/orders/4",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders›Job QR-20261204-0005"
+  ],
+  "h1": [
+   "100 business cards, 90×55 mm, double-sided, full colour"
+  ],
+  "body": "Job card Skip to content Buyer Desk Buyer ⋯ Orders New quote Notifications Settings Buyer desk › Orders › Job QR-20261204-0005 Track a job by its code Track ← BACK TO ORDERS JOB CARD 100 business cards, 90×55 mm, double-sided, full colour Completed QR-20261204",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, 00:08 Produc",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/track/QR-20261204-0005",
+  "http": 200,
+  "url": "/track/QR-20261204-0005",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Completed Nobody · job complete Completed Due 17 Dec 2026, 16:00 Last updated 4 Dec 2026, 23:56 Your jo",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/buyer",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on you",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Buyer desk›Orders"
+  ],
+  "h1": [
+   "Your orders"
+  ],
+  "body": "Your orders Skip to content Buyer Desk Buyer ⋯ Orders New quote Notifications Settings Buyer desk › Orders Track a job by its code Track BUYER DESK Your orders New quote Review your quotations and follow your orders in one place. Run a print shop? Open your sh",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/app/printer/shop",
+  "http": 200,
+  "url": "/app/printer/shop",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Setup"
+  ],
+  "h1": [
+   "Shop setup"
+  ],
+  "body": "Shop setup Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Setup Track a job by its code Track PRINTER DESK Shop setup 1 Your shop → 2 Your prices → 3 Go live STEP 1 Open your print shop This is how managers find you. Three qui",
+  "errors": []
+ },
+ {
+  "role": "buyer",
+  "width": 390,
+  "path": "/notifications",
+  "http": 200,
+  "url": "/notifications",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Buyer desk›Notifications"
+  ],
+  "h1": [
+   "Notifications"
+  ],
+  "body": "Notifications Skip to content Buyer Desk Buyer ⋯ Orders New quote Notifications Settings Buyer desk › Notifications Track a job by its code Track YOUR WORKSPACE Notifications Mark all read All Unread Action needed Job update MJ-20261204-0004 was accepted by pr",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager",
+  "http": 200,
+  "url": "/app/manager",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Calculator"
+  ],
+  "h1": [
+   "Calculator"
+  ],
+  "body": "Calculator Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Calculator Track a job by its code Track MANAGER DESK Calculator Price the work, then pick up the requests waiting on you. WAITING QUOTES 1 Requests ",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/jobs",
+  "http": 200,
+  "url": "/app/manager/jobs",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "button.rounded-full border px-4 py-2 text-sm font-semibol",
+   "button.rounded-full border px-4 py-2 text-sm font-semibol"
+  ],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs Track a job by its code Track MANAGER DESK Jobs All New Paid In progress Finished Completed NEW · 0 No jobs here. PAID · 1 Print job for Wanjiku QA Cl",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/jobs/3",
+  "http": 200,
+  "url": "/app/manager/jobs/3",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs › Job QR-20261204-0004 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Production · Artwork check",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/jobs/4",
+  "http": 200,
+  "url": "/app/manager/jobs/4",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Jobs›Job QR-20261204-0005"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Jobs › Job QR-20261204-0005 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Completed QR-20261204-0005",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/quotes",
+  "http": 200,
+  "url": "/app/manager/quotes",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "button.rounded-full border px-4 py-2 text-sm font-semibol"
+  ],
+  "status": [
+   "Responded",
+   "Accepted",
+   "Accepted",
+   "Accepted",
+   "Accepted"
+  ],
+  "owner": [
+   "Responded",
+   "Accepted",
+   "Accepted",
+   "Accepted",
+   "Accepted"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0005",
+   "QR-20261204-0004",
+   "QR-20261204-0003",
+   "QR-20261204-0001"
+  ],
+  "crumbs": [
+   "Manager desk›Quotes"
+  ],
+  "h1": [
+   "Quotes"
+  ],
+  "body": "Quotes Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Quotes Track a job by its code Track MANAGER DESK Quotes All Unresponded Sent Replied Done UNRESPONDED · 0 No quotes here. SENT · 0 No quotes here. REPLI",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/clients",
+  "http": 200,
+  "url": "/app/manager/clients",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Manager desk›Clients"
+  ],
+  "h1": [
+   "Clients"
+  ],
+  "body": "Clients Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Clients Track a job by its code Track MANAGER DESK Clients Add client Wanjiku QA 254712345678 · wanjiku.qa@example.com Client Printy client",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/clients/6",
+  "http": 200,
+  "url": "/app/manager/clients/6",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Responded",
+   "Production · Ready to dispatch",
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Responded",
+   "Waiting on the buyer",
+   "Waiting on the printer",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0002",
+   "QR-20261204-0003",
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Manager desk›Clients›Wanjiku QA"
+  ],
+  "h1": [
+   "Wanjiku QA"
+  ],
+  "body": "Client Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Clients › Wanjiku QA Track a job by its code Track ← BACK TO CLIENTS MANAGER DESK · CLIENTS Wanjiku QA PHONE 254712345678 EMAIL wanjiku.qa@example.com SO",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app/manager/setup",
+  "http": 200,
+  "url": "/app/manager/setup",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.router-link-active router-link-exact-active whites",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Manager desk›Setup"
+  ],
+  "h1": [
+   "Setup"
+  ],
+  "body": "Setup Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Setup Track a job by its code Track MANAGER DESK Setup Profile OM Manager profile DISPLAY NAME BUSINESS NAME SHORT BIO AREAS SERVED Comma separated SPECIA",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, 00:08 Produc",
+  "errors": []
+ },
+ {
+  "role": "manager",
+  "width": 390,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/manager",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f",
+   "a.whitespace-nowrap rounded-full px-4 py-2 text-sm f"
+  ],
+  "status": [
+   "Production · Ready to dispatch",
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on the buyer",
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0003",
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Manager desk›Calculator"
+  ],
+  "h1": [
+   "Calculator"
+  ],
+  "body": "Calculator Skip to content Manager Desk Manager ⋯ Calculator Quotes Jobs Clients Setup Settings Manager desk › Calculator Track a job by its code Track MANAGER DESK Calculator Price the work, then pick up the requests waiting on you. WAITING QUOTES 1 Requests ",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/app/printer",
+  "http": 200,
+  "url": "/app/printer",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on you · Artwork checked",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Jobs Track a job by its code Track PRINTER DESK Jobs IN QUEUE 1 NEEDS YOU 1 PAYOUTS PENDING KSh 610 EARNED ON COMPLETED JOBS KSh 1,180 NEW · 0 Nothing here. PAID · 0 Nothing ",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/app/printer/jobs/3",
+  "http": 200,
+  "url": "/app/printer/jobs/3",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "table.w-full min-w-[480px] text-left text-sm",
+   "thead.",
+   "tr.text-xs text-ink-2",
+   "th.py-2 pr-2"
+  ],
+  "status": [
+   "Production · Artwork check"
+  ],
+  "owner": [
+   "Waiting on you"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs›Job QR-20261204-0004"
+  ],
+  "h1": [
+   "100 business cards · 90x55mm, double-sided"
+  ],
+  "body": "Job card Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Jobs › Job QR-20261204-0004 Track a job by its code Track ← BACK TO JOBS JOB CARD 100 business cards · 90x55mm, double-sided Production · Artwork check QR-20261204-0004 S",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/app/printer/rates",
+  "http": 200,
+  "url": "/app/printer/rates",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [
+   "table.w-full min-w-[560px] text-left text-sm",
+   "thead.",
+   "tr.text-ink-2",
+   "th.p-2 text-right"
+  ],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Prices"
+  ],
+  "h1": [
+   "Your price list"
+  ],
+  "body": "Price list Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Prices Track a job by its code Track PRINTER DESK Your price list ● Live These are the prices customers and managers see. Set them once — we do the maths on every quote",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/app/printer/shop",
+  "http": 200,
+  "url": "/app/printer/shop",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [
+   "Printer desk›Setup"
+  ],
+  "h1": [
+   "Shop setup"
+  ],
+  "body": "Shop setup Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Setup Track a job by its code Track PRINTER DESK Shop setup ✓ Your shop → ✓ Your prices → ✓ Go live YOUR SETUP Your shop is live 🎉 Edit prices ✓ Add your first machine",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/track?code=QR-20261204-0004",
+  "http": 200,
+  "url": "/track?code=QR-20261204-0004",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on you"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Open desk Instant price → Where's my job? Enter the job code. Jobs on your account open straight away. Job code Track JOB TICKET Production Waiting on you On track Due 17 Dec 2026, 16:00 Last updated 5 Dec 2026, 00:08 Production. Wa",
+  "errors": []
+ },
+ {
+  "role": "printer",
+  "width": 390,
+  "path": "/app",
+  "http": 200,
+  "url": "/app/printer",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production · Artwork check",
+   "Completed",
+   "Completed"
+  ],
+  "owner": [
+   "Waiting on you · Artwork checked",
+   "Nobody · job complete",
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0004",
+   "QR-20261204-0001",
+   "QR-20261204-0005"
+  ],
+  "crumbs": [
+   "Printer desk›Jobs"
+  ],
+  "h1": [
+   "Jobs"
+  ],
+  "body": "Jobs Skip to content Printer Desk Printer ⋯ Jobs Prices Setup Settings Printer desk › Jobs Track a job by its code Track PRINTER DESK Jobs IN QUEUE 1 NEEDS YOU 1 PAYOUTS PENDING KSh 610 EARNED ON COMPLETED JOBS KSh 1,180 NEW · 0 Nothing here. PAID · 0 Nothing ",
+  "errors": []
+ },
+ {
+  "role": "signed-out",
+  "width": 390,
+  "path": "/track (done)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Completed"
+  ],
+  "owner": [
+   "Nobody · job complete"
+  ],
+  "code": [
+   "QR-20261204-0005"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job Track JOB TICKET Completed Nobody · job complete Completed Due 17 Dec 2026, 16:00 Last updated",
+  "errors": []
+ },
+ {
+  "role": "signed-out",
+  "width": 390,
+  "path": "/track (wrongphone)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job We couldn't find job QR-20261204-0005 with that phone number. Check the code on your confirmat",
+  "errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "role": "signed-out",
+  "width": 390,
+  "path": "/track (unknown)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [],
+  "owner": [],
+  "code": [],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job We couldn't find job QR-19990101-0001 with that phone number. Check the code on your confirmat",
+  "errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "role": "signed-out",
+  "width": 390,
+  "path": "/track (mid)",
+  "url": "/track",
+  "overflow": false,
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "wide": [],
+  "status": [
+   "Production"
+  ],
+  "owner": [
+   "Waiting on the printer"
+  ],
+  "code": [
+   "QR-20261204-0004"
+  ],
+  "crumbs": [],
+  "h1": [
+   "Where's my job?"
+  ],
+  "body": "Track a job Skip to content Sign in Instant price → Where's my job? Enter the job code and the phone number the job was placed with. Job code Phone number on the job Track JOB TICKET Production Waiting on the printer On track Due 17 Dec 2026, 16:00 Last update",
+  "errors": []
+ }
+]

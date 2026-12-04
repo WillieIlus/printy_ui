@@ -9,6 +9,7 @@ import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
 import { jobDisplayTitle, orderBySection, type SpecSummaryLike } from '~/shared/job-progress'
+import { jobStatusView } from '~/shared/job-status'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -80,7 +81,7 @@ const searched = computed(() => {
   const needle = query.value.trim().toLowerCase()
   return orderBySection(manager.jobs).filter((job) => {
     if (!needle) return true
-    return `${job.code || ''} ${job.title} ${job.client_name || ''}`.toLowerCase().includes(needle)
+    return `${jobStatusView('manager', job).code} ${rowTitle(job)} ${job.client_name || ''}`.toLowerCase().includes(needle)
   })
 })
 
@@ -133,12 +134,12 @@ onMounted(() => { manager.fetchJobs() })
             :key="job.id"
             :href="`/app/manager/jobs/${job.id}`"
             :title="rowTitle(job)"
-            :code="job.code || job.job_reference || job.reference"
+            :code="jobStatusView('manager', job).code"
             :counterpart="`Client ${job.client_name || '—'}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
-            :sub-state="job.next_step?.stage_label || job.status"
+            :sub-state="jobStatusView('manager', job).label"
             :pill-kind="pillFor(job).kind"
             :pill-icon="pillFor(job).icon"
-            :pill-label="late(job) ? 'Running late' : (job.next_step?.stage_label || job.status)"
+            :pill-label="late(job) && groupOf(job) !== 'completed' ? `Running late · ${jobStatusView('manager', job).ownerLabel}` : jobStatusView('manager', job).ownerLabel"
             :due-label="dueLabel(job)"
             :amount="amount(job)"
             :needs-action="needsAction(job)"

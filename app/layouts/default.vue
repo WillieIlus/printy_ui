@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import UiButton from '~/components/UiButton.vue'
@@ -10,7 +10,12 @@ import { dashboardRouteForRole } from '~/shared/workspace'
 const route = useRoute()
 const auth = useAuthStore()
 
-const signedIn = computed(() => auth.isAuthenticated)
+/* Batch 4 (QA BUG-017 follow-up): /track is prerendered, so the server HTML
+ * is always signed out. Decide "Sign in" vs "Open desk" after mount, or the
+ * signed-in hydration mismatched on every public page. */
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
+const signedIn = computed(() => mounted.value && auth.isAuthenticated)
 const deskHref = computed(() => dashboardRouteForRole(auth.dashboardRole))
 </script>
 

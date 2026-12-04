@@ -27,8 +27,11 @@ const props = withDefaults(defineProps<{
   split?: Record<string, unknown> | null
   /** Shown before completion, when there is no settlement yet. */
   pendingText?: string
+  /** Batch 4 item 5: render as a section inside the one job card. */
+  inset?: boolean
 }>(), {
   split: null,
+  inset: false,
   pendingText: 'Your payout appears here once the client confirms they received the job.',
 })
 
@@ -68,7 +71,7 @@ watch([() => props.jobId, () => props.completed], load)
 </script>
 
 <template>
-  <DesignCard class="p-5" data-testid="payout-card">
+  <component :is="inset ? 'section' : DesignCard" class="p-5" :class="inset && 'rounded-2xl border border-line'" data-testid="payout-card">
     <DesignSectionLabel>Payout and settlement</DesignSectionLabel>
 
     <p v-if="!completed" class="mt-2 text-sm text-ink-2" data-testid="payout-pending">{{ pendingText }}</p>
@@ -103,5 +106,5 @@ watch([() => props.jobId, () => props.completed], load)
         </div>
       </dl>
     </template>
-  </DesignCard>
+  </component>
 </template>

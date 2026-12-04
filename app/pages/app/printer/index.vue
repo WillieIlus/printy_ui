@@ -12,6 +12,7 @@ import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import type { JobAssignment } from '~/shared/types'
 import { groupBySection, jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
+import { jobStatusView } from '~/shared/job-status'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -19,7 +20,13 @@ useHead({ title: 'Jobs' })
 const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
 
-const items = computed(() => printerJobs.items)
+/* Batch 4 item 5: one card per job. A job that was declined and dispatched
+ * again can leave the old, closed assignment row next to the live one; hide
+ * the closed row when a newer row exists for the same managed job. */
+const CLOSED_ASSIGNMENT = new Set(['declined', 'rejected', 'cancelled', 'reassigned', 'withdrawn'])
+const items = computed(() => printerJobs.items.filter(item =>
+  !(CLOSED_ASSIGNMENT.has(String(item.status)) && printerJobs.items.some(other => other.managed_job === item.managed_job && other.id > item.id)),
+))
 /* Batch 3 item 4 (law 7.5): the server decides section, order, needs_attention
  * and muted. We render its sections in law order and keep its row order. */
 const needs = computed(() => items.value.filter(item => needsYou(item)))
@@ -59,8 +66,9 @@ function late(item: JobAssignment): boolean {
   return Boolean(item.timing?.is_late)
 }
 
+/** Batch 4 item 1: the QR- job code every desk shows (was MJ- here). */
 function code(item: JobAssignment): string {
-  return item.code || item.managed_reference || item.assignment_reference
+  return jobStatusView('printer', item).code || item.assignment_reference
 }
 
 function dueLabel(item: JobAssignment): string {
@@ -122,10 +130,10 @@ onMounted(async () => {
             :title="title(item)"
             :code="code(item)"
             :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
-            :sub-state="item.printer_workflow?.current_stage_label || item.production_stage_label || item.status"
+            :sub-state="jobStatusView('printer', item).label"
             :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : needsYou(item) ? 'amber' : 'role'"
             :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : needsYou(item) ? 'clock' : 'gauge'"
-            :pill-label="isDone(item) ? (item.section_label || 'Completed') : late(item) ? 'Running late' : (item.printer_action?.kind !== 'none' && item.printer_action?.label) || item.production_stage_label || item.status"
+            :pill-label="isDone(item) ? jobStatusView('printer', item).ownerLabel : late(item) ? `Running late · ${jobStatusView('printer', item).ownerLabel}` : needsYou(item) && item.printer_action?.kind !== 'none' && item.printer_action?.label ? `Waiting on you · ${item.printer_action.label}` : jobStatusView('printer', item).ownerLabel"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
             :needs-action="needsYou(item)"

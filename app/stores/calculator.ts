@@ -66,6 +66,7 @@ function draftBody(
   preview: ServerCalculatorPreview | null,
   config: CalculatorConfig | null,
   artwork?: CalculatorArtworkRef | null,
+  requestDetails?: Record<string, unknown> | null,
 ) {
   return {
     title: buildDraftTitle(spec, config),
@@ -73,6 +74,9 @@ function draftBody(
     pricing_snapshot: buildClientSnapshot(spec, preview, config),
     ...(artwork?.token
       ? { artwork_token: artwork.token, artwork_filename: artwork.filename }
+      : {}),
+    ...(requestDetails && Object.keys(requestDetails).length
+      ? { request_details_snapshot: requestDetails }
       : {}),
   }
 }
@@ -435,24 +439,24 @@ export const useCalculatorStore = defineStore('calculator', {
      * draft for the authenticated buyer without sending it to shops yet, so the
      * buyer can choose a Print Manager through the intake flow.
      */
-    async createDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
+    async createDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null): Promise<CalculatorDraft> {
       const { api } = useApi()
       const draft = await api<CalculatorDraft>(API.quoteDrafts.list, {
         method: 'POST',
         body: {
           session_key: this.guestSessionKey(),
-          ...draftBody(spec, preview, this.config, artwork),
+          ...draftBody(spec, preview, this.config, artwork, requestDetails),
         },
       })
       this.rememberDraft(draft)
       return draft
     },
     /** Updates a draft the buyer reopened, so sending never leaves a twin behind. */
-    async updateDraft(draftId: number | string, spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
+    async updateDraft(draftId: number | string, spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null): Promise<CalculatorDraft> {
       const { api } = useApi()
       const draft = await api<CalculatorDraft>(API.quoteDrafts.detail(draftId), {
         method: 'PATCH',
-        body: draftBody(spec, preview, this.config, artwork),
+        body: draftBody(spec, preview, this.config, artwork, requestDetails),
       })
       this.rememberDraft(draft)
       return draft
@@ -463,10 +467,10 @@ export const useCalculatorStore = defineStore('calculator', {
      * rest are routed through Printy's own manager instead of waiting forever
      * in an unsent draft.
      */
-    async requestQuote(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null) {
+    async requestQuote(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null) {
       const draft = this.editingDraftId
-        ? await this.updateDraft(this.editingDraftId, spec, preview, artwork)
-        : await this.createDraft(spec, preview, artwork)
+        ? await this.updateDraft(this.editingDraftId, spec, preview, artwork, requestDetails)
+        : await this.createDraft(spec, preview, artwork, requestDetails)
       this.editingDraftId = draft.id
       const pickedManager = this.pendingManagerSelection()
       const hasPickedManager = Boolean(pickedManager && (pickedManager.publicId || pickedManager.id))
@@ -479,6 +483,7 @@ export const useCalculatorStore = defineStore('calculator', {
               managerSelectionMode: 'client_selected' as const,
             }
           : undefined,
+        requestDetails,
       )
       this.editingDraftId = null
       this.forgetPendingDraft()
@@ -488,9 +493,9 @@ export const useCalculatorStore = defineStore('calculator', {
       }
       return { draft, quoteRequests }
     },
-    async createAndSendDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null) {
-      const draft = await this.createDraft(spec, preview, artwork)
-      const quoteRequests = await this.sendDraft(draft.id)
+    async createAndSendDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null) {
+      const draft = await this.createDraft(spec, preview, artwork, requestDetails)
+      const quoteRequests = await this.sendDraft(draft.id, undefined, requestDetails)
       return { draft, quoteRequests }
     },
     async sendDraft(
@@ -500,9 +505,14 @@ export const useCalculatorStore = defineStore('calculator', {
         selectedManagerPublicId?: string | null
         managerSelectionMode?: 'client_selected' | 'printy_auto'
       },
+      requestDetails?: Record<string, unknown> | null,
     ) {
       const { api } = useApi()
-      const body: Record<string, unknown> = {}
+      const body: Record<string, unknown> = {
+        ...(requestDetails && Object.keys(requestDetails).length
+          ? { request_details_snapshot: requestDetails }
+          : {}),
+      }
       const publicId = options?.selectedManagerPublicId?.trim()
       const numericId = options?.selectedManagerId ?? null
       if (publicId) {

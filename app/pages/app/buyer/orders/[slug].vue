@@ -12,9 +12,11 @@ import { API } from '~/shared/api-paths'
 import { isPerformableAction, performJobAction } from '~/shared/job-actions'
 import { BREADCRUMB_LEAF_KEY } from '~/shared/breadcrumbs'
 import { buildJobView } from '~/shared/job-view'
+import { orderSpeedOptions, paymentStatusCopy, quotePaymentGate, speedSurchargeLabel } from '~/shared/quote-flow'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
-import type { ClientJobRecord, QuoteRequestSummary } from '~/shared/types'
+import type { ClientJobRecord, ClientQuoteResponse, QuoteRequestSummary } from '~/shared/types'
 import { useClientJobsStore } from '~/stores/client-jobs'
+import { useClientResponsesStore } from '~/stores/responses'
 import { useMpesaStore } from '~/stores/mpesa'
 import { formatKSh } from '~/utils/money'
 
@@ -24,6 +26,7 @@ useHead({ title: 'Job card' })
 const route = useRoute()
 const { api } = useApi()
 const clientJobs = useClientJobsStore()
+const responses = useClientResponsesStore()
 const mpesa = useMpesaStore()
 
 const id = computed(() => {
@@ -49,14 +52,78 @@ const file = ref<File | null>(null)
 const phone = ref('')
 const speedBusy = ref('')
 const speedError = ref('')
-const open = ref<Record<string, boolean>>({ Price: true })
+const accepting = ref(false)
+const acknowledging = ref(false)
+const artworkBusy = ref(false)
+const payStarting = ref(false)
+const acceptedPaymentId = ref<number | null>(null)
+const artworkError = ref('')
+const artworkNote = ref('')
+const open = ref<Record<string, boolean>>({ Price: true, Artwork: true, Payment: true })
 
-const speedOptions = computed(() => request.value?.latest_response?.speed_options ?? [])
+const activeResponse = computed<ClientQuoteResponse | null>(() => {
+  const latest = request.value?.latest_response
+  const latestId = latest?.id
+  const found = responses.items.find(item => item.id === latestId)
+    ?? responses.items.find(item => item.request_id === request.value?.id)
+  if (found) return found
+  if (!latest?.id) return null
+  // The responses list can fail independently of the request detail. The
+  // latest response is still enough to accept and pay; only the revision flags
+  // are missing, and those are false in that fallback.
+  return {
+    id: latest.id,
+    request_id: request.value?.id ?? 0,
+    price: latest.total === null || latest.total === undefined ? null : String(latest.total),
+    currency: 'KES',
+    turnaround_days: latest.turnaround_days ?? null,
+    turnaround_hours: latest.turnaround_hours ?? null,
+    status: latest.status,
+    latest_message: '',
+    unread_count: 0,
+    payment: null,
+    per_piece: latest.per_piece ?? null,
+    spec_summary: request.value?.spec_summary ?? [],
+    delivery: request.value?.delivery ?? null,
+    ready_text: latest.human_ready_text || latest.turnaround_label || '',
+    holder: request.value?.holder || '',
+    price_updated: false,
+    date_updated: false,
+    due_date: latest.estimated_ready_at ?? null,
+    speed: latest.speed ?? null,
+    speed_options: latest.speed_options ?? [],
+    created_at: latest.created_at,
+    updated_at: latest.sent_at || latest.created_at,
+  }
+})
+const speedOptions = computed(() => orderSpeedOptions(request.value?.latest_response?.speed_options))
 const selectedSpeedKey = computed(() => request.value?.latest_response?.speed?.key || '')
 const canChooseSpeed = computed(() => (
   Boolean(request.value?.latest_response)
   && ['sent', 'revised', 'modified'].includes(String(request.value?.latest_response?.status || ''))
 ))
+const paymentGate = computed(() => quotePaymentGate({
+  request: request.value,
+  response: activeResponse.value,
+  paymentPhase: mpesa.phase,
+  receipt: mpesa.receipt,
+}))
+const paymentCopy = computed(() => paymentStatusCopy({
+  phase: mpesa.phase,
+  resultDesc: mpesa.resultDesc,
+  errorMessage: mpesa.errorMessage,
+  receipt: mpesa.receipt,
+  seconds: mpesa.seconds,
+}))
+const paymentRetryId = computed(() => {
+  const payment = activeResponse.value?.payment
+  if (!payment) return acceptedPaymentId.value
+  const status = String(payment.status || '').toLowerCase()
+  return ['pending', 'initiated', 'confirmation_pending', 'processing'].includes(status) ? payment.id : null
+})
+const requestArtwork = computed(() => request.value?.artwork ?? null)
+const artworkApproved = computed(() => Boolean(requestArtwork.value?.approved))
+const artworkFiles = computed(() => requestArtwork.value?.files ?? [])
 
 const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
@@ -117,6 +184,7 @@ async function load() {
   try {
     if (mode.value === 'request') {
       request.value = await api<QuoteRequestSummary>(API.client.request(id.value))
+      await responses.fetch()
       return
     }
     const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
@@ -180,7 +248,7 @@ async function uploadArtwork() {
 
 async function chooseSpeed(key: string) {
   const response = request.value?.latest_response
-  if (!response?.id || !key || speedBusy.value) return
+  if (!response?.id || !key || speedBusy.value || paymentGate.value.accepted) return
   speedBusy.value = key
   speedError.value = ''
   try {
@@ -196,21 +264,121 @@ async function chooseSpeed(key: string) {
   }
 }
 
+async function acknowledgePrice() {
+  const response = activeResponse.value
+  if (!response?.id || acknowledging.value) return
+  acknowledging.value = true
+  actionError.value = ''
+  try {
+    await responses.acknowledge(response)
+    await load()
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, 'We could not save that acknowledgement.')
+  } finally {
+    acknowledging.value = false
+  }
+}
+
+async function acknowledgeDate() {
+  const response = activeResponse.value
+  if (!response?.id || acknowledging.value) return
+  acknowledging.value = true
+  actionError.value = ''
+  try {
+    await responses.acknowledgeDate(response)
+    await load()
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, 'We could not save that date acknowledgement.')
+  } finally {
+    acknowledging.value = false
+  }
+}
+
+async function acceptQuote() {
+  const response = activeResponse.value
+  if (!response?.id || accepting.value || !paymentGate.value.canAccept) return
+  accepting.value = true
+  actionError.value = ''
+  try {
+    const result = await api<{ payment_id?: number; payment_status?: string; status?: string }>(
+      API.client.responseAccept(response.id),
+      { method: 'POST' },
+    )
+    acceptedPaymentId.value = result.payment_id ?? null
+    await load()
+  } catch (caught) {
+    actionError.value = getApiErrorMessage(caught, 'We could not accept that quote.')
+  } finally {
+    accepting.value = false
+  }
+}
+
+async function uploadQuoteArtwork() {
+  if (!id.value || !file.value || artworkBusy.value) return
+  artworkBusy.value = true
+  artworkError.value = ''
+  try {
+    const form = new FormData()
+    form.append('file', file.value)
+    await api(API.quoteRequests.attachments(id.value), { method: 'POST', body: form })
+    file.value = null
+    artworkNote.value = 'Artwork uploaded. Your manager will review it before payment.'
+    await load()
+  } catch (caught) {
+    artworkError.value = getApiErrorMessage(caught, 'We could not upload that artwork.')
+  } finally {
+    artworkBusy.value = false
+  }
+}
+
+async function claimArtworkWithManager() {
+  if (!id.value || artworkBusy.value) return
+  artworkBusy.value = true
+  artworkError.value = ''
+  try {
+    await api(API.quoteRequests.artwork(id.value), {
+      method: 'POST',
+      body: { state: 'with_manager', message: artworkNote.value.trim() },
+    })
+    artworkNote.value = 'Your manager will confirm the artwork before payment.'
+    await load()
+  } catch (caught) {
+    artworkError.value = getApiErrorMessage(caught, 'We could not save the artwork note.')
+  } finally {
+    artworkBusy.value = false
+  }
+}
+
 async function pay() {
-  if (!id.value || !phone.value.trim()) {
+  const response = activeResponse.value
+  if (!response?.id) {
+    actionError.value = 'Accept the quote before paying.'
+    return
+  }
+  if (!paymentGate.value.canPay) {
+    actionError.value = paymentGate.value.reason || 'Payment is not open yet.'
+    return
+  }
+  if (!phone.value.trim()) {
     actionError.value = 'Enter the M-Pesa phone number to pay from.'
     return
   }
-  busy.value = true
+  if (payStarting.value || mpesa.phase === 'pending' || mpesa.phase === 'initiated') return
+  payStarting.value = true
   actionError.value = ''
   try {
-    await mpesa.initiate(phone.value.trim(), 0, { managedJobId: id.value })
-    mpesa.startTicker()
-    mpesa.startPolling()
+    await mpesa.initiate(phone.value.trim(), 0, {
+      quoteId: response.id,
+      paymentId: paymentRetryId.value,
+    })
+    if (mpesa.phase !== 'error') {
+      mpesa.startTicker()
+      mpesa.startPolling()
+    }
   } catch (caught) {
     actionError.value = getApiErrorMessage(caught, 'We could not start the M-Pesa payment.')
   } finally {
-    busy.value = false
+    payStarting.value = false
   }
 }
 
@@ -231,19 +399,27 @@ onMounted(load)
     <template v-else-if="mode === 'request' && request">
       <UiCard class="mt-5 p-5 md:p-8">
         <p class="eyebrow">Quote request</p>
-        <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ requestTitle }}</h1>
+        <h1 class="mt-1 break-words text-2xl font-bold tracking-tight md:text-3xl">{{ requestTitle }}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <span class="rounded-full bg-role-soft px-3 py-1 text-xs font-bold text-role-deep">{{ request.status_label || request.status }}</span>
-          <span class="text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
+          <span class="inline-block max-w-full break-all text-sm font-bold tabular-nums tracking-wide">{{ request.code || request.request_reference }}</span>
         </div>
-        <p class="mt-3 text-sm text-ink-2">Choose the speed that works for you. The price updates with your choice.</p>
 
-        <div class="mt-5 flex flex-col gap-3">
-          <div v-for="row in request.spec_summary || []" :key="row.title" class="rounded-2xl border border-line bg-paper-2/40 p-4">
-            <p class="font-bold">{{ row.product_name }}</p>
-            <p class="mt-1 text-sm text-ink-2">{{ row.spec_text }}</p>
-            <p class="mt-1 text-sm tabular-nums">{{ row.quantity.toLocaleString('en-KE') }} pieces · {{ row.sides }} · {{ row.color_mode }}</p>
-          </div>
+        <div v-if="paymentGate.needsPriceAcknowledgement" class="mt-4 rounded-2xl border border-amber/50 bg-amber-soft p-4 text-sm">
+          <p class="font-bold">Your manager updated the price.</p>
+          <p class="mt-1 text-ink-2">
+            <template v-if="activeResponse?.price_updated_old_total && activeResponse?.price_updated_new_total">
+              {{ formatKSh(activeResponse.price_updated_old_total) }} → {{ formatKSh(activeResponse.price_updated_new_total) }}
+            </template>
+            <template v-else>Review the new total before you accept or pay.</template>
+          </p>
+          <UiButton class="mt-3" tone="outline" :disabled="acknowledging" @click="acknowledgePrice">{{ acknowledging ? 'Saving…' : "I've seen the new price" }}</UiButton>
+        </div>
+
+        <div v-if="paymentGate.needsDateAcknowledgement" class="mt-4 rounded-2xl border border-amber/50 bg-amber-soft p-4 text-sm">
+          <p class="font-bold">Your manager updated the ready date.</p>
+          <p class="mt-1 text-ink-2">Review the new date before you accept or pay.</p>
+          <UiButton class="mt-3" tone="outline" :disabled="acknowledging" @click="acknowledgeDate">{{ acknowledging ? 'Saving…' : "I've seen the new date" }}</UiButton>
         </div>
 
         <div class="mt-5 grid gap-3 sm:grid-cols-2">
@@ -255,24 +431,41 @@ onMounted(load)
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Latest price</p>
             <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKSh(request.latest_response.total) : 'Awaiting quote' }}</p>
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
-            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ request.latest_response.speed.label }} · {{ request.latest_response.speed.ready_label }}</p>
+            <p v-if="request.latest_response?.speed?.label" class="text-xs text-ink-2">Speed: {{ request.latest_response.speed.label }} · {{ request.latest_response.speed.ready_label || 'Ready time confirmed by your manager' }}</p>
           </div>
+        </div>
+
+        <div class="mt-5 flex flex-col gap-3">
+          <div v-for="row in request.spec_summary || []" :key="row.title" class="rounded-2xl border border-line bg-paper-2/40 p-4">
+            <p class="font-bold">{{ row.product_name }}</p>
+            <p class="mt-1 text-sm text-ink-2">{{ row.spec_text }}</p>
+            <p class="mt-1 text-sm tabular-nums">{{ row.quantity.toLocaleString('en-KE') }} pieces · {{ row.sides }} · {{ row.color_mode }}</p>
+          </div>
+        </div>
+
+        <div v-if="request.delivery?.address || request.delivery_address" class="mt-3 rounded-2xl border border-line bg-card p-4">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</p>
+          <p class="mt-1 break-words text-sm">{{ request.delivery?.address || request.delivery_address }}</p>
+          <p v-if="request.delivery?.preference" class="mt-1 text-xs text-ink-2">{{ request.delivery.preference }}</p>
         </div>
 
         <div v-if="canChooseSpeed && speedOptions.length" class="mt-3 rounded-2xl border border-line bg-card p-4">
           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Choose your speed</p>
-          <p class="mt-1 text-sm text-ink-2">Every price includes your manager's margin.</p>
+          <p class="mt-1 text-sm text-ink-2">Every price includes your manager's margin. The price always comes from Printy.</p>
           <div class="mt-3 grid gap-2 sm:grid-cols-3">
             <button
               v-for="option in speedOptions"
               :key="option.key"
               type="button"
-              class="rounded-2xl border p-4 text-left transition"
+              class="min-w-0 rounded-2xl border p-4 text-left transition"
               :class="selectedSpeedKey === option.key ? 'border-role bg-role-soft' : 'border-line bg-paper-2/30 hover:border-role/40'"
               :disabled="Boolean(speedBusy)"
               @click="chooseSpeed(option.key)"
             >
-              <p class="font-bold">{{ option.label }}</p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-bold">{{ option.label }}</p>
+                <span class="rounded-full bg-card px-2 py-0.5 text-[11px] font-bold text-ink-2">{{ speedSurchargeLabel(option) }}</span>
+              </div>
               <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || (option.turnaround_hours ? `${option.turnaround_hours} hours` : 'Ready time confirmed by your manager') }}</p>
               <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKSh(option.price) }}</p>
               <p class="text-[11px] font-semibold" :class="selectedSpeedKey === option.key ? 'text-role-deep' : 'text-ink-3'">
@@ -283,13 +476,74 @@ onMounted(load)
           <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
         </div>
 
-        <div v-if="request.delivery" class="mt-3 rounded-2xl border border-line bg-card p-4">
-          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Delivery</p>
-          <p class="mt-1 text-sm">{{ request.delivery.address }}</p>
+        <div class="mt-4 rounded-2xl border border-line bg-card p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Artwork</p>
+            <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" :class="artworkApproved ? 'bg-mint text-brand-deep' : requestArtwork?.payment_block_reason ? 'bg-amber-soft text-ink' : 'bg-paper-3 text-ink-2'">
+              {{ artworkApproved ? 'Approved' : requestArtwork?.state === 'with_manager' ? 'Manager has it' : requestArtwork?.state === 'uploaded' ? 'Waiting for manager' : 'Not added yet' }}
+            </span>
+          </div>
+          <p v-if="requestArtwork?.payment_block_reason" class="mt-2 text-sm" :class="paymentGate.waitingForManager ? 'text-ink-2' : 'text-amber-deep'">{{ requestArtwork.payment_block_reason }}</p>
+          <p v-else-if="artworkApproved" class="mt-2 text-sm text-brand-deep">The manager approved the current artwork. Payment is unlocked.</p>
+          <p v-else class="mt-2 text-sm text-ink-2">Add artwork or tell your manager you already gave it to them. Payment opens after the manager approves it.</p>
+
+          <div v-if="artworkFiles.length" class="mt-3 flex flex-col gap-2">
+            <p v-for="item in artworkFiles" :key="item.id" class="flex min-w-0 items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+              <FileText class="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+              <span class="truncate">{{ item.name }}</span>
+            </p>
+          </div>
+
+          <div v-if="!artworkApproved" class="mt-3 flex flex-col gap-3">
+            <input type="file" accept=".pdf,.ai,.png,.jpg,.jpeg" class="max-w-full text-sm" :disabled="artworkBusy" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null">
+            <div class="flex flex-wrap gap-2">
+              <UiButton tone="outline" :disabled="artworkBusy || !file" @click="uploadQuoteArtwork"><Upload class="h-4 w-4" aria-hidden="true" /> {{ artworkBusy ? 'Uploading…' : 'Upload artwork' }}</UiButton>
+              <UiButton tone="ghost" :disabled="artworkBusy" @click="claimArtworkWithManager">My manager already has the artwork</UiButton>
+            </div>
+          </div>
+          <p v-if="artworkError" class="mt-2 text-sm text-red">{{ artworkError }}</p>
+          <p v-else-if="artworkNote" class="mt-2 text-sm text-ink-2">{{ artworkNote }}</p>
         </div>
 
-        <!-- TODO: quote-response accept/acknowledge actions use the client response
-             endpoints (API.client.responseAccept etc.) once a response id is exposed here. -->
+        <div v-if="request.latest_response && !paymentGate.accepted" class="mt-4 rounded-2xl border border-role/30 bg-role-soft/40 p-4">
+          <p class="font-bold">Review and accept the quote</p>
+          <p class="mt-1 text-sm text-ink-2">{{ paymentGate.reason }}</p>
+          <UiButton class="mt-3" tone="primary" :disabled="!paymentGate.canAccept || accepting" @click="acceptQuote">
+            {{ accepting ? 'Accepting…' : 'Accept quote' }}
+          </UiButton>
+        </div>
+
+        <div v-if="paymentGate.accepted" class="mt-4 rounded-2xl border border-line bg-card p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="font-bold">{{ paymentGate.paid ? 'Paid' : 'Accepted' }}</p>
+            <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" :class="paymentGate.paid ? 'bg-mint text-brand-deep' : paymentGate.canPay ? 'bg-role-soft text-role-deep' : 'bg-amber-soft text-ink'">{{ paymentGate.paid ? 'Paid' : paymentGate.waitingForManager ? 'Waiting on manager' : paymentGate.needsArtwork ? 'Artwork needed' : paymentGate.canPay ? 'Ready for payment' : 'Payment locked' }}</span>
+          </div>
+
+          <p v-if="paymentGate.paid" class="mt-2 text-sm text-ink-2">
+            Printy holds the money in escrow. {{ mpesa.receipt ? `Receipt ${mpesa.receipt}.` : '' }}
+          </p>
+          <template v-else>
+            <p class="mt-1 text-sm" :class="paymentGate.canPay ? 'text-ink-2' : 'text-amber-deep'">{{ paymentGate.reason || 'Add your M-Pesa number to pay.' }}</p>
+            <div v-if="paymentGate.waitingForManager" class="mt-2 rounded-xl bg-amber-soft p-3 text-sm text-ink">Your payment is waiting on the manager to approve the current artwork.</div>
+            <label class="mt-3 block">
+              <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">M-Pesa phone</span>
+              <input v-model="phone" type="tel" placeholder="07XX XXX XXX" autocomplete="tel" class="h-11 w-full rounded-xl border border-line bg-card px-4 text-sm outline-none focus:border-role">
+            </label>
+            <UiButton class="mt-3" tone="primary" :disabled="!paymentGate.canPay || payStarting || mpesa.phase === 'initiated' || mpesa.phase === 'pending'" @click="pay">
+              {{ payStarting ? 'Starting…' : paymentGate.paid ? 'Paid' : 'Pay with M-Pesa' }}
+            </UiButton>
+            <div v-if="paymentCopy" role="status" class="mt-3 rounded-xl border p-3 text-sm" :class="paymentCopy.tone === 'success' ? 'border-delivered/30 bg-mint text-brand-deep' : paymentCopy.tone === 'error' ? 'border-red/30 bg-red-soft text-red' : paymentCopy.tone === 'warning' ? 'border-amber/40 bg-amber-soft text-ink' : 'border-line bg-paper-2 text-ink-2'">
+              <p class="font-bold">{{ paymentCopy.title }}</p>
+              <p class="mt-0.5">{{ paymentCopy.detail }}</p>
+            </div>
+          </template>
+        </div>
+
+        <p v-if="!request.latest_response" class="mt-4 rounded-2xl border border-dashed border-line-strong bg-paper-2/40 p-4 text-sm text-ink-2">
+          Your manager is preparing one clear price. It will appear here for you to accept and pay.
+        </p>
+
+        <UiAlert v-if="actionError" class="mt-4">{{ actionError }}</UiAlert>
         <p class="mt-5 text-xs text-ink-2">Updated {{ dateLabel(request.updated_at) }}</p>
       </UiCard>
     </template>
@@ -315,6 +569,11 @@ onMounted(load)
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
             <div class="mt-1"><span class="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold">{{ view.ownerLabel }}</span></div>
           </div>
+        </div>
+
+        <div v-if="jobCard?.delivery?.address" class="mt-4 rounded-xl border border-line bg-paper-2/50 px-4 py-3 text-sm">
+          <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</span>
+          <span class="ml-2 break-words">{{ jobCard.delivery.address }}</span>
         </div>
 
         <div v-if="late" class="mt-4"><UiAlert>This job is running late. Your payment is protected.</UiAlert></div>

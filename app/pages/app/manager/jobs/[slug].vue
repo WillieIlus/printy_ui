@@ -202,6 +202,11 @@ onMounted(load)
           </div>
         </div>
 
+        <div v-if="jobCard?.delivery?.address" class="mt-4 rounded-xl border border-line bg-paper-2/50 px-4 py-3 text-sm">
+          <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</span>
+          <span class="ml-2 break-words">{{ jobCard.delivery.address }}</span>
+        </div>
+
         <div v-if="late" class="mt-4"><DesignAlert kind="error">This job is running late. Payment stays protected while it is resolved.</DesignAlert></div>
         <div v-if="job?.artwork_missing" class="mt-4"><DesignAlert kind="warning">Artwork is still missing. Payment cannot unlock until it is approved.</DesignAlert></div>
         <div v-if="actionNote" class="mt-4"><DesignAlert kind="success">{{ actionNote }}</DesignAlert></div>

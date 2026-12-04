@@ -719,3 +719,181 @@ TESTS AND BUILD
 NO DESIGN TOKEN CHANGES
 No CSS token, colour, type or spacing token was changed. The work reuses the
 existing card, owner chip, status pill and timeline components.
+
+==============================================================================
+QUOTE REQUEST -> ACCEPT -> PAY - 2026-12-05
+Branch: fix/buyer-quote-pay-flow (from fix/cross-role-consistency)
+Scope: printy_ui only. No printy_api changes. No models or design tokens touched.
+Source note: qa/results.txt and qa/logs/ are still not present in this workspace.
+The exact BUG-014/021/022/029/044 entries could not be read. Those items are
+handled through the quote/pay/artwork paths below and the gap is called out
+explicitly rather than guessed silently.
+
+BUG-003 - received quote had no Accept action
+Cause: the buyer request page rendered the quote and stopped at a TODO. The
+response id and latest_response were present, but there was no accept call and
+no price-change acknowledgement state.
+Files: app/pages/app/buyer/orders/[slug].vue, app/shared/quote-flow.ts,
+app/stores/responses.ts (reused).
+Fix:
+  - the request page loads the client response row as well as the request;
+  - a received quote now has an Accept quote action;
+  - accepting calls /client/responses/<id>/accept/ and keeps the returned
+    payment id for the pay step;
+  - a price change renders old -> new total and an "I've seen the new price"
+    action; accept and pay stay disabled until it is acknowledged;
+  - a date change has the same acknowledgement path.
+Tests: tests/quote-flow.test.ts
+  - accept is available only on a sent quote;
+  - a price update blocks accept and pay until acknowledged;
+  - a date update blocks accept and pay until acknowledged.
+Screens: buyer-quote-received-* and buyer-quote-price-updated-*.
+
+BUG-004 - Pay from the accepted quote, full state flow
+Cause: pay() always used the managed-job endpoint, even before acceptance, with
+no gate reason, no double-click guard and no visible terminal states.
+Files: app/pages/app/buyer/orders/[slug].vue, app/stores/mpesa.ts,
+app/shared/quote-flow.ts.
+Fix:
+  - quotePaymentGate() is the single gate. It checks acceptance, price/date
+    acknowledgements and artwork approval before payment.
+  - the pay button is disabled with the reason shown: "Accept the quote...",
+    "Acknowledge the new total...", "Waiting for your manager to approve the
+    artwork", etc.
+  - a double-click is blocked by payStarting plus the initiated/pending phase.
+  - STK push uses quote_id and the payment_id returned by acceptance, then polls
+    /payments/<id>/.
+  - states are explicit: check your phone, paid + receipt, cancelled, wrong PIN,
+    insufficient balance, failed, timeout, needs review, and start error.
+  - timeout stops polling after 90s and says to check M-Pesa before retrying;
+    it never claims the payment failed.
+  - the paid state shows the M-Pesa receipt and escrow wording.
+Tests: tests/quote-flow.test.ts
+  - gate unlocks only after accept + artwork approval;
+  - success includes the receipt;
+  - cancelled, wrong-PIN and timeout copy are honest.
+Screens: buyer-quote-ready-*, buyer-quote-paid-*, buyer-quote-waiting-artwork-*.
+
+BUG-013 - Deliver to was required then discarded
+Cause: the form had a delivery input but requestQuote() did not send it. The
+manager row's request_snapshot is intentionally stripped for partners, so the
+manager page also had no source for the address.
+Files: app/pages/app/buyer/new.vue, app/stores/calculator.ts,
+app/shared/quote-flow.ts, app/pages/app/manager/quotes/[slug].vue,
+app/pages/app/buyer/orders/[slug].vue, app/pages/app/manager/jobs/[slug].vue,
+app/pages/app/printer/jobs/[slug].vue, app/shared/job-card.ts.
+Fix:
+  - the draft and send payloads now include request_details_snapshot with
+    delivery_address and delivery_preference;
+  - the manager quote page loads /workflow/quote-requests/<id>/ to read the
+    buyer-visible delivery block, because the partner quote row strips snapshots;
+  - the address is shown on the buyer quote page, manager quote page and all
+    three job cards.
+Tests: tests/quote-flow.test.ts (buildRequestDetails trims and defaults to
+delivery).
+
+BUG-005 / BUG-023 / BUG-024 - artwork is a workflow step
+Cause: request-level artwork had no buyer upload/claim UI before acceptance and
+the manager could only confirm the "manager holds it" state, not approve an
+uploaded file. Payment had no clear waiting-on-manager explanation.
+Files: app/pages/app/buyer/new.vue, app/pages/app/buyer/orders/[slug].vue,
+app/pages/app/manager/quotes/[slug].vue, app/shared/quote-flow.ts.
+Fix:
+  - the quote request form's "My manager already has the artwork" checkbox is
+    now persisted through /quote-requests/<id>/artwork/ after the request is
+    created;
+  - the buyer quote page can upload artwork to
+    /quote-requests/<id>/attachments/ or declare the manager already has it;
+  - the manager page shows uploaded files and has Approve artwork and Request
+    changes actions; the manager-held claim keeps Confirm / I don't have it;
+  - payment is blocked until the current artwork is approved, with a clear
+    buyer message and a manager-specific message ("Approve this artwork before
+    the client can pay.");
+  - receipt of payment stays blocked server-side too; the UI only reflects it.
+Tests: tests/quote-flow.test.ts covers upload/missing, manager-pending and
+approved artwork gates.
+
+ITEM 5 - BUG-014, BUG-021 (UI), BUG-022, BUG-029, BUG-044
+The exact entries are unavailable because qa/results.txt is absent. The UI work
+that was completed for this group:
+  - BUG-021 UI side: email input is trimmed and lower-cased before sign-up and
+    manager client creation, so case variants cannot create a duplicate; the
+    existing API error is shown instead of hiding a duplicate.
+  - BUG-021 phone side: one shared Kenyan normalizer now accepts +254, 07xx and
+    01xx with spaces and submits 2547XXXXXXXX/2541XXXXXXXX.
+  - BUG-022/029/044 quote/pay guards: the quote page no longer shows a false
+    "sent" state when only the request exists; acceptance, price/date
+    acknowledgement and artwork approval are separate, visible gates.
+  - BUG-014: the previously missing received-quote action is now the Accept ->
+    Pay path above.
+Files: app/shared/phone.ts, app/shared/signup.ts, app/pages/sign-up.vue,
+app/pages/app/manager/clients/index.vue, app/shared/quote-flow.ts.
+Tests: tests/signup-payload.test.ts (formatted +254, 07xx, 01xx, lower-case
+email), tests/quote-flow.test.ts (gates).
+If the missing entries mean something narrower, those particular screens are
+the place to compare them.
+
+BUG-012 - speed picker
+Cause: speed options were rendered in server order and the manager page used a
+rounded local margin for the displayed client price, which could disagree with
+the server total when switching back to Standard.
+Files: app/shared/quote-flow.ts, app/pages/app/buyer/orders/[slug].vue,
+app/pages/app/manager/quotes/[slug].vue.
+Fix:
+  - orderSpeedOptions() always renders Standard, Faster (+50%), Fastest (+100%);
+  - prices are the server values and are never recomputed on the buyer page;
+  - switching a speed posts the tier and reloads the request, so returning to
+    Standard uses the server's Standard price again;
+  - the manager speed cards use the server markup_pct from the calculated
+    breakdown (22.8%), not the rounded slider label, so their displayed client
+    price matches the total.
+Tests: tests/quote-flow.test.ts
+  - order and surcharge labels are fixed;
+  - returning to Standard keeps Standard's server price below Fastest.
+Screens: buyer speed cards in all buyer quote states.
+
+MANAGER SIDE - prepare, send, send-twice, revise-and-resend
+Files: app/pages/app/manager/quotes/[slug].vue, app/shared/quote-flow.ts.
+Fix:
+  - the production option list is the mini calculator: choose printer, itemised
+    cost lines, production cost, margin, Printy fee and client total;
+  - Prepare quote persists the server calculation and refreshes the row;
+  - Send to client requires a prepared response and uses the selected speed;
+  - after a successful send the form is replaced by a locked sent state, so a
+    second accidental click cannot send again;
+  - a sent-but-not-accepted quote has one Revise quote action. Revising reopens
+    the same calculator and the button becomes "Resend revised quote";
+  - once the client accepts, the quote is permanently locked with no revise
+    action.
+Tests: tests/quote-flow.test.ts covers first send, locked repeated send,
+revise-and-resend and accepted lock.
+
+TESTS, TYPECHECK, BUILD
+- npm test: 5 files / 51 tests passed (qa-frontend-quote-tests.log).
+- npx nuxt typecheck: exit 0 (qa-typecheck-quote.log).
+- npm run build: exit 0 (qa-build-quote.log).
+- Playwright walkthrough at 1440 and 390: 16 screens, every desk check logged
+  scrollWidth == clientWidth at 390 (qa-artifacts/quote-pay-flow/
+  playwright-walkthrough.log).
+
+SCREENSHOTS
+qa-artifacts/quote-pay-flow/walkthrough/
+  buyer-quote-received-{desktop,mobile-390}.png
+  buyer-quote-price-updated-{desktop,mobile-390}.png
+  buyer-quote-waiting-artwork-{desktop,mobile-390}.png
+  buyer-quote-ready-{desktop,mobile-390}.png
+  buyer-quote-paid-{desktop,mobile-390}.png
+  manager-quote-prepare-{desktop,mobile-390}.png
+  manager-quote-artwork-approval-{desktop,mobile-390}.png
+  manager-quote-sent-{desktop,mobile-390}.png
+Assets are mocked in qa-artifacts/quote-pay-flow/qa-screenshots.mjs; no live
+money or real M-Pesa request was made.
+
+WALKTHROUGH
+Buyer: Orders -> received quote -> review manager's price and speed -> add or
+claim artwork -> acknowledge a changed price -> Accept quote -> wait for manager
+artwork approval -> pay with M-Pesa -> see receipt. Every disabled action states
+why it is disabled.
+Manager: Quotes -> open request -> confirm delivery and artwork -> choose printer
+option -> calculate margin/fee/total -> Prepare quote -> Send to client -> sent
+state is locked -> Revise quote if the client has not accepted -> resend.

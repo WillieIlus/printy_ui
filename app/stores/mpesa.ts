@@ -25,6 +25,7 @@ export type MpesaCheckoutPhase =
   | 'failed'
   | 'cancelled'
   | 'needs_review'
+  | 'timeout'
   | 'error'
 
 interface MpesaPaymentRead {
@@ -47,15 +48,18 @@ type PaymentSource = 'mpesa_payments' | 'canonical'
 
 export const MPESA_POLL_INTERVAL_MS = 3000
 export const MPESA_MAX_CONSECUTIVE_POLL_ERRORS = 3
+export const MPESA_TIMEOUT_MS = 90_000
 
 let tickerTimer: number | null = null
 let pollTimer: number | null = null
+let timeoutTimer: number | null = null
 
 export const useMpesaStore = defineStore('mpesa', {
   state: () => ({
     phase: null as MpesaCheckoutPhase | null,
     paymentId: null as number | null,
     receipt: '' as string,
+    resultDesc: '' as string,
     seconds: 0 as number,
     errorMessage: '' as string,
     consecutivePollErrors: 0,
@@ -68,7 +72,8 @@ export const useMpesaStore = defineStore('mpesa', {
         state.phase === 'paid' ||
         state.phase === 'failed' ||
         state.phase === 'cancelled' ||
-        state.phase === 'needs_review'
+        state.phase === 'needs_review' ||
+        state.phase === 'timeout'
       )
     },
   },
@@ -78,6 +83,7 @@ export const useMpesaStore = defineStore('mpesa', {
       this.phase = null
       this.paymentId = null
       this.receipt = ''
+      this.resultDesc = ''
       this.seconds = 0
       this.errorMessage = ''
       this.consecutivePollErrors = 0
@@ -94,6 +100,7 @@ export const useMpesaStore = defineStore('mpesa', {
       this.stop()
       this.paymentId = null
       this.receipt = ''
+      this.resultDesc = ''
       this.seconds = 0
       this.errorMessage = ''
       this.consecutivePollErrors = 0
@@ -206,15 +213,18 @@ export const useMpesaStore = defineStore('mpesa', {
         case 'paid':
           this.phase = 'paid'
           this.receipt = payment.mpesa_receipt_number || this.receipt
+          this.resultDesc = payment.result_desc || this.resultDesc
           this.stop()
           break
         case 'failed':
           this.phase = 'failed'
+          this.resultDesc = payment.result_desc || this.resultDesc
           this.stop()
           break
         case 'cancelled':
         case 'expired':
           this.phase = 'cancelled'
+          this.resultDesc = payment.result_desc || this.resultDesc
           this.stop()
           break
         case 'needs_review':
@@ -245,11 +255,22 @@ export const useMpesaStore = defineStore('mpesa', {
       pollTimer = window.setInterval(() => {
         this.poll()
       }, MPESA_POLL_INTERVAL_MS)
+      timeoutTimer = window.setTimeout(() => {
+        if (this.phase === 'initiated' || this.phase === 'pending') {
+          this.stop()
+          this.phase = 'timeout'
+          this.errorMessage = 'M-Pesa has not confirmed the payment yet. Check your messages before retrying.'
+        }
+      }, MPESA_TIMEOUT_MS)
     },
     stopPolling() {
       if (pollTimer != null) {
         window.clearInterval(pollTimer)
         pollTimer = null
+      }
+      if (timeoutTimer != null) {
+        window.clearTimeout(timeoutTimer)
+        timeoutTimer = null
       }
       this.polling = false
     },

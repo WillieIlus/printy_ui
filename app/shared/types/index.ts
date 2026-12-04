@@ -321,6 +321,34 @@ export interface BuyerDeliverySummary {
   address: string
 }
 
+export interface QuoteArtworkFile {
+  id: number
+  name: string
+  download_url?: string | null
+  uploaded_at?: string | null
+  [key: string]: unknown
+}
+
+export interface QuoteArtworkReview {
+  state: 'pending' | 'approved' | 'changes_requested' | string
+  file_id?: number | null
+  file_name?: string
+  note?: string
+  reviewed_at?: string | null
+  reviewed_by?: number | null
+}
+
+export interface QuoteRequestArtwork {
+  state: 'missing' | 'uploaded' | 'with_manager' | string
+  reference: string
+  files: QuoteArtworkFile[]
+  declared_at?: string | null
+  message?: string
+  review: QuoteArtworkReview
+  approved: boolean
+  payment_block_reason: string | null
+}
+
 export interface QuoteRequestSummary {
   id: number
   request_reference: string
@@ -341,8 +369,11 @@ export interface QuoteRequestSummary {
   source_draft_reference?: string | null
   request_snapshot?: Record<string, unknown> | null
   holder?: string
+  delivery_preference?: string
+  delivery_address?: string
   spec_summary?: BuyerSpecSummaryRow[]
   delivery?: BuyerDeliverySummary | null
+  artwork?: QuoteRequestArtwork | null
   latest_response?: QuoteLatestResponse | null
   responses_count?: number
   attachments?: unknown[]
@@ -414,6 +445,8 @@ export interface ClientQuoteResponse extends ServerListMeta {
   date_updated_new?: string | null
   date_acknowledged_at?: string | null
   due_date?: string | null
+  speed?: QuoteLatestResponse['speed']
+  speed_options?: QuoteSpeedOption[]
   created_at: string
   updated_at: string
 }
@@ -978,6 +1011,9 @@ export interface ManagerQuoteArtwork {
   files: ManagerQuoteArtworkFile[]
   declared_at?: string | null
   message?: string
+  review?: QuoteArtworkReview | null
+  approved?: boolean
+  payment_block_reason?: string | null
 }
 
 export interface ManagerQuoteRow extends ServerListMeta {

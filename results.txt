@@ -1476,3 +1476,209 @@ BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
    browser double-clicks only.
 8. BUG-022 email and notification text names "Verified Print Partner" /
    "Printy" instead of the manager.
+
+
+====================================================================
+FRONTEND FIXES, BATCH 3: PRODUCTION -> HANDOVER -> COMPLETION -> PAYOUT
+====================================================================
+Date: 4 December 2026
+Branch: arena/18f266f9-printy-ui (batch 1 = ab35a7c, batch 2 = 4af1b47).
+This Arena session is locked to that branch, so batch 3 is new commits on top
+of it (bf9e87f, a26140a, plus this report).
+Scope: printy_ui only. printy_api was read and run locally and never changed.
+No models, migrations or design tokens were touched.
+
+What was missing from the brief
+  - law.txt: still not on this machine. The rules come from the backend's
+    "law 7.x" docstrings and from running the endpoints (handover.py,
+    delivery_services.py, printer_workflow.py, timing.py, listing.py,
+    artwork_workflow.py, mvp_rate_card.py, rate_card_resolver.py).
+
+New shared rules (one place each, all unit-tested)
+  - app/shared/handover.ts     code shape 4-12 letters/digits (same
+    normalisation as the server), DISPATCHABLE_STATUSES
+    (in_production|finishing|ready), handover action codes, server error copy
+    ("N attempt(s) left", locked).
+  - app/shared/job-progress.ts formatMinutes, the 7 buyer stages with recorded
+    times, law 7.5 section order and grouping, jobDisplayTitle (never the
+    quote boilerplate).
+  - app/shared/job-guards.ts   which manager artwork actions the API accepts.
+  - app/shared/printer-stage.ts QC checklist, ticks saved per assignment on
+    the device, proof status labels, "QC needs a proof".
+  - app/shared/settlement.ts   read-only labels for /settlement/ (no maths).
+  - app/shared/rate-card.ts    strict prices, input-only rate-card bodies.
+  - components: job/HandoverCodeForm.vue, job/PayoutStatusCard.vue.
+
+--------------------------------------------------------------------
+ITEM 1 - BUG-006 handover code (blocker) + BUG-026            FIXED
+--------------------------------------------------------------------
+Cause
+  The backend requires handover_code on mark-delivered and on the buyer's
+  delivery/confirm, but no screen had a code field. The printer page offered
+  "Mark completed" (POST /job-assignments/<id>/mark-completed/ returns 400).
+  The manager page showed a one-tap "Mark delivered" at status "assigned".
+  The buyer page counted "delivered" as completed, so the buyer was never
+  asked to confirm.
+Fix
+  - Printer: when every printer step is done (printer_action.kind == 'none',
+    confirmed in printer_workflow.py) and the job is dispatchable, a "Hand
+    over the parcel" card asks for the code (with a suggested code) and calls
+    mark-delivered. The dead mark-completed button is gone. Afterwards the
+    page reads "Dispatched. Waiting for the client."
+  - Manager: coordinate_delivery / mark_dispatched open the same form; the
+    code is sent with POST /actions/next/. The separate dispatch card shows
+    only at in_production|finishing|ready. "Delivered" now reads "Dispatched ·
+    waiting for the client", not Completed.
+  - Buyer: at "delivered" a "Got your print?" card takes the code and calls
+    delivery/confirm. A wrong code shows the server's sentence with the
+    attempts left; a locked job says to contact support. On success: "Your
+    job is complete."
+  - Handover actions are never rendered as bare buttons (isOneTapAction /
+    needsHandoverForm in job-actions.ts).
+
+--------------------------------------------------------------------
+ITEM 2 - printer artwork check + QC (BUG-028)                 FIXED
+--------------------------------------------------------------------
+Cause
+  QC could pass with no proof, the ticks reset on every reload, and the proof
+  status stayed "none" after an upload because the page never re-read the
+  assignment (JobWorkspaceResources also received the assignment id instead
+  of the managed job id).
+Fix
+  - "Artwork checked" needs a tick ("I opened the artwork. Size, bleed and
+    resolution are print-ready."). If the file is not in Printy, "I have the
+    artwork" sends artwork/workflow printer_acknowledge.
+  - "QC passed" needs all five ticks AND a usable proof. Without one, the
+    button reads "Upload a production proof before passing QC."
+  - Ticks persist per assignment in localStorage (printy.printer.qc.v1) and
+    are cleared once QC passes.
+  - The resources panel gets the managed job id and refreshes the assignment
+    after an upload. It now sits on the dark surface it is styled for (it was
+    unreadable on the light card; see 03 vs 04).
+
+--------------------------------------------------------------------
+ITEM 3 - live "What a job will cost" + BUG-030 + BUG-016      FIXED
+--------------------------------------------------------------------
+Cause
+  - The example only changed after Save. Worse, the page sent the resolved
+    per-row prices (total_one_side etc.) back to the server, and
+    _legacy_override in rate_card_resolver.py then locked those old values:
+    a one-side price of 15 and of 12 both gave a print line of 375.
+  - Prices went through Number(): "1e3" became 1000, "abc" became 0, and -5
+    was accepted.
+  - BUG-016: going live (onboarding-complete) re-saves the card and bumps its
+    version, but the page kept the old version, so the next Save was a 409.
+Fix
+  - Every edit triggers a 350 ms debounced POST to
+    /for-shops/rate-card/public-preview/ with inputs only
+    (RESOLVED_PAPER_FIELDS stripped). Stale replies are dropped. The status
+    reads Updating… / Up to date / "Fix the highlighted price to update".
+    Live: 20 -> KSh 925 and 15 -> KSh 875, matching the API.
+  - Strict money parsing with an inline sentence per field; nothing is sent
+    while a field is invalid.
+  - The version returned by go-live is kept. A real 409 reloads the latest
+    prices and says why.
+
+--------------------------------------------------------------------
+ITEM 4 - law 7.5 lists + BUG-027 titles                       FIXED
+--------------------------------------------------------------------
+  - Printer, manager and buyer lists use the server's section, order,
+    needs_attention and muted (New, Paid, In progress, Finished, Completed
+    and paid). Only rows that need the viewer are bold; muted rows are grey
+    and always last.
+  - Titles: assignment.title is null and job titles carry the quote message
+    ("Your Print Manager has done the pricing for you..."). Now:
+    printer = spec summary; manager detail = canonical spec; manager list =
+    "Print job for <client>" (the list has no spec); buyer list = spec of the
+    source request; buyer detail = tracker title.
+
+--------------------------------------------------------------------
+ITEMS 5 + 6 - time taken                                      FIXED
+--------------------------------------------------------------------
+  - Printer: "Timeline to dispatch" table with planned / taken / finished per
+    step and the total from printer_workflow.time_taken_minutes.
+  - Buyer: the 7 tracker stages (law 7.12) with Started / Done / Took per
+    stage, elapsed time on the current stage, and "Time so far" or "Total
+    time".
+  - Public /track: per-stage "Took" / "So far" and the total from
+    stage_timeline.
+
+--------------------------------------------------------------------
+ITEM 7 - payouts (read only)                                   FIXED
+--------------------------------------------------------------------
+  After completion the printer and manager see GET /managed-jobs/<id>/settlement/
+  as returned: status label, "Your payout", Printy fee (manager), "Not paid out
+  yet", "Manual transfer by Printy" and the server message. The manager also
+  sees the detail split (client paid, production cost, printer payout, your
+  payout, Printy fee). Nothing is editable or computed. Before completion
+  there is no settlement request. The manager price label now reads "Gross
+  margin (before Printy fee)" (BUG-019). The printer desk stat "Paid out" is
+  renamed "Earned on completed jobs", because nothing is disbursed yet.
+
+--------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------
+New files: production-helpers (51), printer-job (15), manager-job (11),
+buyer-job (7), printer-rates (8), job-lists (4), track-time (1) = 97 tests
+(fixtures: tests/fixtures/production-flow.ts, shaped from live payloads).
+Before/after: with app/ checked out at 4af1b47 (the new helper modules left
+in place), 43 of the 97 fail and all 7 files report failures; the 54 that
+pass are mostly the pure-helper tests. All pass on the new code.
+`npx nuxi typecheck`: 0 errors.
+`npx vitest run`: Test Files 26 passed (26), Tests 284 passed (284).
+
+--------------------------------------------------------------------
+WALKTHROUGH (live: Nuxt dev :3010 -> Django :8000)
+--------------------------------------------------------------------
+Scripts: qa/batch3/walk1-3.mjs. Screenshots: qa/screenshots/batch3/
+(-d = 1440 px, -m = 390 px). Job 4 (QR-20261204-0005) went from paid to
+completed through the UI. The manager dispatched it to Kamau (assignment 2),
+then the printer ran accept -> artwork check -> printing.
+  01 printer list: sections in law order; spec titles; QC row bold, completed
+     row grey.
+  02 QC with 5 ticks, no proof: ticks survived a reload; QC disabled with
+     "Upload a production proof before passing QC."
+  03 proof uploaded in the UI -> "Proof uploaded · waiting for manager
+     review"; QC enabled. 04 the resources panel is readable.
+  05 QC passed and Ready for dispatch done in the UI -> "Hand over the
+     parcel" form. Total 2 min.
+  06 buyer: 7 stages with times, "Time so far 50 min", no receipt form yet.
+  07/08 manager: spec title, handover form for coordinate_delivery, no
+     artwork buttons, list without boilerplate.
+  09a "AB" -> "The handover code must have 4 to 12 letters or digits." (no
+     request). 09 "K7Q-2MX" -> "Dispatched. Waiting for the client."
+  10/11 buyer: "Got your print?"; WRONG1 -> "That handover code does not
+     match... 4 attempt(s) left."
+  12 k7q2mx -> "Your job is complete.", "Total time 51 min".
+  13 printer payout: Manual payout pending, Your payout KSh 610, Not paid out
+     yet.
+  14 manager: Your payout KSh 220, Printy fee KSh 146, split 976/610/610/
+     220/146.
+  15 buyer list: spec titles; completed rows last.
+  16/17 rates: "1e3" refused; 15 -> Up to date, KSh 875. Save at 18, then
+     save at 20: both "Your prices are saved.", no conflict.
+No page errors or console errors in any browser context.
+Data left behind: job 4 is completed, and the rate card is back at a one-side
+price of 20 (its version rose with the two saves).
+
+--------------------------------------------------------------------
+BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
+--------------------------------------------------------------------
+9.  complete_shop_rate_card_setup() re-saves the *resolved* paper_rows, so
+    going live can lock legacy per-row values (the same _legacy_override
+    issue the UI now avoids). It should save inputs only.
+10. QC is enforced only in the UI: /job-assignments/<id>/advance/ passes
+    quality_check with no proof file. The server should require one.
+11. List rows (/dashboard/partner/jobs/, /dashboard/client/jobs/) carry the
+    quote message as "title" and no spec. They should carry a spec title.
+    The UI works around it.
+12. The tracker job title ends in ", none" when finishing is none (trimmed in
+    the UI).
+13. stage_timeline on a completed job shows quote_accepted with completed_at
+    null and state "overdue".
+14. GET /managed-jobs/<id>/ and /job-assignments/<id>/ have no detail route
+    (404 HTML). Pages have to use the list or card endpoints.
+15. The card owner label is the literal "none" on completed jobs (the UI
+    shows "Nobody · done").
+16. QC ticks are device-local. If they must survive a device switch, the
+    server needs a checklist field on the assignment.

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, normalizeApiList } from '~/shared/api'
+import { handoverErrorMessage } from '~/shared/handover'
 import type {
   ArtworkWorkflow,
   ClientJobEventRecord,
@@ -208,12 +209,17 @@ export const useClientJobsStore = defineStore('clientJobs', {
         this.actingId = null
       }
     },
-    async confirmCompletion(jobId: number, note = '') {
+    /**
+     * "I received it" (QA BUG-006): the buyer types the handover code from the
+     * parcel. delivered → completed. A wrong code keeps the job delivered and
+     * the server's message says how many tries are left.
+     */
+    async confirmCompletion(jobId: number, handoverCode = '', note = '') {
       const { api } = useApi()
       this.actingId = jobId
       this.error = ''
       try {
-        const updated = await api<ClientJobRecord>(API.managedJobs.confirmCompletion(jobId), { method: 'POST', body: { note } })
+        const updated = await api<ClientJobRecord>(API.managedJobs.confirmCompletion(jobId), { method: 'POST', body: { handover_code: handoverCode, note } })
         const job = this.jobs.find((item) => item.id === jobId)
         if (job) {
           job.status = updated?.status ?? 'completed'
@@ -221,7 +227,7 @@ export const useClientJobsStore = defineStore('clientJobs', {
         }
         return true
       } catch (error) {
-        this.error = getApiErrorMessage(error, "We couldn't confirm completion for this order.")
+        this.error = handoverErrorMessage(error, "We couldn't confirm completion for this order.")
         return false
       } finally {
         this.actingId = null

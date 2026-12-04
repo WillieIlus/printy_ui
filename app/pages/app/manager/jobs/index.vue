@@ -8,6 +8,7 @@ import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
+import { jobDisplayTitle, orderBySection, type SpecSummaryLike } from '~/shared/job-progress'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -25,7 +26,13 @@ function statusOf(job: ManagerJobRow): string {
   return String(job.status || '').toLowerCase()
 }
 
+const SERVER_SECTION: Record<string, Group> = { new: 'new', paid: 'paid', in_progress: 'progress', finished: 'finished', completed: 'completed' }
+
+/** Batch 3 item 4 (law 7.5): the server's section wins; status is only a fallback. */
 function groupOf(job: ManagerJobRow): Group {
+  const server = SERVER_SECTION[String(job.section || '')]
+  if (server) return server
+  if (job.muted) return 'completed'
   const status = statusOf(job)
   if (status === 'completed') return 'completed'
   if (status === 'delivered') return 'finished'
@@ -39,7 +46,15 @@ function late(job: ManagerJobRow): boolean {
 }
 
 function needsAction(job: ManagerJobRow): boolean {
-  return Boolean(job.next_step?.is_mine) && groupOf(job) !== 'completed'
+  if (groupOf(job) === 'completed' || job.muted) return false
+  if (typeof job.needs_attention === 'boolean') return job.needs_attention || Boolean(job.next_step?.is_mine)
+  return Boolean(job.next_step?.is_mine)
+}
+
+function rowTitle(job: ManagerJobRow): string {
+  // List rows carry no spec yet (backend follow-up), so fall back to the client.
+  const spec = (job.canonical as { spec_summary?: SpecSummaryLike } | null | undefined)?.spec_summary ?? null
+  return jobDisplayTitle(job.title, spec, job.client_name ? `Print job for ${job.client_name}` : 'Print job')
 }
 
 function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
@@ -63,7 +78,7 @@ function amount(job: ManagerJobRow): string {
 
 const searched = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return manager.jobs.filter((job) => {
+  return orderBySection(manager.jobs).filter((job) => {
     if (!needle) return true
     return `${job.code || ''} ${job.title} ${job.client_name || ''}`.toLowerCase().includes(needle)
   })
@@ -117,7 +132,7 @@ onMounted(() => { manager.fetchJobs() })
             v-for="job in filtered.filter(item => groupOf(item) === group.key)"
             :key="job.id"
             :href="`/app/manager/jobs/${job.id}`"
-            :title="job.title || 'Print job'"
+            :title="rowTitle(job)"
             :code="job.code || job.job_reference || job.reference"
             :counterpart="`Client ${job.client_name || '—'}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
             :sub-state="job.next_step?.stage_label || job.status"
@@ -127,7 +142,7 @@ onMounted(() => { manager.fetchJobs() })
             :due-label="dueLabel(job)"
             :amount="amount(job)"
             :needs-action="needsAction(job)"
-            :completed="groupOf(job) === 'completed'"
+            :completed="groupOf(job) === 'completed' || Boolean(job.muted)"
             :late="late(job)"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No jobs here.</DesignEmptyNote>

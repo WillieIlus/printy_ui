@@ -12,7 +12,12 @@ import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
-import { isPerformableAction, performJobAction } from '~/shared/job-actions'
+import { isOneTapAction, needsHandoverForm, performJobAction } from '~/shared/job-actions'
+import { canMarkDispatched, handoverErrorMessage, HANDOVER_COMPLETE_MESSAGE } from '~/shared/handover'
+import { artworkActions } from '~/shared/job-guards'
+import { jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
+import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
+import PayoutStatusCard from '~/components/job/PayoutStatusCard.vue'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
@@ -43,9 +48,29 @@ const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
 const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
 const late = computed(() => Boolean(job.value?.is_late || job.value?.timing?.is_late || workflow.value?.is_late))
-const completed = computed(() => Boolean(workflow.value?.completed) || ['completed', 'delivered'].includes(String(job.value?.status || '').toLowerCase()))
+// "Delivered" waits for the client's handover code; it is not complete (BUG-006).
+const completed = computed(() => {
+  const status = String(job.value?.status || '').toLowerCase()
+  return status === 'completed' || (Boolean(workflow.value?.completed) && status !== 'delivered')
+})
 const nextCode = computed(() => workflow.value?.next_action?.code || jobCard.value?.next_action?.code || '')
-const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isPerformableAction(nextCode.value)))
+const nextParams = computed(() => (workflow.value?.next_action?.params || jobCard.value?.next_action?.params || null) as Record<string, unknown> | null)
+// QA BUG-006: handover actions need the code form, never a bare tap.
+const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isOneTapAction(nextCode.value, nextParams.value)))
+const handoverAction = computed(() => Boolean(workflow.value?.is_action_needed && needsHandoverForm(nextCode.value, nextParams.value)))
+const handoverError = ref('')
+const jobStatus = computed(() => String(job.value?.status || '').toLowerCase())
+const fullyCompleted = computed(() => jobStatus.value === 'completed')
+// QA BUG-026: only offer dispatch where the server accepts it.
+const canDispatchParcel = computed(() => canMarkDispatched(jobStatus.value) && !handoverAction.value)
+// QA BUG-025: only the artwork actions the backend would accept right now.
+const artwork = computed(() => artworkActions({
+  status: jobStatus.value,
+  artworkUploaded: Boolean(job.value?.artwork_uploaded),
+  workflow: job.value?.artwork_workflow ?? null,
+  confirmationState: job.value?.artwork_confirmation?.state ?? '',
+}))
+const title = computed(() => jobDisplayTitle(job.value?.title || jobCard.value?.title, (manager.activeJobCanonical?.spec_summary ?? null) as SpecSummaryLike | null))
 const canDispatch = computed(() => Boolean(job.value?.payment_confirmed && (!job.value?.dispatched_at || job.value?.assignment_status === 'reassignment_required')))
 const artworkWorkflow = computed(() => job.value?.artwork_workflow ?? null)
 
@@ -56,12 +81,9 @@ function readPrice(key: string): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
-const settlementRows = computed(() => {
+const settlementSplit = computed(() => {
   const settlement = manager.activeJobSettlement
-  if (!settlement || typeof settlement !== 'object') return []
-  return Object.entries(settlement)
-    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
-    .map(([key, value]) => ({ key: key.replace(/[_-]/g, ' '), value: String(value) }))
+  return settlement && typeof settlement === 'object' ? settlement as Record<string, unknown> : null
 })
 
 function dateLabel(value: string | null | undefined) {
@@ -93,6 +115,23 @@ async function load() {
     actionError.value = getApiErrorMessage(caught, "We couldn't load this job card.")
   } finally {
     loading.value = false
+  }
+}
+
+async function performWithHandover(code: string) {
+  if (!handoverAction.value || !id.value) return
+  busy.value = true
+  handoverError.value = ''
+  actionError.value = ''
+  try {
+    const result = await performJobAction(api, id.value, nextCode.value, { handover_code: code })
+    if (result.card) card.value = result.card
+    actionNote.value = result.message === HANDOVER_COMPLETE_MESSAGE ? result.message : 'Marked dispatched. The client completes the job with the handover code.'
+    await load()
+  } catch (caught) {
+    handoverError.value = handoverErrorMessage(caught, 'We could not mark this job dispatched.')
+  } finally {
+    busy.value = false
   }
 }
 
@@ -154,14 +193,18 @@ async function requestArtworkConfirmation() {
   }
 }
 
-async function markDelivered() {
-  if (!id.value) return
+async function markDelivered(code: string) {
+  if (!id.value || !canDispatchParcel.value) return
   busy.value = true
   actionError.value = ''
+  handoverError.value = ''
   try {
-    const result = await manager.markDelivered(id.value)
-    if (!result) actionError.value = manager.error
-    else await load()
+    const result = await manager.markDelivered(id.value, code)
+    if (!result) handoverError.value = manager.error
+    else {
+      actionNote.value = 'Marked dispatched. The client completes the job with the handover code.'
+      await load()
+    }
   } finally {
     busy.value = false
   }
@@ -186,10 +229,10 @@ onMounted(load)
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <DesignSectionLabel>Job card</DesignSectionLabel>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ title }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <DesignStatusPill :kind="late ? 'red' : completed ? 'gray' : 'role'" :icon="late ? 'warn' : completed ? 'check' : 'gauge'">
-                {{ late ? 'Running late' : completed ? 'Completed' : job?.next_step?.stage_label || job?.status }}
+                {{ late ? 'Running late' : completed ? 'Completed' : jobStatus === 'delivered' ? 'Dispatched · waiting for the client' : job?.next_step?.stage_label || job?.status }}
               </DesignStatusPill>
               <span class="text-sm font-bold tabular-nums tracking-wide">{{ job?.code || jobCard?.code || job?.job_reference }}</span>
             </div>
@@ -219,6 +262,7 @@ onMounted(load)
         >
           <div class="flex flex-col gap-4">
             <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
+            <HandoverCodeForm v-if="handoverAction" mode="dispatch" tone="dark" :busy="busy" :error="handoverError" :submit-label="workflow?.next_action?.label || 'Mark dispatched'" @submit="performWithHandover" />
             <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="manager" :action-code="nextCode" @updated="load" />
           </div>
         </JobDetailTimeline>
@@ -245,12 +289,13 @@ onMounted(load)
         <DesignSectionLabel>Artwork</DesignSectionLabel>
         <p class="mt-2 text-sm text-ink-2">{{ job?.artwork_status_label || (job?.artwork_uploaded ? 'Artwork uploaded' : 'No artwork yet') }}</p>
         <p v-if="artworkWorkflow?.stage_owner" class="mt-1 text-xs text-ink-2">Owner: {{ artworkWorkflow.stage_owner }}</p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <DesignButton tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_accept')">Accept artwork</DesignButton>
-          <DesignButton tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_holds')">I hold the artwork</DesignButton>
-          <DesignButton tone="ghost" size="sm" :disabled="busy" @click="artworkAction('manager_decline')">Request a fix</DesignButton>
-          <DesignButton tone="ghost" size="sm" :disabled="busy" @click="requestArtworkConfirmation">Ask client to confirm</DesignButton>
+        <div v-if="artwork.any" class="mt-3 flex flex-wrap gap-2" data-testid="artwork-actions">
+          <DesignButton v-if="artwork.acceptClaim" tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_accept')">Accept artwork</DesignButton>
+          <DesignButton v-if="artwork.holds" tone="outline" size="sm" :disabled="busy" @click="artworkAction('manager_holds')">I hold the artwork</DesignButton>
+          <DesignButton v-if="artwork.declineClaim" tone="ghost" size="sm" :disabled="busy" @click="artworkAction('manager_decline')">Request a fix</DesignButton>
+          <DesignButton v-if="artwork.askClient" tone="ghost" size="sm" :disabled="busy" @click="requestArtworkConfirmation">Ask client to confirm</DesignButton>
         </div>
+        <p v-else class="mt-2 text-xs text-ink-2" data-testid="artwork-no-actions">No artwork action needed at this stage.</p>
       </DesignCard>
 
       <section class="rounded-2xl border border-line bg-card">
@@ -261,7 +306,7 @@ onMounted(load)
         <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm">
           <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : '—' }}</span></p>
           <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
-          <p v-if="readPrice('gross_margin')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Gross margin</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('gross_margin')) }}</span></p>
+          <p v-if="readPrice('gross_margin')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Gross margin (before Printy fee)</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('gross_margin')) }}</span></p>
           <p v-if="readPrice('margin_percent')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Margin %</span><span class="font-semibold tabular-nums">{{ readPrice('margin_percent') }}%</span></p>
           <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ job?.payment_confirmed ? 'Paid · held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>
         </div>
@@ -298,19 +343,13 @@ onMounted(load)
         </div>
       </section>
 
-      <DesignCard v-if="settlementRows.length" class="p-5">
-        <DesignSectionLabel>Settlement</DesignSectionLabel>
-        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <div v-for="row in settlementRows" :key="row.key" class="flex justify-between gap-3">
-            <dt class="capitalize text-ink-2">{{ row.key }}</dt>
-            <dd class="font-semibold tabular-nums">{{ row.value }}</dd>
-          </div>
-        </dl>
+      <DesignCard v-if="canDispatchParcel" class="p-5" data-testid="manager-dispatch">
+        <DesignSectionLabel>Dispatch</DesignSectionLabel>
+        <p class="mt-1 text-sm text-ink-2">Use this when the parcel leaves the printer. The printer can also do this from their desk.</p>
+        <div class="mt-3"><HandoverCodeForm mode="dispatch" :busy="busy" :error="handoverError" @submit="markDelivered" /></div>
       </DesignCard>
 
-      <div v-if="!completed" class="flex flex-wrap gap-2">
-        <DesignButton tone="outline" size="sm" :disabled="busy" @click="markDelivered">Mark delivered</DesignButton>
-      </div>
+      <PayoutStatusCard v-if="id" :job-id="id" :completed="fullyCompleted" :split="settlementSplit" />
     </div>
   </div>
 </template>

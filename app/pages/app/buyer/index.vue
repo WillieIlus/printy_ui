@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
+import { orderBySection } from '~/shared/job-progress'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -29,6 +30,9 @@ interface OrderRow {
   completed: boolean
   late: boolean
   group: 'needs' | 'progress' | 'quotes' | 'completed'
+  /** Law 7.5 section from the server (quotes count as "new"). */
+  section: string
+  muted: boolean
 }
 
 const clientJobs = useClientJobsStore()
@@ -57,6 +61,7 @@ function jobCode(job: ClientJobRecord): string {
 }
 
 function jobCompleted(job: ClientJobRecord): boolean {
+  if (job.muted || job.section === 'completed') return true
   const status = String(job.status || '').toLowerCase()
   return status === 'completed' || status === 'delivered' || Boolean(job.next_step?.completed)
 }
@@ -67,6 +72,7 @@ function jobLate(job: ClientJobRecord): boolean {
 
 function jobNeedsAction(job: ClientJobRecord): boolean {
   if (jobCompleted(job)) return false
+  if (job.needs_attention === true) return true
   if (job.next_step) return Boolean(job.next_step.is_mine || job.next_step.owner_role === 'buyer')
   return false
 }
@@ -112,6 +118,8 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     completed,
     late,
     group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
+    section: String(job.section || (completed ? 'completed' : 'in_progress')),
+    muted: completed,
   }
 }
 
@@ -139,6 +147,8 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     completed: false,
     late: false,
     group: placement.group,
+    section: 'new',
+    muted: false,
   }
 }
 
@@ -152,9 +162,10 @@ const allRows = computed<OrderRow[]>(() => [
     .filter((row): row is OrderRow => Boolean(row)),
 ])
 
+// Batch 3 item 4: law 7.5 section order; completed (muted) rows always last.
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return allRows.value
+  return orderBySection(allRows.value)
     .filter(row => !needle || `${row.title} ${row.code} ${row.counterpart}`.toLowerCase().includes(needle))
     .filter((row) => {
       if (filter.value === 'All') return true

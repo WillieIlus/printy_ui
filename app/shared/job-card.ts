@@ -44,7 +44,7 @@ export interface JobWorkflow {
   cancelled: boolean
   disputed: boolean
   owner: { role: string; label: string }
-  next_action: { code: string; label: string; target?: string | null; actor: string }
+  next_action: { code: string; label: string; target?: string | null; actor: string; params?: Record<string, unknown> }
   is_action_needed: boolean
   due_at: string | null
   is_late: boolean
@@ -101,4 +101,6 @@ export interface JobCardPerformResponse {
   code: string
   idempotent?: boolean
   card: JobCardEnvelope
+  /** "Your job is complete." after a successful confirm_delivery. */
+  message?: string
 }

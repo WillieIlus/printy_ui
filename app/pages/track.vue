@@ -7,6 +7,7 @@ import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import type { TrackedJobRecord } from '~/shared/types'
+import { formatMinutes } from '~/shared/job-progress'
 
 definePageMeta({ layout: 'default' })
 useHead({ title: 'Track a job' })
@@ -20,6 +21,12 @@ const result = ref<TrackedJobRecord | null>(null)
 const showTimeline = ref(false)
 
 const stages = computed(() => result.value?.timeline?.stages ?? [])
+// Batch 3 item 5: recorded time per stage and in total (law 7.6 timeline).
+const totalTaken = computed(() => formatMinutes(result.value?.timeline?.total_taken_minutes))
+function taken(stage: { state?: string, time_taken_minutes?: number | null }): string {
+  if (!stage.state || stage.state === 'pending') return ''
+  return formatMinutes(stage.time_taken_minutes)
+}
 const isLate = computed(() => Boolean(result.value?.is_late || result.value?.timeline?.is_late))
 
 function dateLabel(value: string | null | undefined) {
@@ -79,10 +86,12 @@ async function track() {
       <p class="mt-1 text-sm text-ink-2">Last updated {{ dateLabel(result.estimated_ready) }}</p>
       <p v-if="result.next_action" class="mt-2 text-sm font-semibold">{{ result.next_action }}</p>
 
+      <p v-if="totalTaken" class="mt-3 text-sm" data-testid="track-total"><span class="text-ink-2">Time taken so far</span> <strong class="tabular-nums">{{ totalTaken }}</strong></p>
       <ol v-if="stages.length" class="mt-4 space-y-2">
         <li v-for="(stage, index) in stages" :key="stage.key" class="flex items-center gap-3 rounded-xl border px-3 py-2" :class="stage.state === 'current' ? 'border-role bg-role-soft/50' : 'border-line'">
           <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'completed' ? 'bg-delivered text-white' : stage.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">{{ index + 1 }}</span>
           <span class="font-semibold">{{ stage.label }}</span>
+          <span v-if="taken(stage)" class="text-xs tabular-nums text-ink-2" :data-testid="`track-taken-${stage.key}`">{{ stage.state === 'completed' ? 'Took' : 'So far' }} {{ taken(stage) }}</span>
           <span v-if="stage.state === 'current'" class="ml-auto text-xs font-semibold text-role-deep">Current</span>
         </li>
       </ol>

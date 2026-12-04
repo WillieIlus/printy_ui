@@ -2,6 +2,7 @@
 import type { ApiClient } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import type { JobCardPerformResponse } from '~/shared/job-card'
+import { requiresHandoverCode } from '~/shared/handover'
 
 /**
  * Codes the card endpoint can perform without extra UI state.
@@ -32,6 +33,20 @@ export function isDispatchAction(code?: string | null): boolean {
 
 export function isPerformableAction(code?: string | null): boolean {
   return Boolean(code && (PERFORMABLE_ACTION_CODES.has(code) || DISPATCH_ACTION_CODES.has(code)))
+}
+
+/**
+ * QA BUG-006: mark_dispatched / coordinate_delivery / confirm_delivery must
+ * carry `handover_code`, so they are never a bare one-tap button. The page
+ * shows the handover-code form for them instead.
+ */
+export function needsHandoverForm(code?: string | null, params?: Record<string, unknown> | null): boolean {
+  return Boolean(code && isPerformableAction(code) && requiresHandoverCode(code, params))
+}
+
+/** A performable action that needs no extra input (one tap). */
+export function isOneTapAction(code?: string | null, params?: Record<string, unknown> | null): boolean {
+  return isPerformableAction(code) && !needsHandoverForm(code, params)
 }
 
 export function performJobAction(

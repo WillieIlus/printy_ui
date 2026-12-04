@@ -10,9 +10,12 @@ import QuoteWorkflow from '~/components/buyer/QuoteWorkflow.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
-import { isPerformableAction, performJobAction } from '~/shared/job-actions'
+import { isOneTapAction, performJobAction } from '~/shared/job-actions'
+import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
+import { HANDOVER_COMPLETE_MESSAGE } from '~/shared/handover'
+import { buyerStageRows, buyerTotalMinutes, formatMinutes, stampLabel } from '~/shared/job-progress'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
-import type { ClientJobRecord, ClientQuoteResponse, QuoteRequestSummary } from '~/shared/types'
+import type { ClientJobRecord, ClientQuoteResponse, JobStageTimeline, QuoteRequestSummary, TrackedJob } from '~/shared/types'
 import { deliveryText, paymentStateLabel } from '~/shared/quote-flow'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
@@ -71,12 +74,35 @@ const workflow = computed(() => jobCard.value?.workflow ?? null)
 const stages = computed(() => workflow.value?.stages ?? [])
 const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
 const late = computed(() => Boolean(job.value?.timing?.is_late || workflow.value?.is_late))
-const completed = computed(() => Boolean(workflow.value?.completed) || ['completed', 'delivered'].includes(String(job.value?.status || '').toLowerCase()))
+// "Delivered" is not complete any more: the buyer still has to type the
+// handover code (QA BUG-006). Only "completed" is complete.
+const jobStatus = computed(() => String(job.value?.status || '').toLowerCase())
+const completed = computed(() => jobStatus.value === 'completed' || (Boolean(workflow.value?.completed) && jobStatus.value !== 'delivered'))
 const disputed = computed(() => Boolean(workflow.value?.disputed))
 const needsArtwork = computed(() => Boolean(job.value?.artwork_required && job.value?.artwork_missing))
 const artworkConfirmation = computed(() => job.value?.artwork_confirmation?.state === 'requested')
 const nextCode = computed(() => workflow.value?.next_action?.code || jobCard.value?.next_action?.code || '')
-const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isPerformableAction(nextCode.value)))
+const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isOneTapAction(nextCode.value)))
+
+/* ── batch 3 items 1, 5, 6: 7-stage tracker, times, "I received it" ───── */
+const tracked = ref<TrackedJob | null>(null)
+const trackedTimeline = ref<JobStageTimeline | null>(null)
+const receiptError = ref('')
+const receiptNote = ref('')
+const now = ref(new Date())
+const stageRows = computed(() => buyerStageRows(tracked.value?.stages, { now: now.value, completed: completed.value }))
+const buyerStages = computed(() => stageRows.value.map(row => ({
+  key: row.key,
+  label: row.label,
+  state: row.status === 'current' ? 'current' : row.status,
+  started_at: row.started_at,
+  completed_at: row.completed_at,
+  time_taken_minutes: row.time_taken_minutes,
+})))
+const currentStageKey = computed(() => stageRows.value.find(row => row.status === 'current')?.key || '')
+const totalTaken = computed(() => buyerTotalMinutes(stageRows.value, now.value))
+// The buyer confirms only after dispatch (status delivered).
+const canConfirmReceipt = computed(() => !completed.value && (jobStatus.value === 'delivered' || nextCode.value === 'confirm_delivery'))
 const total = computed(() => job.value?.pricing?.client_total || '')
 const paymentStatus = computed(() => String(job.value?.payment_status || ''))
 const canPay = computed(() => !completed.value && !job.value?.payment_confirmed && ['awaiting_payment', 'payment_pending', ''].includes(paymentStatus.value))
@@ -151,6 +177,7 @@ async function load() {
       job.value = null
     }
     if (!card.value && !job.value) error.value = 'This job is not available in your workspace.'
+    await loadTracked()
     const sourceRequestId = job.value?.quote_request_id
     if (sourceRequestId) {
       api<QuoteRequestSummary>(API.client.request(sourceRequestId))
@@ -161,6 +188,37 @@ async function load() {
     error.value = getApiErrorMessage(caught, "We couldn't load this job card.")
   } finally {
     loading.value = false
+  }
+}
+
+/** Law 7.12 tracker: the 7 buyer stages with their recorded timestamps. */
+async function loadTracked() {
+  if (!id.value) return
+  try {
+    const payload = await api<{ job?: TrackedJob, timeline?: JobStageTimeline }>(API.client.trackedJob(id.value))
+    tracked.value = payload?.job ?? null
+    trackedTimeline.value = payload?.timeline ?? null
+    now.value = new Date()
+  } catch {
+    // Unpaid jobs are not tracked yet; the card workflow below still shows.
+    tracked.value = null
+    trackedTimeline.value = null
+  }
+}
+
+async function confirmReceipt(code: string) {
+  if (!id.value || !canConfirmReceipt.value) return
+  busy.value = true
+  receiptError.value = ''
+  try {
+    const ok = await clientJobs.confirmCompletion(id.value, code)
+    if (!ok) receiptError.value = clientJobs.error
+    else {
+      receiptNote.value = HANDOVER_COMPLETE_MESSAGE
+      await load()
+    }
+  } finally {
+    busy.value = false
   }
 }
 
@@ -352,8 +410,40 @@ onMounted(load)
         <div v-if="needsArtwork" class="mt-4"><div class="rounded-xl border border-amber/40 bg-amber-soft p-3 text-sm text-ink">Your manager needs artwork before this job can move.</div></div>
         <div v-if="actionError" class="mt-4"><UiAlert>{{ actionError }}</UiAlert></div>
 
+        <div v-if="receiptNote" class="mt-4 rounded-xl border border-delivered/30 bg-delivered-soft px-4 py-3 text-sm font-semibold" role="status" data-testid="receipt-done">{{ receiptNote }}</div>
+
+        <!-- Batch 3 item 1: "I received it" with the handover code -->
+        <div v-if="canConfirmReceipt" class="mt-5 rounded-2xl bg-ink p-5 text-paper" data-testid="buyer-receipt">
+          <p class="text-lg font-bold">Got your print?</p>
+          <p class="mt-1 text-sm text-paper/70">Your job is on its way or has arrived. Confirm only when you have it in your hands.</p>
+          <div class="mt-4"><HandoverCodeForm mode="receive" tone="dark" :busy="busy" :error="receiptError" @submit="confirmReceipt" /></div>
+        </div>
+
+        <!-- Batch 3 item 6: the 7-stage buyer timeline with recorded times -->
+        <template v-if="tracked">
+          <div class="mt-5 flex flex-wrap items-baseline justify-between gap-2">
+            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your job, step by step</p>
+            <p v-if="totalTaken !== null" class="text-sm" data-testid="buyer-total"><span class="text-ink-2">{{ completed ? 'Total time' : 'Time so far' }}</span> <strong class="tabular-nums">{{ formatMinutes(totalTaken) }}</strong></p>
+          </div>
+          <JobDetailTimeline
+            class="mt-3"
+            data-testid="buyer-timeline"
+            :stages="buyerStages"
+            :current-key="currentStageKey"
+            :completed="completed"
+            viewer-role="buyer"
+            :note="canConfirmReceipt ? 'Action needed' : (tracked.stage_note || 'In progress')"
+            :owner="tracked.is_late ? 'Running late' : (tracked.due_at ? `Due ${stampLabel(tracked.due_at)}` : '')"
+            :active-title="tracked.stage_note || tracked.current_stage || ''"
+          >
+            <div class="flex flex-col gap-4">
+              <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</UiButton>
+              <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="buyer" :action-code="nextCode" @updated="load" />
+            </div>
+          </JobDetailTimeline>
+        </template>
         <JobDetailTimeline
-          v-if="workflow?.stages?.length"
+          v-else-if="workflow?.stages?.length"
           class="mt-5"
           :stages="workflow.stages"
           :current-key="workflow.current?.key || ''"
@@ -428,7 +518,7 @@ onMounted(load)
             <ChevronDown class="h-5 w-5 transition-transform" :class="open.Payment && 'rotate-180'" aria-hidden="true" />
           </button>
           <div v-if="open.Payment" class="border-t border-line px-5 py-4 text-sm">
-            <p v-if="job?.payment_confirmed" class="font-semibold text-delivered">{{ completed ? 'Paid. This job is complete.' : 'Paid. Printy holds the money until you confirm delivery.' }}</p>
+            <p v-if="job?.payment_confirmed" class="font-semibold text-delivered">{{ completed ? 'Paid. This job is complete.' : 'Paid. Printy holds the money until you confirm delivery with the handover code.' }}</p>
             <div v-else-if="canPay" class="flex flex-col gap-3">
               <p class="text-ink-2">Pay with M-Pesa. Printy holds the money in escrow.</p>
               <label class="block">

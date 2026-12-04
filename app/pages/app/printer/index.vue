@@ -11,6 +11,7 @@ import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import type { JobAssignment } from '~/shared/types'
+import { groupBySection, jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -19,10 +20,20 @@ const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
 
 const items = computed(() => printerJobs.items)
-const needs = computed(() => items.value.filter(item => String(item.status) !== 'completed' && item.printer_action?.kind && item.printer_action.kind !== 'none'))
-const inProduction = computed(() => items.value.filter(item => ['accepted', 'in_production', 'printing', 'finishing', 'ready'].includes(String(item.status).toLowerCase())))
-const dispatched = computed(() => items.value.filter(item => ['dispatched', 'delivered'].includes(String(item.status).toLowerCase())))
-const completed = computed(() => items.value.filter(item => String(item.status).toLowerCase() === 'completed'))
+/* Batch 3 item 4 (law 7.5): the server decides section, order, needs_attention
+ * and muted. We render its sections in law order and keep its row order. */
+const needs = computed(() => items.value.filter(item => needsYou(item)))
+const completed = computed(() => items.value.filter(item => isDone(item)))
+
+function isDone(item: JobAssignment): boolean {
+  return Boolean(item.muted) || String(item.status).toLowerCase() === 'completed'
+}
+
+function needsYou(item: JobAssignment): boolean {
+  if (isDone(item)) return false
+  if (typeof item.needs_attention === 'boolean') return item.needs_attention
+  return Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none')
+}
 
 const pendingPayout = computed(() => items.value
   .filter(item => String(item.status).toLowerCase() !== 'completed')
@@ -38,12 +49,11 @@ const setupMessage = computed(() => (shopReady.value
   ? 'Finish your price list — you are not visible to managers until it is saved and confirmed.'
   : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
-const groups = computed(() => [
-  { name: 'Needs you', items: needs.value },
-  { name: 'In production', items: inProduction.value },
-  { name: 'Dispatched, waiting for the client', items: dispatched.value },
-  { name: 'Completed', items: completed.value },
-])
+const groups = computed(() => groupBySection(items.value))
+
+function title(item: JobAssignment): string {
+  return jobDisplayTitle(item.title, (item.canonical?.spec_summary ?? null) as SpecSummaryLike | null)
+}
 
 function late(item: JobAssignment): boolean {
   return Boolean(item.timing?.is_late)
@@ -90,10 +100,10 @@ onMounted(async () => {
     </div>
 
     <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <DesignStat label="In queue" :value="String(items.filter(item => String(item.status) !== 'completed').length)" />
+      <DesignStat label="In queue" :value="String(items.filter(item => !isDone(item)).length)" />
       <DesignStat label="Needs you" :value="String(needs.length)" :amber="needs.length > 0" />
       <DesignStat label="Payouts pending" :value="formatKSh(pendingPayout)" />
-      <DesignStat label="Paid out" :value="formatKSh(paidOut)" />
+      <DesignStat label="Earned on completed jobs" :value="formatKSh(paidOut)" />
     </div>
 
     <p v-if="printerJobs.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ printerJobs.error }}</p>
@@ -102,27 +112,27 @@ onMounted(async () => {
     </div>
 
     <div v-else class="mt-8 flex flex-col gap-8">
-      <section v-for="group in groups" :key="group.name" :aria-label="group.name">
-        <DesignSectionLabel>{{ group.name }} · {{ group.items.length }}</DesignSectionLabel>
+      <section v-for="group in groups" :key="group.key" :aria-label="group.label" :data-section="group.key">
+        <DesignSectionLabel>{{ group.label }} · {{ group.items.length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="item in group.items"
             :key="item.id"
             :href="`/app/printer/jobs/${item.id}`"
-            :title="item.title || 'Print job'"
+            :title="title(item)"
             :code="code(item)"
             :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
-            :sub-state="item.production_stage_label || item.status"
-            :pill-kind="String(item.status).toLowerCase() === 'completed' ? 'gray' : late(item) ? 'red' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'amber' : 'role'"
-            :pill-icon="String(item.status).toLowerCase() === 'completed' ? 'check' : late(item) ? 'warn' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'clock' : 'gauge'"
-            :pill-label="late(item) ? 'Running late' : (item.printer_action?.label || item.production_stage_label || item.status)"
+            :sub-state="item.printer_workflow?.current_stage_label || item.production_stage_label || item.status"
+            :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : needsYou(item) ? 'amber' : 'role'"
+            :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : needsYou(item) ? 'clock' : 'gauge'"
+            :pill-label="isDone(item) ? (item.section_label || 'Completed') : late(item) ? 'Running late' : (item.printer_action?.kind !== 'none' && item.printer_action?.label) || item.production_stage_label || item.status"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
-            :needs-action="Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none' && String(item.status) !== 'completed')"
-            :completed="String(item.status).toLowerCase() === 'completed'"
+            :needs-action="needsYou(item)"
+            :completed="isDone(item)"
             :late="late(item)"
           />
-          <DesignEmptyNote v-if="!group.items.length">{{ group.name === 'Needs you' ? 'Floor is clear' : 'Nothing here.' }}</DesignEmptyNote>
+          <DesignEmptyNote v-if="!group.items.length">Nothing here.</DesignEmptyNote>
         </div>
       </section>
     </div>

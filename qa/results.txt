@@ -1,0 +1,390 @@
+PRINTY — END-TO-END QA BUG LOG (read-only investigation; no code/config/data-model changes)
+=====================================================================================
+Date: 2026-12-04   Tester: Arena agent (Playwright, headless Chromium 143)
+TARGET TESTED: LOCAL STACK — NOT https://printy.ke
+  printy.ke / api.printy.ke were unreachable from the sandbox (TLS handshake failure, curl 000).
+  - printy_ui  @ 347ddd8, production build (.output) served on :3001 behind a front-door proxy on :3000
+    (/api + /media -> Django; prod bundle's hard-coded https://api.printy.ke rewritten to the same origin).
+    SSR fetches to api.printy.ke rewritten to 127.0.0.1:8000 by a node preload (qa/ssr-rewrite.mjs).
+  - printy_api @ e38d2a0, Django 5.2 runserver :8000, embedded PostgreSQL, settings overlay qa_settings.py
+    (test-only: no X-Frame-Options, SameSite=None cookies so the admin can be framed in the preview).
+  - M-Pesa: MPESA_FORCE_STUB=1 (no Daraja calls, no real money). The stub does not auto-confirm; the
+    success callback was simulated by POSTing a Safaricom-shaped stkCallback to /api/payments/mpesa-callback/.
+  - E-mail: file backend (qa/sent_emails/). Viewports: desktop 1440x900 (-d), mobile 390x844 (-m).
+  - Screenshots: printy_ui/qa/screenshots/<name>.png   Raw logs: qa/logs/*.out, qa/logs/*.jsonl
+TEST ACCOUNTS (all created through the UI sign-up form):
+  buyer   wanjiku.qa@example.com     / Wanjiku#2026
+  printer kamau.print.qa@example.com / Kamau#2026x   (shop "Kamau Quick Prints")
+  manager otieno.mgr.qa@example.com  / Otieno#2026   (0722 000 111)
+WORKAROUNDS USED TO KEEP GOING (each one is itself logged as a bug below):
+  W1 E-mail confirmation done via POST /api/auth/confirm-email/ with the key from the e-mail (BUG-001).
+  W2 Manager approval set in the DB (manager_verified + manager_public_opt_in), exactly the fields the admin
+     toggle sets — the user could not log into the framed admin ("CSRF cookie not set") and approved skipping it.
+  W3 Quote prep/send done through the page's own endpoints (shop-options/prepare/send-to-client) (BUG-002).
+  W4 Buyer accept via POST /api/client/responses/1/accept/ (BUG-003).
+  W5 Artwork approve via POST /api/quote-requests/1/artwork/ {action:approve} (BUG-005).
+  W6 STK push via POST /api/payments/mpesa/stk-push/ {quote_id} + simulated stub callback (BUG-004).
+  W7 Dispatch + receipt via POST /api/managed-jobs/1/actions/next/ with handover_code (BUG-006).
+
+JOURNEY COVERAGE
+  A Signed-out visitor ............ DONE (jA)            D Manager .................. DONE (jD, jD2, jD3)
+  B Sign-up / sign-in x3 roles .... DONE (jB, jB2)       E Printer .................. DONE (jE1, jE1b, jE2, jE3, jE4)
+  C Buyer ......................... DONE (jC, jC2)       F Cross-role quote->delivered DONE (jF..jF5) — reached
+                                                           "Completed" on all 3 desks, but only with W3–W7.
+
+-------------------------------------------------------------------------------------
+BUG-001  BLOCKER   STAGE: Email verification
+ROLE: buyer, printer, manager   DEVICE: desktop + mobile
+STEPS: 1) Sign up (any role). 2) Open the link from the e-mail: /auth/confirm-email?key=<key>&email=<email>.
+EXPECTED: Account confirmed, user can sign in.
+ACTUAL: Page always says the link is "missing its key". No POST to /api/auth/confirm-email/ is made.
+        The same key POSTed directly to the API is accepted (so the key is valid).
+CONSOLE: none relevant.  REQUEST: no confirm request is sent.
+SCREENSHOT: B6-confirm-buyer-d.png, B6-confirm-printer-d.png
+SUSPECT: printy_ui nuxt.config.ts routeRules `'/auth/confirm-email': { prerender: true }` — prerendered HTML
+         reads route.query at build time (empty); app/pages/auth/[page].vue:34 and :85-97 (key read once, no
+         client-side re-read of the query). Every new account is blocked from signing in.
+
+BUG-002  BLOCKER   STAGE: Manager quote prep
+ROLE: manager   DEVICE: desktop + mobile
+STEPS: 1) Buyer requests a quote (QR-20261204-0001). 2) Manager opens /app/manager/quotes/1.
+EXPECTED: Printer options, margin slider, Calculate, Prepare quote, Send to client.
+ACTUAL: Green banner "This quote has been sent. Waiting on the client to accept." and the whole prep panel is
+        hidden. The quote board lists the new request under "REPLIED", "UNRESPONDED · 0". The manager cannot
+        quote ANY new request from the UI.
+API: GET /api/dashboard/partner/quotes/1/ -> {"status":"sent","raw_status":"submitted","status_label":"Sent"}
+SCREENSHOT: D3-quote-detail-d.png, D3a-send-before-prepare-d.png, D2-quotes-board-d.png, D6-quote-m.png
+SUSPECT: printy_api quotes/status_normalization.py:28 (QuoteStatus.SUBMITTED -> "sent", i.e. "sent to the
+         manager") collides with printy_ui app/pages/app/manager/quotes/[slug].vue:78-83 (SENT_STATUSES includes
+         'sent', used as "quote sent to client"), :400 (banner) and :428 (`<template v-if="!quoteSent">`).
+
+BUG-003  BLOCKER   STAGE: Quote sent/received
+ROLE: buyer   DEVICE: desktop + mobile
+STEPS: 1) Manager sends quote (KSh 798). 2) Buyer opens /app/buyer/orders/1?type=request.
+EXPECTED: Accept / Decline (and pay) controls.
+ACTUAL: Price shown ("LATEST PRICE KSh 798 · Sent") but the only controls are "Buyer Desk" and "← Back to orders".
+        There is no way to accept a quote anywhere in the UI.
+SCREENSHOT: C10-quote-received-no-accept-d.png
+SUSPECT: printy_ui app/pages/app/buyer/orders/[slug].vue:281-282 (TODO "accept/acknowledge actions … once a
+         response id is exposed"); app/stores/responses.ts:46-55 accept() is never imported by any page.
+
+BUG-004  BLOCKER   STAGE: Payment (M-Pesa)
+ROLE: buyer   DEVICE: desktop + mobile
+STEPS: Accept a quote (via API, W4) and try to pay.
+EXPECTED: "Pay with M-Pesa" for the accepted quote.
+ACTUAL: Accepting creates Payment #1 (pending) but NO managed job. Every UI pay button calls
+        mpesa.initiate(..., { managedJobId }) which only exists after payment, so there is nothing to pay from.
+        GET /api/client/jobs/ -> 404 (wrong path probed by me; the UI uses /dashboard/client/jobs/ which is empty).
+SCREENSHOT: C10-quote-received-no-accept-d.png
+SUSPECT: printy_ui app/pages/app/buyer/orders/[slug].vue:189-197 and app/components/workbench/
+         JobWorkspaceResources.vue:121 (managedJobId only); app/stores/mpesa.ts:102-116 (quoteId branch exists
+         but no caller).
+
+BUG-005  BLOCKER   STAGE: Artwork upload
+ROLE: manager (blocks buyer payment)   DEVICE: desktop
+STEPS: 1) Buyer uploads business-card-front.pdf with the request. 2) Manager opens the quote.
+EXPECTED: Manager can approve the uploaded file.
+ACTUAL: Only "FILE RECEIVED · business-card-front.pdf · DOWNLOAD". No approve button. Artwork review stays
+        "pending" and the STK push is refused: {"detail":"Waiting for your manager to approve the artwork"}.
+SCREENSHOT: D3-quote-detail-d.png
+SUSPECT: printy_ui app/pages/app/manager/quotes/[slug].vue:410-425 — approve/"I don't have it" buttons rendered
+         only for artwork.state === 'with_manager'; state 'uploaded' renders download links only.
+
+BUG-006  BLOCKER   STAGE: Delivery
+ROLE: manager, buyer   DEVICE: desktop + mobile
+STEPS: Job at "Ready" (after QC + Ready for dispatch). Manager clicks "Coordinate delivery" or "Mark delivered".
+EXPECTED: Job dispatched, buyer can confirm receipt.
+ACTUAL: 400 {"detail":"Add the handover code that goes with the parcel before marking it dispatched.",
+        "code":"handover_code_required"}. No handover-code field exists anywhere in the UI (grep "handover" in
+        printy_ui = 0 hits). The buyer has no "I received it" control either. Job can never reach Delivered/Completed
+        from the UI.
+REQUEST: POST /api/managed-jobs/1/actions/next/ {"code":"coordinate_delivery"} -> 400;
+         POST /api/managed-jobs/1/delivery/mark-delivered/ {} -> 400
+SCREENSHOT: F4-coordinate-delivery-d.png, F3-act-mgr-delivered.png
+SUSPECT: printy_ui app/stores/manager.ts:440-443 (body: {}), app/pages/app/manager/jobs/[slug].vue:157-168, :312;
+         printy_api jobs/handover.py:38-44, jobs/card_views.py:194-209.
+
+BUG-007  MAJOR     STAGE: Manager quote prep   (the "P.value.trim is not a function" hunt — REPRODUCED)
+ROLE: manager   DEVICE: desktop
+STEPS: 1) /app/manager/setup. 2) Type any number in "Turnaround (hours)" (e.g. "48", "300 ", "0", "-5", "1e3").
+       3) Click Save.
+EXPECTED: "Manager setup saved."
+ACTUAL: Red alert "P.value.trim is not a function"; nothing is saved. Saving with the field EMPTY works.
+        The error is caught by the page's try/catch, so there is no uncaught pageerror — it is shown inline.
+STACK (captured with CDP pause-on-caught-exceptions):
+  TypeError: P.value.trim is not a function
+      at $ (/_nuxt/Dfr3c5o9.js:1:2868)          <- saveProfile
+      at jr (/_nuxt/BfX1-jUG.js:2:21730)        <- Vue callWithErrorHandling
+      at mt (/_nuxt/BfX1-jUG.js:2:21800)        <- callWithAsyncErrorHandling
+      at HTMLButtonElement.n (/_nuxt/BfX1-jUG.js:4:50247)  <- click invoker
+  Value at throw: typeof P.value === "number", P.value === 300
+  Source: …acceptsNewJobs:D.value,turnaroundHours:P.value.trim()?Number(P.value):null}…
+SCREENSHOT: D0-setup-turnaround-save-d.png, D0-trim-alert-d.png, D0c-turnaround-bad-values-d.png
+SUSPECT: printy_ui app/pages/app/manager/setup.vue:108 (`turnaroundHours.value.trim()`), with :169
+         (`v-model` on `<input type="number">` — Vue casts to Number) and :54/:69 (ref('') / String hydrate).
+
+BUG-008  MAJOR     STAGE: Desk navigation
+ROLE: all   DEVICE: desktop + mobile
+STEPS: 1) Sign in. 2) Wait >30 min (access-token lifetime) or reuse a session whose access token expired.
+       3) Refresh the page / open a bookmarked /app/... URL.
+EXPECTED: Silent refresh with the (valid, 14-day) refresh token.
+ACTUAL: Server-side redirect to /sign-in?redirect=… ("Sign in to continue where you left off").
+        Reproduced with state/manager.json: access exp -215 s, refresh exp +1,207,584 s -> bounced.
+        NOTE: in an earlier update this was dismissed as a local-setup artefact — that was wrong; root cause found.
+SCREENSHOT: D0-dbg.png
+SUSPECT: printy_ui app/stores/auth.ts:15-18 getRawCookie() returns null when !import.meta.client, so
+         refreshSession() (:280-284) throws during SSR -> hydrateSession() (:190-197) clearSession() ->
+         app/middleware/proto-role.ts:14-16 navigateTo('/sign-in').
+
+BUG-009  MAJOR     STAGE: Sign-up/Sign-in
+ROLE: manager (any role with phone)   DEVICE: desktop + mobile
+STEPS: Sign up with phone "+254 722 000 111".
+EXPECTED: Accepted (standard Kenyan international format).
+ACTUAL: "That phone number doesn't look right." (16 chars > 15).
+SCREENSHOT: B2-empty-manager-m.png / B4-after-signup-manager-m.png (retry with 0722 000 111 succeeded)
+SUSPECT: printy_ui app/pages/sign-up.vue:69 regex /^[0-9+\s-]{7,15}$/ counts spaces.
+
+BUG-010  MAJOR     STAGE: Calculator
+ROLE: visitor, buyer, manager   DEVICE: desktop + mobile
+STEPS: Homepage calculator -> Large Format (any size).
+EXPECTED: "No price yet / ask for a quote" state.
+ACTUAL: "INSTANT PRICE  KES 0.00" (and "No verified manager is available for this job right now.").
+        Same KES 0.00 for every product before any printer had a rate card (Journey A).
+SCREENSHOT: C1-Large_Format-d.png, A2-calc-d.png, A2-calc-m.png
+SUSPECT: printy_ui app/components/calculator/PricePanel.vue (renders total when can_calculate=false);
+         API /api/calculator/public-preview/ returns can_calculate:false with zero totals.
+
+BUG-011  MAJOR     STAGE: Calculator
+ROLE: visitor, buyer   DEVICE: desktop + mobile
+STEPS: Custom quantity field: backspace it empty, type "250"; also type -5, 0, 199999999999.
+EXPECTED: 250; negatives/zero rejected; a sane maximum.
+ACTUAL: Emptying snaps back to "1", so typing "250" gives 1250 (price jumps to KSh 7,630). "-5" -> 15,
+        "0" -> 10, 199,999,999,999 accepted and priced. "Select-all + 300 " works (300).
+SCREENSHOT: C1c-qty-backspace-d.png, A3-qty-d.png, A3-qty-m.png
+SUSPECT: printy_ui app/components/calculator/CalculatorFields.vue quantity handler / app/stores/calculator.ts
+         (clamp-to-1 on every input event).
+
+BUG-012  MAJOR     STAGE: Calculator
+ROLE: buyer   DEVICE: desktop + mobile
+STEPS: /app/buyer/new, Business cards round corners: click Faster, Fastest, then Standard.
+EXPECTED: Standard returns to the base price (KSh 893).
+ACTUAL: After Standard the panel shows KSh 2,619.75 (more than Fastest's 2,344.13) and the Standard card shows
+        KSh 998. Mobile identical (998 / 2,619.75).
+SCREENSHOT: C4-speed-d.png, C4-speed-m.png
+SUSPECT: printy_ui app/components/calculator/SpeedOptions.vue:7-12 (urgency_type only reset for 'standard';
+         previewSpec speed_tier vs spec mismatch) + speedPriceOptions in app/shared.
+
+BUG-013  MAJOR     STAGE: Quote request
+ROLE: buyer   DEVICE: desktop + mobile
+STEPS: /app/buyer/new — "Deliver to" is required (button disabled until filled). Fill
+       "  Westlands, Sarit Centre gate B, 0712345678  ", Request quote.
+EXPECTED: Address stored on the request and shown to manager/printer.
+ACTUAL: Address discarded. QuoteRequest.delivery fields are '' in DB; buyer quote page shows "DELIVERY" empty;
+        manager never sees it.
+SCREENSHOT: C6-requested-d.png, C7-quote-request-d.png
+SUSPECT: printy_ui app/pages/app/buyer/new.vue:80-81 (TODO: "intake payload has no delivery-address field yet").
+
+BUG-014  MAJOR     STAGE: Quote sent/received
+ROLE: buyer   DEVICE: desktop
+STEPS: Quote is waiting for the buyer. Open /app/buyer -> "Needs you".
+EXPECTED: The quote to review.
+ACTUAL: "No jobs here yet." (row only appears under All/Quotes as "Responded").
+SCREENSHOT: C9-buyer-desk-quoted-d.png
+SUSPECT: printy_ui app/pages/app/buyer/index.vue:153 (filter on row.group === 'needs'; quoted requests not grouped).
+
+BUG-015  MAJOR     STAGE: Manager quote prep
+ROLE: manager   DEVICE: desktop
+STEPS: After the quote is sent (status becomes "responded"), reopen /app/manager/quotes/1.
+EXPECTED: Read-only "sent" view.
+ACTUAL: The gating is inverted: the full prep panel (Find printer options, Calculate, Prepare quote,
+        Send to client, Decline request) appears for the already-sent quote, margin reset to 75% (quote was
+        sent at 40%).
+SCREENSHOT: D3x-after-api-send-d.png
+SUSPECT: same as BUG-002 — app/pages/app/manager/quotes/[slug].vue:78-83 / :428.
+
+BUG-016  MAJOR     STAGE: Production
+ROLE: printer / rate card   DEVICE: desktop
+STEPS: /app/printer/rates -> Finishing -> change a price -> Save (OK) -> change again -> Save.
+EXPECTED: Second save stored.
+ACTUAL: 409 {"detail":"This rate card changed since you loaded it…","code":"rate_card_version_conflict",
+        "version":"4"}; the old green "Your price list is saved and confirmed" text stays on screen; after
+        reload the value is still the first one (1000.00, not 300 / 3). The printer believes prices changed.
+SCREENSHOT: E4c-finishing-saved-d.png
+SUSPECT: printy_ui app/pages/app/printer/rates.vue:207 (expected_version) / :226 applySetup(version) — the PATCH
+         response version appears stale (could not confirm server-side: account throttled, see "not tested").
+         printy_api shops rate-card setup view (version bump vs returned version).
+
+BUG-017  MAJOR     STAGE: Tracking
+ROLE: visitor (signed out)   DEVICE: mobile
+STEPS: /track, code MJ-20261204-0001 + phone 0712345678 (also " mj-20261204-0001 " / "0712 345 678 " /
+       "+254712345678" — all accepted, good) — when the job is Ready, and again when it is Completed.
+EXPECTED: Timeline at Delivery/Completed.
+ACTUAL: Header "Delivery · On track", but the timeline marks "1 Quote accepted — Current", steps 2-5 not done,
+        "Last updated —", "Your job is ready for the next collection or delivery step" even after completion.
+SCREENSHOT: C16-track-ok-m.png, C16-track-completed-plus254-m.png
+SUSPECT: printy_api public tracking payload (api/public… /managed-jobs/track/<code>/ — stage `state` values);
+         printy_ui app/pages/track.vue:83-86 renders stage.state verbatim.
+
+BUG-018  MAJOR     STAGE: Production   (cross-role consistency, Journey F)
+ROLE: all three desks   DEVICE: desktop (printer, manager) + mobile (buyer)
+STEPS: Look at job 1 on the three desks at the same moment.
+EXPECTED: Same state, owner and reference.
+ACTUAL: State labels: printer "Accepted" / manager "Assigned" / buyer "Production" (same moment).
+        Reference: printer + public tracking "MJ-20261204-0001" vs manager + buyer "QR-20261204-0001".
+        Owner: printer "Waiting on you", manager "Waiting on the printer", buyer "Waiting on your manager".
+        Stage count: 7 stages (buyer/manager) vs 4–5 (printer). Prices consistent (798 / 798+570 / 570).
+SCREENSHOT: F-3-Accept_job-*.png, E2-1-*.png, F3-a-ready-*.png, F3-d-completed-*.png
+SUSPECT: printy_api jobs card serializers (per-viewer status/code mapping); printy_ui job card pages.
+
+BUG-019  MAJOR     STAGE: Manager quote prep
+ROLE: manager   DEVICE: desktop
+STEPS: Manager job card after payment.
+EXPECTED: "Margin" equals what the manager earns.
+ACTUAL: Card shows "Margin 228" (798-570); settlement on the same card: "Broker Payout 137, Printy Fee 91".
+        The manager is told they make KSh 228 but will be paid KSh 137.
+SCREENSHOT: F3-a-ready-manager.png
+SUSPECT: printy_ui app/pages/app/manager/jobs/[slug].vue (Margin row) vs printy_api quote_financial_split.
+
+BUG-020  MAJOR     STAGE: Manager quote prep   (privacy)
+ROLE: manager   DEVICE: desktop
+STEPS: /app/manager/clients -> Add client -> name "mama mboga", phone "0712 345 678" (a number that belongs to an
+       existing Printy buyer), tick permission, Save.
+EXPECTED: Offline client created, or an "invite" — no data about the other account revealed.
+ACTUAL: Row shows "mama mboga · 0712 345 678 · wanjiku.qa@example.com · linked · Printy client". Any manager can
+        look up the e-mail address behind any phone number. Re-adding "+254712345678" renames the same row.
+SCREENSHOT: D4-clients-d.png
+SUSPECT: printy_api partner client create in api/dashboard_views.py (auto-link by normalised phone, serialises
+         linked user's email).
+
+BUG-021  MINOR     STAGE: Quote sent/received
+ROLE: manager -> buyer   DEVICE: n/a (API, double-click equivalent)
+STEPS: Two simultaneous POST /dashboard/partner/quotes/1/send-to-client/ (double-click).
+ACTUAL: Both 200 without already_sent; two e-mails "Verified Print Partner sent a quote" to the buyer
+        (sent_emails/20261204-103831-*.log). A third, later call correctly returns already_sent:true.
+SUSPECT: printy_api send-to-client view — idempotency check not under select_for_update.
+
+BUG-022  MINOR     STAGE: Quote sent/received   (Cosmetic copy)
+ACTUAL: E-mail subject "Verified Print Partner sent a quote"; notification "…has a new quote from Printy" —
+        the buyer's chosen manager (Otieno) is never named.
+
+BUG-023  MINOR     STAGE: Artwork upload
+ROLE: buyer   DEVICE: desktop
+STEPS: /app/buyer/new: tick "My manager already has the artwork" (with or without a file).
+ACTUAL: Ignored — `withManager` is never sent; artwork state stays "uploaded"/"not received".
+SUSPECT: app/pages/app/buyer/new.vue:24 (ref) — not used in submit() :65-95.
+
+BUG-024  MINOR     STAGE: Artwork upload
+ROLE: buyer   DEVICE: desktop
+STEPS: Choose notes.txt in the artwork picker (accept=".pdf,.ai,.png,.jpg,.jpeg").
+ACTUAL: Accepted silently ("notes.txt" shown), only size is validated.
+SUSPECT: app/pages/app/buyer/new.vue:98-110 onFile() (no type check).
+
+BUG-025  MINOR     STAGE: Production
+ROLE: manager   DEVICE: desktop
+STEPS: Manager job card at any stage.
+ACTUAL: "Accept artwork" is always shown and always fails: 400 {"detail":"There is no buyer artwork claim
+        waiting for the manager."}; still shown on the Completed job. "I hold the artwork / Request a fix /
+        Ask client to confirm" also remain on a completed job.
+SCREENSHOT: F-4-Accept_artwork-manager-d.png, F3-d-completed-manager.png
+SUSPECT: app/pages/app/manager/jobs/[slug].vue:249 (no state guard).
+
+BUG-026  MINOR     STAGE: Delivery
+ROLE: manager   DEVICE: desktop
+STEPS: Click "Mark delivered" while the job is "assigned".
+ACTUAL: 400 {"detail":"Cannot mark delivery from 'assigned'. Allowed states: in_production, finishing, ready."}
+        Button offered in a state where it can never work.
+SUSPECT: app/pages/app/manager/jobs/[slug].vue:312.
+
+BUG-027  MINOR     STAGE: Production
+ACTUAL: Job title on every desk = the quote note boilerplate "Your Print Manager has done the pricing for you.
+        Review the price…" instead of "100 Business Cards"; printer list shows "Print job".
+SUSPECT: printy_api jobs/managed_services.py:304 and jobs/services/managed_job_creation.py:224 (title=quote.note).
+
+BUG-028  MINOR     STAGE: QC
+ROLE: printer   DEVICE: desktop
+STEPS: QC stage: upload a proof (POST /api/managed-jobs/1/files/proofs/), tick the 5 checks, "QC passed".
+ACTUAL: After the upload the card still says "Proof status: none"; QC can be passed with no proof at all
+        (only the ticks gate the button; ticks reset on reload, as the page itself warns).
+SCREENSHOT: E3a-qc-stage-d.png, E3c-after-qc-d.png
+
+BUG-029  MINOR     STAGE: Payment (M-Pesa)
+STEPS: STK push with phone "abc".
+ACTUAL: {"message":"{'phone_number': [ErrorDetail(string='Phone number is required.', code='invalid')]}"} — Python
+        repr leaked, and "required" for an invalid value. Same pattern on the rate card ("abc" finishing price):
+        "Finishings: {0: {'price': [ErrorDetail(string='Enter a valid non-negative finishing price.'…)]}}"
+        shown verbatim in the UI.
+SUSPECT: printy_api custom exception handler building `message` from str(ValidationError.detail).
+
+BUG-030  MINOR     STAGE: Production
+ROLE: printer   DEVICE: desktop
+ACTUAL: Rate inputs: "1e3" saved silently as 1000.00; "abc" becomes empty/0 in the live preview; "-5" accepted by
+        the live totals (they drop) and only rejected on Save ("Prices cannot be negative.").
+SCREENSHOT: E5-rates-filled-d.png, E4c-finishing-open-d.png
+SUSPECT: app/pages/app/printer/rates.vue validate() + type="number" inputs.
+
+BUG-031  MINOR     STAGE: Tracking
+STEPS: /track with right code + wrong phone (0700000000).
+ACTUAL: "Enter the email address or phone number on the job to track it." (reads like a missing field).
+
+BUG-032  MINOR     STAGE: Landing
+ROLE: buyer (signed in)   DEVICE: desktop
+ACTUAL: Homepage manager card still says "Sign in to lock this manager" for a signed-in buyer.
+SUSPECT: app/components/marketing/ManagerCards.vue:106.
+
+BUG-033  MINOR     STAGE: Landing
+ACTUAL: Speed tiers (Standard/Faster/Fastest) are not shown on the homepage calculator — only
+        "Timing confirmed with your quote"; they appear only on /app/buyer/new.
+SCREENSHOT: A2-calc-d.png
+
+BUG-034  MINOR     STAGE: Landing
+ACTUAL: Every page requests /track/_payload.json -> 404 (console error on every navigation).
+
+BUG-035  MINOR     STAGE: Landing
+ACTUAL: Hydration-mismatch warnings on homepage and desks.
+
+BUG-036  MINOR     STAGE: Sign-up/Sign-in
+ACTUAL: Raw server strings: "Email: A user with that email already exists." (duplicate sign-up),
+        "No active account found with the given credentials" (wrong password / unverified), and a generic error
+        for phone sign-in.  SCREENSHOT: B10-duplicate-m.png, B5-unverified-signin-*.png
+
+BUG-037  MINOR     STAGE: Desk navigation
+ACTUAL: /app returns 404 for a signed-in manager; /app/manager/clients/1 -> "Client not found in your client list";
+        manager dashboard "CLIENTS 1" while the list shows 2 rows.
+
+BUG-038  MINOR     STAGE: Desk navigation
+ACTUAL: Non-printer opening /app/printer/shop triggers 403 on GET /api/shop/assignments/ (console error).
+
+BUG-039  MINOR     STAGE: Static pages
+ACTUAL: /legal -> 404; the 404 copy talks about a "workspace".
+
+BUG-040  MINOR     STAGE: Tracking
+ACTUAL: /track with an unknown code shows a bare "Not found." (A7-track-d.png).
+
+BUG-041  COSMETIC  STAGE: Landing
+ACTUAL: Hero job-ticket shows placeholder values and "Ym".  SCREENSHOT: A1-home-d.png
+
+BUG-042  COSMETIC  STAGE: Landing
+DEVICE: mobile 390
+ACTUAL: No "Track" link in the mobile header; a stray "+" overlaps "JOB TICKET".  SCREENSHOT: A1-home-m.png
+
+BUG-043  COSMETIC  STAGE: Sign-up/Sign-in
+ACTUAL: Sign-in password input is half-width with "Show" floating at the far right of the card.  SCREENSHOT: D0-dbg.png
+
+BUG-044  COSMETIC  STAGE: Payment (M-Pesa)
+ACTUAL: Buyer job card still says "Payment · Held in escrow" after the job is Completed.  SCREENSHOT: F3-d-completed-buyer.png
+
+-------------------------------------------------------------------------------------
+WITHDRAWN / NOT REPRODUCED
+  - "Printer signing in from a fresh context lands on /app/buyer" — re-tested (E4a): lands on /app/printer, and
+    "/" redirects to /app/printer. Withdrawn.
+  - Signed-in managers/printers visiting "/" are redirected to their desk (D1b, E4a) — requirement met.
+
+THINGS THAT WORKED (for balance)
+  - Calculator prices for 5 of 6 products once a rate card exists; round corners add cost (718 -> 893).
+  - Recommended managers appear on the homepage with the lock CTA; sign-in redirect returns to /app/buyer/new.
+  - Buyer request quote: double-click created one request; empty / spaces-only delivery keeps the button disabled.
+  - Reload and Back mid-flow on the quote page behave.
+  - Parallel STK pushes are de-duplicated (one MpesaSTKRequest); phone "0712 345 678 " normalised to 254712345678.
+  - Printer stage buttons are idempotent (double-click -> one POST with request_id); Undo works.
+  - Handover code normalisation (kmq-4821 vs "kmq 4821") and 5-attempt lockout work at API level.
+  - No horizontal overflow at 390 px on printer desk, rates, job card, manager dashboard.

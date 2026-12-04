@@ -357,7 +357,8 @@ onMounted(load)
         <DesignSectionLabel>Artwork and proofs</DesignSectionLabel>
         <p class="mt-2 text-sm text-ink-2">{{ assignment.artwork_available ? 'Artwork is available for printing.' : 'Artwork is not in Printy yet.' }}</p>
         <p class="mt-1 text-sm" data-testid="proof-status">Proof: <strong>{{ proofStatusLabel(assignment.proof_status) }}</strong></p>
-        <div class="mt-3">
+        <!-- The resources panel is styled for the dark job surface. -->
+        <div class="mt-3 rounded-2xl bg-ink p-4 text-paper" data-testid="printer-resources">
           <JobWorkspaceResources v-if="managedJobId" :job-id="managedJobId" viewer-role="printer" :action-code="cardNextCode" @updated="refresh" />
         </div>
       </DesignCard>

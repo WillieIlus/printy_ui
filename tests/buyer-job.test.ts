@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { MANAGED_JOB_ID, apiError, card, clientJob, trackedJob } from './fixtures/production-flow'
+import { BOILERPLATE_TITLE, MANAGED_JOB_ID, apiError, card, clientJob, trackedJob } from './fixtures/production-flow'
 import { useClientJobsStore } from '~/stores/client-jobs'
 
 mockNuxtImport('useRoute', () => () => ({ params: { slug: String(MANAGED_JOB_ID) }, query: {}, path: `/app/buyer/orders/${MANAGED_JOB_ID}`, fullPath: `/app/buyer/orders/${MANAGED_JOB_ID}`, meta: {} }))
@@ -76,6 +76,12 @@ describe('buyer job page — seven stages with time (item 6)', () => {
     expect(recorded.some(line => line.includes('Took 14 min'))).toBe(true)
     expect(recorded.some(line => line.includes('20 min so far'))).toBe(true)
     expect(wrapper.find('[data-testid="buyer-total"]').text()).toBe('Time so far 34 min')
+  })
+
+  it('titles the job from the tracker spec, never the quote boilerplate (BUG-027)', async () => {
+    job = clientJob({ title: BOILERPLATE_TITLE })
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="job-title"]').text()).toBe('100 business cards, 90×55 mm, double-sided')
   })
 
   it('does not offer "I received it" before the parcel is dispatched', async () => {

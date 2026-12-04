@@ -13,7 +13,7 @@ import { API } from '~/shared/api-paths'
 import { isOneTapAction, performJobAction } from '~/shared/job-actions'
 import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
 import { HANDOVER_COMPLETE_MESSAGE } from '~/shared/handover'
-import { buyerStageRows, buyerTotalMinutes, formatMinutes, stampLabel } from '~/shared/job-progress'
+import { buyerStageRows, buyerTotalMinutes, formatMinutes, jobDisplayTitle, stampLabel } from '~/shared/job-progress'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import type { ClientJobRecord, ClientQuoteResponse, JobStageTimeline, QuoteRequestSummary, TrackedJob } from '~/shared/types'
 import { deliveryText, paymentStateLabel } from '~/shared/quote-flow'
@@ -99,6 +99,8 @@ const buyerStages = computed(() => stageRows.value.map(row => ({
   completed_at: row.completed_at,
   time_taken_minutes: row.time_taken_minutes,
 })))
+// QA BUG-027: the tracker carries the spec title; never show the quote boilerplate.
+const jobTitle = computed(() => jobDisplayTitle(job.value?.title || jobCard.value?.title, null, jobDisplayTitle(String(tracked.value?.title || '').replace(/,\s*none$/i, ''), null)))
 const currentStageKey = computed(() => stageRows.value.find(row => row.status === 'current')?.key || '')
 const totalTaken = computed(() => buyerTotalMinutes(stageRows.value, now.value))
 // The buyer confirms only after dispatch (status delivered).
@@ -387,7 +389,7 @@ onMounted(load)
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p class="eyebrow">Job card</p>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl" data-testid="job-title">{{ jobTitle }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-full px-3 py-1 text-xs font-bold" :class="late ? 'bg-red-soft text-red' : completed ? 'bg-paper-3 text-ink-2' : 'bg-role-soft text-role-deep'">
                 {{ late ? 'Running late' : completed ? 'Completed' : job?.timing?.stage_label || workflow?.current?.label || job?.status }}

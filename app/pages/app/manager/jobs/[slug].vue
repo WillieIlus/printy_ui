@@ -240,7 +240,7 @@ onMounted(load)
           </div>
           <div class="text-right">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><DesignOwnerChip :name="workflow?.owner?.label || jobCard?.owner?.label || 'Printy'" :you="Boolean(workflow?.is_action_needed)" /></div>
+            <div class="mt-1"><DesignOwnerChip :name="completed ? 'Nobody · done' : (workflow?.owner?.label && workflow.owner.label !== 'none' ? workflow.owner.label : jobCard?.owner?.label && jobCard.owner.label !== 'none' ? jobCard.owner.label : 'Printy')" :you="Boolean(workflow?.is_action_needed)" /></div>
           </div>
         </div>
 

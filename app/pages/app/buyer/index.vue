@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
-import { orderBySection } from '~/shared/job-progress'
+import { jobDisplayTitle, orderBySection } from '~/shared/job-progress'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -100,6 +100,24 @@ function jobAmount(job: ClientJobRecord): string {
   return total ? formatKSh(total) : '—'
 }
 
+type RequestSpec = { quantity: number, product_name?: string | null, title?: string | null }
+
+function specLabel(spec: RequestSpec | null | undefined): string {
+  return spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : ''
+}
+
+/* QA BUG-027: job rows carry the quote boilerplate as their title; name the job
+ * from the spec of the request it came from instead. */
+const requestTitles = computed(() => {
+  const titles = new Map<number, string>()
+  for (const item of quoteItems.value) {
+    if (item.item_type !== 'quote_request') continue
+    const label = specLabel(item.quote_request.spec_summary?.[0])
+    if (label) titles.set(item.quote_request.id, label)
+  }
+  return titles
+})
+
 function toJobRow(job: ClientJobRecord): OrderRow {
   const completed = jobCompleted(job)
   const late = jobLate(job)
@@ -107,7 +125,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
   return {
     key: `job-${job.id}`,
     href: `/app/buyer/orders/${job.id}`,
-    title: job.title || 'Print job',
+    title: jobDisplayTitle(job.title, null, (job.quote_request_id && requestTitles.value.get(job.quote_request_id)) || 'Print job'),
     code: jobCode(job),
     counterpart: jobCounterpart(job),
     subState: jobSubState(job),
@@ -136,7 +154,7 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   return {
     key: `request-${request.id}`,
     href: `/app/buyer/orders/${request.id}?type=request`,
-    title: spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : 'Quote request',
+    title: specLabel(spec) || 'Quote request',
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown } from 'lucide-vue-next'
 import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
@@ -12,11 +12,13 @@ import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
+import { BREADCRUMB_LEAF_KEY } from '~/shared/breadcrumbs'
+import { buildJobView } from '~/shared/job-view'
 import type { JobCardEnvelope } from '~/shared/job-card'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { formatKSh } from '~/utils/money'
 
-definePageMeta({ layout: 'printer', middleware: 'proto-role' })
+definePageMeta({ layout: 'printer', middleware: 'proto-role', breadcrumb: [{ label: 'Jobs', to: '/app/printer' }] })
 useHead({ title: 'Job card' })
 
 const route = useRoute()
@@ -41,14 +43,17 @@ const open = ref<Record<string, boolean>>({ Production: true })
 const assignment = computed(() => printerJobs.items.find(item => item.id === id.value) ?? null)
 const jobCard = computed(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
+const view = computed(() => buildJobView({ card: jobCard.value, assignment: assignment.value, viewer: 'printer' }))
 const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
-const late = computed(() => Boolean(assignment.value?.timing?.is_late))
-const completed = computed(() => String(assignment.value?.status || '').toLowerCase() === 'completed')
+const late = computed(() => view.value.late)
+const completed = computed(() => view.value.completed)
 const nextAction = computed(() => assignment.value?.printer_action ?? null)
-const stages = computed(() => assignment.value?.printer_workflow?.stages ?? [])
-const timelineSteps = computed(() => assignment.value?.production_timeline_steps ?? [])
 const canAct = computed(() => Boolean(nextAction.value?.kind && nextAction.value.kind !== 'none') && !completed.value)
-const cardNextCode = computed(() => jobCard.value?.next_action?.code || '')
+const cardNextCode = computed(() => view.value.nextActionCode)
+const breadcrumbLeaf = useState<string | null>(BREADCRUMB_LEAF_KEY, () => null)
+
+watch(view, (value) => { breadcrumbLeaf.value = value.code }, { immediate: true })
+onBeforeUnmount(() => { breadcrumbLeaf.value = null })
 const requiresQc = computed(() => cardNextCode.value === 'pass_qc' || nextAction.value?.stage_key === 'quality_check')
 const qcChecks = ref(['Colour matches approved proof', 'Trim & alignment correct', 'Finishing is clean', 'Quantity verified', 'Packed & labelled'].map(label => ({ label, ok: false })))
 const qcReady = computed(() => qcChecks.value.every(item => item.ok))
@@ -163,15 +168,15 @@ onMounted(load)
             <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ assignment.title || jobCard?.title || 'Print job' }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <DesignStatusPill :kind="late ? 'red' : completed ? 'gray' : 'role'" :icon="late ? 'warn' : completed ? 'check' : 'gauge'">
-                {{ late ? 'Running late' : completed ? 'Completed' : assignment.production_stage_label || assignment.status }}
+                {{ view.statusLabel }}
               </DesignStatusPill>
-              <span class="text-sm font-bold tabular-nums tracking-wide">{{ assignment.code || assignment.managed_reference || assignment.assignment_reference }}</span>
+              <span class="min-w-0 truncate text-sm font-bold tabular-nums tracking-wide">{{ view.code }}</span>
             </div>
             <p class="mt-1 text-sm text-ink-2">{{ assignment.shop_name || 'Your shop' }}</p>
           </div>
           <div class="text-right">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><DesignOwnerChip :name="workflow?.owner?.label || 'Printer'" :you="canAct" /></div>
+            <div class="mt-1"><DesignOwnerChip :name="view.ownerDisplay" :you="canAct" /></div>
           </div>
         </div>
 
@@ -180,15 +185,15 @@ onMounted(load)
         <div v-if="error" class="mt-4"><DesignAlert kind="error">{{ error }}</DesignAlert></div>
 
         <JobDetailTimeline
-          v-if="assignment.printer_workflow?.stages?.length || workflow?.stages?.length"
+          v-if="view.stages.length"
           class="mt-5"
-          :stages="assignment.printer_workflow?.stages?.length ? assignment.printer_workflow.stages : (workflow?.stages || [])"
-          :current-key="assignment.printer_workflow?.current_stage || workflow?.current?.key || ''"
+          :stages="view.stages"
+          :current-key="view.currentStageKey || ''"
           :completed="completed"
           viewer-role="printer"
           :note="canAct ? 'Action needed' : 'In progress'"
-          :owner="workflow?.owner?.label || 'Printer'"
-          :active-title="nextAction?.label || workflow?.next_action?.label || assignment.production_stage_label || ''"
+          :owner="view.ownerLabel"
+          :active-title="view.nextActionLabel || nextAction?.label || ''"
         >
           <div class="flex flex-col gap-4">
             <div v-if="requiresQc" class="rounded-xl border border-white/20 p-4">
@@ -202,12 +207,17 @@ onMounted(load)
               <DesignButton v-if="canAct" tone="primary" :disabled="busy || (requiresQc && !qcReady)" @click="advance">{{ busy ? 'Working…' : (nextAction?.label || 'Continue') }}</DesignButton>
               <DesignButton v-if="assignment.can_undo" tone="outline" :disabled="busy" @click="undo">Undo</DesignButton>
             </div>
-            <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="printer" :action-code="cardNextCode" @updated="load" />
+            <JobWorkspaceResources v-if="assignment" :job-id="assignment.managed_job" viewer-role="printer" :action-code="cardNextCode" @updated="load" />
           </div>
         </JobDetailTimeline>
         <div v-else class="mt-5 rounded-2xl bg-ink p-5 text-paper">
-          <p class="text-lg font-bold">{{ canAct ? nextAction?.label : (completed ? 'Job complete' : (workflow?.next_action?.label || 'Waiting')) }}</p>
-          <p class="mt-1 text-sm text-paper/70">{{ canAct ? `Stage: ${nextAction?.stage_label || assignment.production_stage_label}` : 'We will show the next action here.' }}</p>
+          <p class="text-lg font-bold">{{ canAct ? (nextAction?.label || view.nextActionLabel) : (completed ? 'Job complete' : view.nextActionLabel || 'Waiting') }}</p>
+          <p class="mt-1 text-sm text-paper/70">{{ canAct ? `Stage: ${view.stageLabel}` : 'We will show the next action here.' }}</p>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-ink-2">
+          <span>Job code</span>
+          <span class="min-w-0 break-all font-bold tabular-nums text-ink">{{ view.code }}</span>
         </div>
       </DesignCard>
 

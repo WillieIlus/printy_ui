@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown } from 'lucide-vue-next'
 import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
@@ -13,11 +13,13 @@ import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { isPerformableAction, performJobAction } from '~/shared/job-actions'
+import { BREADCRUMB_LEAF_KEY } from '~/shared/breadcrumbs'
+import { buildJobView, managerEarnings } from '~/shared/job-view'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 
-definePageMeta({ layout: 'manager', middleware: 'proto-role' })
+definePageMeta({ layout: 'manager', middleware: 'proto-role', breadcrumb: [{ label: 'Jobs', to: '/app/manager/jobs' }] })
 useHead({ title: 'Job card' })
 
 const route = useRoute()
@@ -41,28 +43,27 @@ const open = ref<Record<string, boolean>>({ Price: true })
 const job = computed(() => manager.activeJob)
 const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
+const view = computed(() => buildJobView({ card: jobCard.value, job: job.value, viewer: 'manager' }))
 const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
-const late = computed(() => Boolean(job.value?.is_late || job.value?.timing?.is_late || workflow.value?.is_late))
-const completed = computed(() => Boolean(workflow.value?.completed) || ['completed', 'delivered'].includes(String(job.value?.status || '').toLowerCase()))
-const nextCode = computed(() => workflow.value?.next_action?.code || jobCard.value?.next_action?.code || '')
-const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isPerformableAction(nextCode.value)))
+const late = computed(() => view.value.late)
+const completed = computed(() => view.value.completed)
+const nextCode = computed(() => view.value.nextActionCode)
+const canPerform = computed(() => Boolean(view.value.isActionNeeded && isPerformableAction(nextCode.value)))
 const canDispatch = computed(() => Boolean(job.value?.payment_confirmed && (!job.value?.dispatched_at || job.value?.assignment_status === 'reassignment_required')))
 const artworkWorkflow = computed(() => job.value?.artwork_workflow ?? null)
+const earnings = computed(() => managerEarnings({
+  settlement: manager.activeJobSettlement,
+  pricing: job.value?.pricing,
+  canonical: manager.activeJobCanonical as Record<string, unknown> | null,
+}))
+const breadcrumbLeaf = useState<string | null>(BREADCRUMB_LEAF_KEY, () => null)
 
-function readPrice(key: string): string {
-  const pricing = job.value?.pricing
-  if (!pricing) return ''
-  const value = pricing[key]
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+watch(view, (value) => { breadcrumbLeaf.value = value.code }, { immediate: true })
+onBeforeUnmount(() => { breadcrumbLeaf.value = null })
+
+function money(value: string | null | undefined): string {
+  return value ? formatKSh(value) : '—'
 }
-
-const settlementRows = computed(() => {
-  const settlement = manager.activeJobSettlement
-  if (!settlement || typeof settlement !== 'object') return []
-  return Object.entries(settlement)
-    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
-    .map(([key, value]) => ({ key: key.replace(/[_-]/g, ' '), value: String(value) }))
-})
 
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
@@ -189,15 +190,15 @@ onMounted(load)
             <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <DesignStatusPill :kind="late ? 'red' : completed ? 'gray' : 'role'" :icon="late ? 'warn' : completed ? 'check' : 'gauge'">
-                {{ late ? 'Running late' : completed ? 'Completed' : job?.next_step?.stage_label || job?.status }}
+                {{ view.statusLabel }}
               </DesignStatusPill>
-              <span class="text-sm font-bold tabular-nums tracking-wide">{{ job?.code || jobCard?.code || job?.job_reference }}</span>
+              <span class="min-w-0 truncate text-sm font-bold tabular-nums tracking-wide">{{ view.code }}</span>
             </div>
             <p class="mt-1 text-sm text-ink-2">{{ job?.client_name || jobCard?.client?.name || 'Client' }} · {{ job?.assigned_shop_name || jobCard?.shop?.name || 'Printer not assigned' }}</p>
           </div>
           <div class="text-right">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><DesignOwnerChip :name="workflow?.owner?.label || jobCard?.owner?.label || 'Printy'" :you="Boolean(workflow?.is_action_needed)" /></div>
+            <div class="mt-1"><DesignOwnerChip :name="view.ownerDisplay" :you="view.isActionNeeded" /></div>
           </div>
         </div>
 
@@ -207,24 +208,29 @@ onMounted(load)
         <div v-if="actionError" class="mt-4"><DesignAlert kind="error">{{ actionError }}</DesignAlert></div>
 
         <JobDetailTimeline
-          v-if="workflow?.stages?.length"
+          v-if="view.stages.length"
           class="mt-5"
-          :stages="workflow.stages"
-          :current-key="workflow.current?.key || ''"
+          :stages="view.stages"
+          :current-key="view.currentStageKey || ''"
           :completed="completed"
           viewer-role="manager"
-          :note="workflow.current?.substate || (workflow.is_action_needed ? 'Action needed' : 'In progress')"
-          :owner="workflow.owner?.label || jobCard?.owner?.label || 'Printy'"
-          :active-title="workflow?.next_action?.label || job?.next_step?.headline || ''"
+          :note="workflow?.current?.substate || (view.isActionNeeded ? 'Action needed' : 'In progress')"
+          :owner="view.ownerLabel"
+          :active-title="view.nextActionLabel"
         >
           <div class="flex flex-col gap-4">
-            <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</DesignButton>
+            <DesignButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (view.nextActionLabel || 'Continue') }}</DesignButton>
             <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="manager" :action-code="nextCode" @updated="load" />
           </div>
         </JobDetailTimeline>
         <div v-else class="mt-5 rounded-2xl bg-ink p-5 text-paper">
-          <p class="text-lg font-bold">{{ workflow?.next_action?.label || job?.next_step?.headline || 'Waiting for the next update' }}</p>
+          <p class="text-lg font-bold">{{ view.nextActionLabel || 'Waiting for the next update' }}</p>
           <p class="mt-1 text-sm text-paper/70">{{ job?.next_step?.explanation || 'We will show the next action here.' }}</p>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-ink-2">
+          <span>Job code</span>
+          <span class="min-w-0 break-all font-bold tabular-nums text-ink">{{ view.code }}</span>
         </div>
       </DesignCard>
 
@@ -255,15 +261,16 @@ onMounted(load)
 
       <section class="rounded-2xl border border-line bg-card">
         <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Price" @click="toggle('Price')">
-          <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : 'Not priced' }}</span></span>
+          <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ earnings.clientTotal ? formatKSh(earnings.clientTotal) : 'Not priced' }}</span></span>
           <ChevronDown class="h-5 w-5 transition-transform" :class="open.Price && 'rotate-180'" aria-hidden="true" />
         </button>
         <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm">
-          <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : '—' }}</span></p>
-          <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
-          <p v-if="readPrice('gross_margin')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Gross margin</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('gross_margin')) }}</span></p>
-          <p v-if="readPrice('margin_percent')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Margin %</span><span class="font-semibold tabular-nums">{{ readPrice('margin_percent') }}%</span></p>
-          <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ job?.payment_confirmed ? 'Paid · held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>
+          <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ money(earnings.clientTotal) }}</span></p>
+          <p v-if="earnings.productionCost" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.productionCost) }}</span></p>
+          <p v-if="earnings.grossMargin" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Gross margin</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.grossMargin) }}</span></p>
+          <p v-if="earnings.printyFee" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.printyFee) }}</span></p>
+          <p v-if="earnings.managerPayout" class="mt-3 flex justify-between gap-3 border-t border-line pt-3"><span class="font-bold text-ink">Your payout</span><span class="font-bold tabular-nums">{{ formatKSh(earnings.managerPayout) }}</span></p>
+          <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ job?.payment_confirmed ? 'Paid — held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>
         </div>
       </section>
 
@@ -297,16 +304,6 @@ onMounted(load)
           <p v-else class="text-ink-2">No events yet.</p>
         </div>
       </section>
-
-      <DesignCard v-if="settlementRows.length" class="p-5">
-        <DesignSectionLabel>Settlement</DesignSectionLabel>
-        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <div v-for="row in settlementRows" :key="row.key" class="flex justify-between gap-3">
-            <dt class="capitalize text-ink-2">{{ row.key }}</dt>
-            <dd class="font-semibold tabular-nums">{{ row.value }}</dd>
-          </div>
-        </dl>
-      </DesignCard>
 
       <div v-if="!completed" class="flex flex-wrap gap-2">
         <DesignButton tone="outline" size="sm" :disabled="busy" @click="markDelivered">Mark delivered</DesignButton>

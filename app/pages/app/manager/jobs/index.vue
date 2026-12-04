@@ -8,8 +8,9 @@ import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
+import { buildJobView } from '~/shared/job-view'
 
-definePageMeta({ layout: 'manager', middleware: 'proto-role' })
+definePageMeta({ layout: 'manager', middleware: 'proto-role', breadcrumb: 'Jobs' })
 useHead({ title: 'Jobs' })
 
 const FILTERS = ['All', 'New', 'Paid', 'In progress', 'Finished', 'Completed'] as const
@@ -34,12 +35,16 @@ function groupOf(job: ManagerJobRow): Group {
   return 'progress'
 }
 
+function viewOf(job: ManagerJobRow) {
+  return buildJobView({ job: job as unknown as Record<string, unknown>, viewer: 'manager' })
+}
+
 function late(job: ManagerJobRow): boolean {
-  return Boolean(job.is_late || job.timing?.is_late)
+  return viewOf(job).late
 }
 
 function needsAction(job: ManagerJobRow): boolean {
-  return Boolean(job.next_step?.is_mine) && groupOf(job) !== 'completed'
+  return viewOf(job).isActionNeeded && groupOf(job) !== 'completed'
 }
 
 function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
@@ -50,7 +55,7 @@ function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'del
 }
 
 function dueLabel(job: ManagerJobRow): string {
-  const due = job.timing?.due_date || job.requested_deadline
+  const due = viewOf(job).dueAt
   if (!due) return 'Due date pending'
   const date = new Date(due)
   return Number.isNaN(date.getTime()) ? 'Due date pending' : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -118,12 +123,12 @@ onMounted(() => { manager.fetchJobs() })
             :key="job.id"
             :href="`/app/manager/jobs/${job.id}`"
             :title="job.title || 'Print job'"
-            :code="job.code || job.job_reference || job.reference"
+            :code="viewOf(job).code"
             :counterpart="`Client ${job.client_name || '—'}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
-            :sub-state="job.next_step?.stage_label || job.status"
+            :sub-state="viewOf(job).statusLabel"
             :pill-kind="pillFor(job).kind"
             :pill-icon="pillFor(job).icon"
-            :pill-label="late(job) ? 'Running late' : (job.next_step?.stage_label || job.status)"
+            :pill-label="viewOf(job).statusLabel"
             :due-label="dueLabel(job)"
             :amount="amount(job)"
             :needs-action="needsAction(job)"

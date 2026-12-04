@@ -17,6 +17,8 @@ export default defineVitestConfig({
       '**/.output/**',
       '**/_archive/**',
       '**/new-design/**',
+      '**/pushtogithub/**',
+      '**/printy_ui-figma-export/**',
     ],
     passWithNoTests: true,
   },

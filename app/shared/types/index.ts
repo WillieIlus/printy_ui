@@ -505,6 +505,10 @@ export interface CanonicalJobResult {
   method?: CanonicalMethod | null
   cost_breakdown?: Record<string, unknown> | null
   manager_margin?: string | null
+  gross_margin?: string | null
+  manager_payout?: string | null
+  broker_payout?: string | null
+  printy_fee?: string | null
   fee_tier?: string | number | null
   printer_payout?: string | null
   printer_side_fee?: string | null

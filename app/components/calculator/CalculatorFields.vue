@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { configProduct, optionLabel, optionValue } from '~/shared/calculator-config'
 import { applyCalculatorTier, calculatorTierChoices, selectedCalculatorTier } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
 import DesignChip from '~/components/design/Chip.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import { checkQuantityInput, MAX_CALCULATOR_QUANTITY } from '~/shared/quantity'
 
 const store = useCalculatorStore()
 const product = computed(() => store.spec ? configProduct(store.config, store.spec.product_type) : null)
@@ -25,6 +26,62 @@ function patch(update: Record<string, unknown>) {
   store.setSpec({ ...store.spec, ...update })
 }
 
+// The quantity box keeps its own text so it can be empty while the buyer
+// types. Before, every keystroke was clamped to >= 1, so clearing the box
+// snapped it to "1" and typing 250 produced 1250 (QA BUG-011).
+const quantityText = ref(store.spec?.quantity != null ? String(store.spec.quantity) : '')
+const quantityFocused = ref(false)
+const retrying = ref(false)
+
+watch(() => store.spec?.quantity, (value) => {
+  // Chips, restores and product changes update the box, but never while the
+  // buyer is typing in it.
+  if (quantityFocused.value) return
+  quantityText.value = value != null ? String(value) : ''
+})
+
+function onQuantityInput(event: Event) {
+  quantityText.value = (event.target as HTMLInputElement).value
+  const check = checkQuantityInput(quantityText.value)
+  if (check.ok) {
+    store.setQuantityError('')
+    if (Number(store.spec?.quantity) !== check.value) patch({ quantity: check.value })
+    return
+  }
+  // Empty is a normal state mid-edit: no error yet, no snapping, no request.
+  store.setQuantityError(check.reason === 'empty' ? '' : check.message)
+}
+
+function onQuantityBlur() {
+  quantityFocused.value = false
+  const check = checkQuantityInput(quantityText.value)
+  if (check.ok) return
+  if (check.reason === 'empty' && store.spec?.quantity) {
+    // Left empty: go back to the last quantity that was priced.
+    quantityText.value = String(store.spec.quantity)
+    store.setQuantityError('')
+    return
+  }
+  store.setQuantityError(check.message)
+}
+
+function chooseQuantity(value: number) {
+  quantityText.value = String(value)
+  store.setQuantityError('')
+  patch({ quantity: value })
+}
+
+async function retryConfig() {
+  retrying.value = true
+  try {
+    await store.reloadConfig()
+  } catch {
+    // configError / previewError carry the message.
+  } finally {
+    retrying.value = false
+  }
+}
+
 function chooseProduct(key: string) {
   store.setProduct(key)
 }
@@ -38,7 +95,19 @@ function chooseTier(id: string) {
 
 <template>
   <div class="flex flex-col gap-5">
-    <div v-if="!products.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
+    <div v-if="!products.length && store.configStatus === 'error'" role="alert" class="rounded-xl border border-red/30 bg-red-soft p-5 text-sm text-red">
+      <p class="font-semibold">{{ store.configError || 'We could not load the calculator right now.' }}</p>
+      <p class="mt-1 text-ink-2">Check your connection and try again.</p>
+      <button
+        type="button"
+        class="mt-3 h-9 rounded-full border border-red/40 bg-card px-4 text-[13px] font-semibold text-red hover:border-red disabled:opacity-60"
+        :disabled="retrying"
+        @click="retryConfig"
+      >
+        {{ retrying ? 'Retrying…' : 'Try again' }}
+      </button>
+    </div>
+    <div v-else-if="!products.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
       The live calculator is loading its product list…
     </div>
     <template v-else>
@@ -68,18 +137,27 @@ function chooseTier(id: string) {
       <div>
         <DesignSectionLabel class="mb-2">Quantity</DesignSectionLabel>
         <div class="flex flex-wrap items-center gap-2">
-          <DesignChip v-for="value in [100, 300, 500, 1000]" :key="value" :selected="Number(store.spec?.quantity) === value" @click="patch({ quantity: value })">
+          <DesignChip v-for="value in [100, 300, 500, 1000]" :key="value" :selected="!store.quantityError && Number(store.spec?.quantity) === value" @click="chooseQuantity(value)">
             {{ value.toLocaleString('en-KE') }}
           </DesignChip>
           <input
             type="number"
             min="1"
-            :value="store.spec?.quantity ?? 1"
+            :max="MAX_CALCULATOR_QUANTITY"
+            step="1"
+            inputmode="numeric"
+            :value="quantityText"
             aria-label="Custom quantity"
-            class="h-10 w-28 rounded-full border border-line bg-card px-4 text-sm outline-none focus:border-role"
-            @input="patch({ quantity: Math.max(1, Number(($event.target as HTMLInputElement).value) || 1) })"
+            :aria-invalid="store.quantityError ? 'true' : 'false'"
+            aria-describedby="calculator-quantity-error"
+            class="h-10 w-28 rounded-full border bg-card px-4 text-sm outline-none focus:border-role"
+            :class="store.quantityError ? 'border-red' : 'border-line'"
+            @focus="quantityFocused = true"
+            @input="onQuantityInput"
+            @blur="onQuantityBlur"
           >
         </div>
+        <p v-if="store.quantityError" id="calculator-quantity-error" role="alert" class="mt-2 text-xs font-semibold text-red">{{ store.quantityError }}</p>
       </div>
 
       <div v-if="tiers.length">

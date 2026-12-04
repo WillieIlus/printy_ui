@@ -7,6 +7,7 @@ import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { useCalculatorStore } from '~/stores/calculator'
 import type { PublicRecommendedManager, PublicRecommendedManagersResponse } from '~/shared/types'
+import { safeTrim } from '~/shared/text'
 
 const props = defineProps<{ speedId: string }>()
 const emit = defineEmits<{ lock: [manager: { publicId: string; name: string; firstName: string }] }>()
@@ -25,8 +26,13 @@ const managers = computed(() => tier.value?.managers ?? [])
 const big = computed(() => managers.value.find(row => row.recommended) ?? managers.value[0] ?? null)
 const others = computed(() => managers.value.filter(row => row.public_id !== big.value?.public_id))
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
+/** display_name can be null from the API; never call string methods on it directly. */
+function nameOf(manager: PublicRecommendedManager): string {
+  return safeTrim(manager.display_name) || 'Verified manager'
+}
+
+function initials(name: unknown) {
+  const parts = safeTrim(name).split(/\s+/).filter(Boolean)
   if (!parts.length) return '?'
   const first = parts[0] ?? ''
   const last = parts[parts.length - 1] ?? first
@@ -88,9 +94,9 @@ watch([payload, () => props.speedId], load, { deep: true, immediate: true })
         :class="manager.public_id === big?.public_id ? 'border-role ring-2 ring-role/20' : 'border-line'"
       >
         <div class="flex items-center gap-3">
-          <span class="flex h-12 w-12 items-center justify-center rounded-full bg-role-soft text-sm font-bold text-role-deep">{{ initials(manager.display_name) }}</span>
+          <span class="flex h-12 w-12 items-center justify-center rounded-full bg-role-soft text-sm font-bold text-role-deep">{{ initials(nameOf(manager)) }}</span>
           <div class="min-w-0">
-            <p class="truncate font-bold">{{ manager.display_name }}</p>
+            <p class="truncate font-bold">{{ nameOf(manager) }}</p>
             <p class="flex items-center gap-1 text-xs font-semibold text-delivered">
               <BadgeCheck class="h-3.5 w-3.5" aria-hidden="true" /> {{ manager.verified ? 'Verified' : 'Verification pending' }}
             </p>
@@ -102,7 +108,7 @@ watch([payload, () => props.speedId], load, { deep: true, immediate: true })
         <p class="mt-2 text-2xl font-bold tabular-nums">{{ priceFor(manager) }}</p>
         <p class="text-xs text-ink-2">for this job</p>
         <div class="mt-4">
-          <button type="button" class="h-9 w-full rounded-[var(--radius-btn)] bg-role px-4 text-[13px] font-semibold text-white transition-colors hover:bg-role-deep" @click="emit('lock', { publicId: manager.public_id, name: manager.display_name, firstName: manager.display_name.split(' ')[0] || manager.display_name })">
+          <button type="button" class="h-9 w-full rounded-[var(--radius-btn)] bg-role px-4 text-[13px] font-semibold text-white transition-colors hover:bg-role-deep" @click="emit('lock', { publicId: manager.public_id, name: nameOf(manager), firstName: nameOf(manager).split(' ')[0] || nameOf(manager) })">
             Sign in to lock this manager
           </button>
         </div>

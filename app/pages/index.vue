@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section class="border-y border-line bg-paper-2/50">
+    <section id="how-it-works" class="scroll-mt-24 border-y border-line bg-paper-2/50">
       <div class="mx-auto max-w-6xl px-4 py-16">
         <DesignSectionLabel>How it works</DesignSectionLabel>
         <h2 class="mt-2 text-balance text-3xl font-bold tracking-tight md:text-4xl">One job. <span class="text-role">Seven stages.</span> Always one owner.</h2>

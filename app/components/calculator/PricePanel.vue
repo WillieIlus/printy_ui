@@ -26,7 +26,9 @@ const turnaroundText = computed(() => {
     <div class="dot-grid-light absolute inset-0 opacity-40" aria-hidden="true" />
     <div class="relative">
       <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-paper/60">Instant price</p>
-      <p v-if="store.previewStatus === 'loading'" class="mt-2 text-lg font-semibold text-paper/70">Checking live prices…</p>
+      <p v-if="store.quantityError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.quantityError }}</p>
+      <p v-else-if="store.configStatus === 'error' && !store.preview" class="mt-2 text-sm font-semibold text-red-soft">{{ store.configError || 'We could not load the calculator right now.' }}</p>
+      <p v-else-if="store.previewStatus === 'loading'" class="mt-2 text-lg font-semibold text-paper/70">Checking live prices…</p>
       <p v-else-if="store.previewError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.previewError }}</p>
       <template v-else>
         <p aria-live="polite" class="mt-2 text-4xl font-bold tabular-nums tracking-tight">

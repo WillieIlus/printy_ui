@@ -1,0 +1,1665 @@
+{
+ "products": [
+  {
+   "key": "business_card",
+   "label": "Business Cards",
+   "required_fields": [
+    "quantity",
+    "finished_size",
+    "print_sides",
+    "color_mode"
+   ],
+   "optional_fields": [
+    "requested_paper_category",
+    "requested_gsm",
+    "lamination",
+    "corner_rounding"
+   ],
+   "defaults": {
+    "quantity": 100,
+    "finished_size": "90x55mm",
+    "print_sides": "DUPLEX",
+    "color_mode": "COLOR",
+    "lamination": "none",
+    "corner_rounding": false
+   },
+   "allowed_paper_categories": [
+    "artcard",
+    "matt",
+    "gloss",
+    "ivory",
+    "special",
+    "other"
+   ],
+   "allowed_cover_categories": [],
+   "allowed_insert_categories": [],
+   "allowed_finishings": [
+    "lamination",
+    "corner_rounding"
+   ],
+   "allowed_print_sides": [
+    "SIMPLEX",
+    "DUPLEX"
+   ],
+   "sizes": [
+    {
+     "value": "90x55mm",
+     "label": "90 x 55 mm",
+     "width_mm": 90,
+     "height_mm": 55
+    },
+    {
+     "value": "85x55mm",
+     "label": "85 x 55 mm",
+     "width_mm": 85,
+     "height_mm": 55
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "Quantity",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "finished_size",
+     "label": "Finished size",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "90x55mm",
+       "label": "90 x 55 mm",
+       "width_mm": 90,
+       "height_mm": 55
+      },
+      {
+       "value": "85x55mm",
+       "label": "85 x 55 mm",
+       "width_mm": 85,
+       "height_mm": 55
+      }
+     ]
+    },
+    {
+     "key": "requested_paper_category",
+     "label": "Requested paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "matt",
+       "label": "Matt"
+      },
+      {
+       "value": "gloss",
+       "label": "Gloss"
+      },
+      {
+       "value": "ivory",
+       "label": "Ivory"
+      },
+      {
+       "value": "artcard",
+       "label": "Art Card"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional paper preference. Shops price with their nearest available stock."
+    },
+    {
+     "key": "requested_gsm",
+     "label": "Requested GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "color_mode",
+     "label": "Color mode",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "COLOR",
+       "label": "Full color"
+      },
+      {
+       "value": "BW",
+       "label": "Black only"
+      }
+     ]
+    },
+    {
+     "key": "print_sides",
+     "label": "Print sides",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "SIMPLEX",
+       "label": "Single sided"
+      },
+      {
+       "value": "DUPLEX",
+       "label": "Double sided"
+      }
+     ]
+    },
+    {
+     "key": "lamination",
+     "label": "Lamination",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "none",
+       "label": "No lamination"
+      },
+      {
+       "value": "gloss-lamination",
+       "label": "Gloss lamination"
+      },
+      {
+       "value": "matt-lamination",
+       "label": "Matt lamination"
+      }
+     ]
+    },
+    {
+     "key": "corner_rounding",
+     "label": "Corner rounding",
+     "type": "boolean",
+     "required": false
+    }
+   ],
+   "size_options": [
+    {
+     "id": "90x55mm",
+     "label": "Standard Card",
+     "description": "Most common size",
+     "recommended": true,
+     "width_mm": 90,
+     "height_mm": 55
+    },
+    {
+     "id": "85x55mm",
+     "label": "Euro Card",
+     "description": "Slightly narrower",
+     "recommended": false,
+     "width_mm": 85,
+     "height_mm": 55
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": true,
+   "color_mode_options": [
+    {
+     "value": "COLOR",
+     "label": "Full color"
+    },
+    {
+     "value": "BW",
+     "label": "Black only"
+    }
+   ]
+  },
+  {
+   "key": "flyer",
+   "label": "Flyers",
+   "required_fields": [
+    "quantity",
+    "finished_size",
+    "print_sides",
+    "color_mode"
+   ],
+   "optional_fields": [
+    "requested_paper_category",
+    "requested_gsm",
+    "folding",
+    "lamination"
+   ],
+   "defaults": {
+    "quantity": 100,
+    "finished_size": "A5",
+    "print_sides": "SIMPLEX",
+    "color_mode": "COLOR",
+    "folding": "none",
+    "lamination": "none"
+   },
+   "allowed_paper_categories": [
+    "matt",
+    "gloss",
+    "bond",
+    "ivory",
+    "special",
+    "other"
+   ],
+   "allowed_cover_categories": [],
+   "allowed_insert_categories": [],
+   "allowed_finishings": [
+    "folding",
+    "lamination"
+   ],
+   "allowed_print_sides": [
+    "SIMPLEX",
+    "DUPLEX"
+   ],
+   "sizes": [
+    {
+     "value": "A6",
+     "label": "A6",
+     "width_mm": 105,
+     "height_mm": 148
+    },
+    {
+     "value": "A5",
+     "label": "A5",
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "value": "DL",
+     "label": "DL",
+     "width_mm": 99,
+     "height_mm": 210
+    },
+    {
+     "value": "A4",
+     "label": "A4",
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "value": "A3",
+     "label": "A3",
+     "width_mm": 297,
+     "height_mm": 420
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "Quantity",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "finished_size",
+     "label": "Finished size",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "A6",
+       "label": "A6",
+       "width_mm": 105,
+       "height_mm": 148
+      },
+      {
+       "value": "A5",
+       "label": "A5",
+       "width_mm": 148,
+       "height_mm": 210
+      },
+      {
+       "value": "DL",
+       "label": "DL",
+       "width_mm": 99,
+       "height_mm": 210
+      },
+      {
+       "value": "A4",
+       "label": "A4",
+       "width_mm": 210,
+       "height_mm": 297
+      },
+      {
+       "value": "A3",
+       "label": "A3",
+       "width_mm": 297,
+       "height_mm": 420
+      }
+     ]
+    },
+    {
+     "key": "requested_paper_category",
+     "label": "Requested paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "matt",
+       "label": "Matt"
+      },
+      {
+       "value": "gloss",
+       "label": "Gloss"
+      },
+      {
+       "value": "bond",
+       "label": "Bond"
+      },
+      {
+       "value": "ivory",
+       "label": "Ivory"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional paper preference. Shops price with their nearest available stock."
+    },
+    {
+     "key": "requested_gsm",
+     "label": "Requested GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "color_mode",
+     "label": "Color mode",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "COLOR",
+       "label": "Full color"
+      },
+      {
+       "value": "BW",
+       "label": "Black only"
+      }
+     ]
+    },
+    {
+     "key": "print_sides",
+     "label": "Print sides",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "SIMPLEX",
+       "label": "Single sided"
+      },
+      {
+       "value": "DUPLEX",
+       "label": "Double sided"
+      }
+     ]
+    },
+    {
+     "key": "folding",
+     "label": "Folding",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "none",
+       "label": "No folding"
+      },
+      {
+       "value": "half-fold",
+       "label": "Half fold"
+      },
+      {
+       "value": "tri-fold",
+       "label": "Tri-fold"
+      }
+     ]
+    },
+    {
+     "key": "lamination",
+     "label": "Lamination",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "none",
+       "label": "No lamination"
+      },
+      {
+       "value": "gloss-lamination",
+       "label": "Gloss lamination"
+      },
+      {
+       "value": "matt-lamination",
+       "label": "Matt lamination"
+      }
+     ]
+    }
+   ],
+   "size_options": [
+    {
+     "id": "A6",
+     "label": "A6",
+     "description": "Quarter-page flyer",
+     "recommended": false,
+     "width_mm": 105,
+     "height_mm": 148
+    },
+    {
+     "id": "A5",
+     "label": "A5",
+     "description": "Half-page flyer",
+     "recommended": true,
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "id": "DL",
+     "label": "DL",
+     "description": "Long slim flyer",
+     "recommended": false,
+     "width_mm": 99,
+     "height_mm": 210
+    },
+    {
+     "id": "A4",
+     "label": "A4",
+     "description": "Full-page flyer",
+     "recommended": false,
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "id": "A3",
+     "label": "A3",
+     "description": "Large format flyer",
+     "recommended": false,
+     "width_mm": 297,
+     "height_mm": 420
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": true,
+   "color_mode_options": [
+    {
+     "value": "COLOR",
+     "label": "Full color"
+    },
+    {
+     "value": "BW",
+     "label": "Black only"
+    }
+   ]
+  },
+  {
+   "key": "label_sticker",
+   "label": "Label Stickers / Tictac",
+   "required_fields": [
+    "quantity",
+    "finished_size",
+    "shape",
+    "cut_type",
+    "color_mode"
+   ],
+   "optional_fields": [
+    "requested_paper_category",
+    "requested_gsm",
+    "lamination"
+   ],
+   "defaults": {
+    "quantity": 100,
+    "finished_size": "100x50mm",
+    "shape": "rectangle",
+    "cut_type": "kiss_cut",
+    "color_mode": "COLOR",
+    "lamination": "none"
+   },
+   "allowed_paper_categories": [
+    "tictac",
+    "special",
+    "other"
+   ],
+   "allowed_cover_categories": [],
+   "allowed_insert_categories": [],
+   "allowed_finishings": [
+    "lamination",
+    "cutting"
+   ],
+   "allowed_print_sides": [
+    "SIMPLEX"
+   ],
+   "sizes": [
+    {
+     "value": "A6",
+     "label": "A6",
+     "width_mm": 105,
+     "height_mm": 148
+    },
+    {
+     "value": "A5",
+     "label": "A5",
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "value": "A4",
+     "label": "A4",
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "value": "100x50mm",
+     "label": "100 x 50 mm",
+     "width_mm": 100,
+     "height_mm": 50
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "Quantity",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "finished_size",
+     "label": "Finished size",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "A6",
+       "label": "A6",
+       "width_mm": 105,
+       "height_mm": 148
+      },
+      {
+       "value": "A5",
+       "label": "A5",
+       "width_mm": 148,
+       "height_mm": 210
+      },
+      {
+       "value": "A4",
+       "label": "A4",
+       "width_mm": 210,
+       "height_mm": 297
+      },
+      {
+       "value": "100x50mm",
+       "label": "100 x 50 mm",
+       "width_mm": 100,
+       "height_mm": 50
+      }
+     ]
+    },
+    {
+     "key": "requested_paper_category",
+     "label": "Requested paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "tictac",
+       "label": "Tictac"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional paper preference. Shops price with their nearest available stock."
+    },
+    {
+     "key": "requested_gsm",
+     "label": "Requested GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "color_mode",
+     "label": "Color mode",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "COLOR",
+       "label": "Full color"
+      },
+      {
+       "value": "BW",
+       "label": "Black only"
+      }
+     ]
+    },
+    {
+     "key": "print_sides",
+     "label": "Print sides",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "SIMPLEX",
+       "label": "Single sided"
+      }
+     ]
+    },
+    {
+     "key": "shape",
+     "label": "Shape",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "rectangle",
+       "label": "Rectangle"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "circle",
+       "label": "Circle"
+      },
+      {
+       "value": "oval",
+       "label": "Oval"
+      },
+      {
+       "value": "custom",
+       "label": "Custom"
+      }
+     ]
+    },
+    {
+     "key": "cut_type",
+     "label": "Cut type",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "kiss_cut",
+       "label": "Kiss cut"
+      },
+      {
+       "value": "die_cut",
+       "label": "Die cut"
+      },
+      {
+       "value": "straight_cut",
+       "label": "Straight cut"
+      }
+     ]
+    },
+    {
+     "key": "lamination",
+     "label": "Lamination",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "none",
+       "label": "No lamination"
+      },
+      {
+       "value": "gloss-lamination",
+       "label": "Gloss lamination"
+      },
+      {
+       "value": "matt-lamination",
+       "label": "Matt lamination"
+      }
+     ]
+    }
+   ],
+   "size_options": [
+    {
+     "id": "A6",
+     "label": "A6",
+     "description": "Small label sheet",
+     "recommended": false,
+     "width_mm": 105,
+     "height_mm": 148
+    },
+    {
+     "id": "A5",
+     "label": "A5",
+     "description": "Medium label sheet",
+     "recommended": false,
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "id": "A4",
+     "label": "A4",
+     "description": "Full sheet labels",
+     "recommended": false,
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "id": "100x50mm",
+     "label": "100 \u00d7 50 mm",
+     "description": "Standard label size",
+     "recommended": true,
+     "width_mm": 100,
+     "height_mm": 50
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": true,
+   "color_mode_options": [
+    {
+     "value": "COLOR",
+     "label": "Full color"
+    },
+    {
+     "value": "BW",
+     "label": "Black only"
+    }
+   ]
+  },
+  {
+   "key": "letterhead",
+   "label": "Letterheads / Conqueror",
+   "required_fields": [
+    "quantity",
+    "finished_size",
+    "print_sides",
+    "color_mode"
+   ],
+   "optional_fields": [
+    "requested_paper_category",
+    "requested_gsm"
+   ],
+   "defaults": {
+    "quantity": 100,
+    "finished_size": "A4",
+    "print_sides": "SIMPLEX",
+    "color_mode": "COLOR"
+   },
+   "allowed_paper_categories": [
+    "bond",
+    "conqueror",
+    "ivory",
+    "special",
+    "other"
+   ],
+   "allowed_cover_categories": [],
+   "allowed_insert_categories": [],
+   "allowed_finishings": [],
+   "allowed_print_sides": [
+    "SIMPLEX",
+    "DUPLEX"
+   ],
+   "sizes": [
+    {
+     "value": "A4",
+     "label": "A4",
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "value": "A5",
+     "label": "A5",
+     "width_mm": 148,
+     "height_mm": 210
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "Quantity",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "finished_size",
+     "label": "Finished size",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "A4",
+       "label": "A4",
+       "width_mm": 210,
+       "height_mm": 297
+      },
+      {
+       "value": "A5",
+       "label": "A5",
+       "width_mm": 148,
+       "height_mm": 210
+      }
+     ]
+    },
+    {
+     "key": "requested_paper_category",
+     "label": "Requested paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "bond",
+       "label": "Bond"
+      },
+      {
+       "value": "ivory",
+       "label": "Ivory"
+      },
+      {
+       "value": "conqueror",
+       "label": "Conqueror"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional paper preference. Shops price with their nearest available stock."
+    },
+    {
+     "key": "requested_gsm",
+     "label": "Requested GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "color_mode",
+     "label": "Color mode",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "COLOR",
+       "label": "Full color"
+      },
+      {
+       "value": "BW",
+       "label": "Black only"
+      }
+     ]
+    },
+    {
+     "key": "print_sides",
+     "label": "Print sides",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "SIMPLEX",
+       "label": "Single sided"
+      },
+      {
+       "value": "DUPLEX",
+       "label": "Double sided"
+      }
+     ]
+    }
+   ],
+   "size_options": [
+    {
+     "id": "A4",
+     "label": "A4",
+     "description": "Standard letterhead",
+     "recommended": true,
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "id": "A5",
+     "label": "A5",
+     "description": "Half-page letterhead",
+     "recommended": false,
+     "width_mm": 148,
+     "height_mm": 210
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": true,
+   "color_mode_options": [
+    {
+     "value": "COLOR",
+     "label": "Full color"
+    },
+    {
+     "value": "BW",
+     "label": "Black only"
+    }
+   ]
+  },
+  {
+   "key": "booklet",
+   "label": "Booklets",
+   "required_fields": [
+    "quantity",
+    "finished_size",
+    "total_pages"
+   ],
+   "optional_fields": [
+    "cover_lamination",
+    "binding_type",
+    "cutting",
+    "requested_cover_paper_category",
+    "requested_cover_gsm",
+    "requested_insert_paper_category",
+    "requested_insert_gsm"
+   ],
+   "defaults": {
+    "quantity": 100,
+    "finished_size": "A5",
+    "total_pages": 12,
+    "binding_type": "saddle_stitch",
+    "cover_lamination": "none",
+    "cutting": true
+   },
+   "allowed_paper_categories": [],
+   "allowed_cover_categories": [
+    "artcard",
+    "matt",
+    "gloss",
+    "cover_board",
+    "ivory",
+    "conqueror",
+    "special",
+    "other"
+   ],
+   "allowed_insert_categories": [
+    "bond",
+    "matt",
+    "gloss",
+    "ivory",
+    "conqueror",
+    "special",
+    "other"
+   ],
+   "allowed_finishings": [
+    "cover_lamination",
+    "stitching",
+    "cutting",
+    "binding"
+   ],
+   "allowed_print_sides": [
+    "DUPLEX"
+   ],
+   "sizes": [
+    {
+     "value": "A5",
+     "label": "A5",
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "value": "A4",
+     "label": "A4",
+     "width_mm": 210,
+     "height_mm": 297
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "Quantity",
+     "type": "number",
+     "required": true,
+     "help_text": "How many finished booklets do you need?"
+    },
+    {
+     "key": "finished_size",
+     "label": "Finished size",
+     "type": "select",
+     "required": true,
+     "options": [
+      {
+       "value": "A5",
+       "label": "A5",
+       "width_mm": 148,
+       "height_mm": 210
+      },
+      {
+       "value": "A4",
+       "label": "A4",
+       "width_mm": 210,
+       "height_mm": 297
+      }
+     ]
+    },
+    {
+     "key": "total_pages",
+     "label": "Total pages",
+     "type": "number",
+     "required": true,
+     "help_text": "Include every page. Backend will normalize to a production-safe multiple of 4."
+    },
+    {
+     "key": "requested_cover_paper_category",
+     "label": "Requested cover paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "matt",
+       "label": "Matt"
+      },
+      {
+       "value": "gloss",
+       "label": "Gloss"
+      },
+      {
+       "value": "ivory",
+       "label": "Ivory"
+      },
+      {
+       "value": "conqueror",
+       "label": "Conqueror"
+      },
+      {
+       "value": "artcard",
+       "label": "Art Card"
+      },
+      {
+       "value": "cover_board",
+       "label": "Cover Board"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional cover paper preference. Shops price with their nearest available cover stock."
+    },
+    {
+     "key": "requested_cover_gsm",
+     "label": "Requested cover GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact cover grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "requested_insert_paper_category",
+     "label": "Requested insert paper",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "matt",
+       "label": "Matt"
+      },
+      {
+       "value": "gloss",
+       "label": "Gloss"
+      },
+      {
+       "value": "bond",
+       "label": "Bond"
+      },
+      {
+       "value": "ivory",
+       "label": "Ivory"
+      },
+      {
+       "value": "conqueror",
+       "label": "Conqueror"
+      },
+      {
+       "value": "special",
+       "label": "Special Paper"
+      },
+      {
+       "value": "other",
+       "label": "Other"
+      }
+     ],
+     "help_text": "Optional insert paper preference. Shops price with their nearest available insert stock."
+    },
+    {
+     "key": "requested_insert_gsm",
+     "label": "Requested insert GSM",
+     "type": "number",
+     "required": false,
+     "help_text": "Optional exact insert grammage request. Backend will match the nearest available stock if needed."
+    },
+    {
+     "key": "cover_lamination",
+     "label": "Cover lamination",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "none",
+       "label": "No lamination"
+      },
+      {
+       "value": "front",
+       "label": "Front only"
+      },
+      {
+       "value": "both",
+       "label": "Both sides"
+      }
+     ],
+     "help_text": "Lamination is applied to cover sheets only."
+    },
+    {
+     "key": "binding_type",
+     "label": "Binding",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "saddle_stitch",
+       "label": "Saddle stitch"
+      },
+      {
+       "value": "perfect_bind",
+       "label": "Perfect bind"
+      },
+      {
+       "value": "wire_o",
+       "label": "Wire-O"
+      }
+     ]
+    },
+    {
+     "key": "cutting",
+     "label": "Cutting",
+     "type": "boolean",
+     "required": false,
+     "help_text": "Backend applies cutting only when the shop has a matching finishing path."
+    }
+   ],
+   "size_options": [
+    {
+     "id": "A5",
+     "label": "A5",
+     "description": "Compact booklet",
+     "recommended": true,
+     "width_mm": 148,
+     "height_mm": 210
+    },
+    {
+     "id": "A4",
+     "label": "A4",
+     "description": "Full-size booklet",
+     "recommended": false,
+     "width_mm": 210,
+     "height_mm": 297
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": true,
+   "color_mode_options": [
+    {
+     "value": "COLOR",
+     "label": "Full color"
+    },
+    {
+     "value": "BW",
+     "label": "Black only"
+    },
+    {
+     "value": "COVER_COLOR_INSERT_BW",
+     "label": "Color cover, black inside"
+    }
+   ]
+  },
+  {
+   "key": "large_format",
+   "label": "Large Format",
+   "required_fields": [
+    "quantity",
+    "material_type"
+   ],
+   "optional_fields": [
+    "product_subtype"
+   ],
+   "defaults": {
+    "quantity": 1,
+    "product_subtype": "banner",
+    "finished_size": "banner_850x2000",
+    "input_unit": "mm"
+   },
+   "allowed_paper_categories": [],
+   "allowed_cover_categories": [],
+   "allowed_insert_categories": [],
+   "allowed_finishings": [],
+   "allowed_print_sides": [],
+   "sizes": [
+    {
+     "value": "A4",
+     "label": "A4",
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "value": "A3",
+     "label": "A3",
+     "width_mm": 297,
+     "height_mm": 420
+    },
+    {
+     "value": "poster_500x700",
+     "label": "Poster 500 x 700 mm",
+     "width_mm": 500,
+     "height_mm": 700
+    },
+    {
+     "value": "banner_850x2000",
+     "label": "Banner 850 x 2000 mm",
+     "width_mm": 850,
+     "height_mm": 2000
+    }
+   ],
+   "fields": [
+    {
+     "key": "quantity",
+     "label": "How many pieces?",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "material_type",
+     "label": "Material",
+     "type": "select",
+     "required": true,
+     "options": []
+    },
+    {
+     "key": "product_subtype",
+     "label": "Product style",
+     "type": "select",
+     "required": false,
+     "options": [
+      {
+       "value": "banner",
+       "label": "Banner"
+      },
+      {
+       "value": "poster",
+       "label": "Poster"
+      },
+      {
+       "value": "sticker",
+       "label": "Sticker"
+      },
+      {
+       "value": "roll_up_banner",
+       "label": "Roll-up Banner"
+      },
+      {
+       "value": "mounted_board",
+       "label": "Mounted Board"
+      }
+     ]
+    }
+   ],
+   "size_options": [
+    {
+     "id": "A4",
+     "label": "A4",
+     "description": "Small poster or notice",
+     "recommended": false,
+     "width_mm": 210,
+     "height_mm": 297
+    },
+    {
+     "id": "A3",
+     "label": "A3",
+     "description": "Indoor poster",
+     "recommended": false,
+     "width_mm": 297,
+     "height_mm": 420
+    },
+    {
+     "id": "poster_500x700",
+     "label": "Poster",
+     "description": "Standard poster size",
+     "recommended": true,
+     "width_mm": 500,
+     "height_mm": 700
+    },
+    {
+     "id": "banner_850x2000",
+     "label": "Banner",
+     "description": "Common pull-up banner size",
+     "recommended": false,
+     "width_mm": 850,
+     "height_mm": 2000
+    }
+   ],
+   "allow_custom_size": true,
+   "allow_custom_paper_request": false,
+   "color_mode_options": []
+  }
+ ],
+ "paper_categories": [
+  {
+   "value": "matt",
+   "label": "Matt"
+  },
+  {
+   "value": "gloss",
+   "label": "Gloss"
+  },
+  {
+   "value": "bond",
+   "label": "Bond"
+  },
+  {
+   "value": "ivory",
+   "label": "Ivory"
+  },
+  {
+   "value": "tictac",
+   "label": "Tictac"
+  },
+  {
+   "value": "conqueror",
+   "label": "Conqueror"
+  },
+  {
+   "value": "artcard",
+   "label": "Art Card"
+  },
+  {
+   "value": "cover_board",
+   "label": "Cover Board"
+  },
+  {
+   "value": "kraft",
+   "label": "Kraft"
+  },
+  {
+   "value": "special",
+   "label": "Special Paper"
+  },
+  {
+   "value": "other",
+   "label": "Other"
+  }
+ ],
+ "finishings": [
+  {
+   "key": "creasing",
+   "label": "Creasing",
+   "slug": "creasing",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "cutting",
+   "label": "Cutting Standard",
+   "slug": "cutting",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "gloss_lamination_double",
+   "label": "Gloss Lamination Double",
+   "slug": "gloss_lamination_double",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "gloss_lamination_single",
+   "label": "Gloss Lamination Single",
+   "slug": "gloss_lamination_single",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "matte_lamination_double",
+   "label": "Matt Lamination Double",
+   "slug": "matte_lamination_double",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "matte_lamination_single",
+   "label": "Matt Lamination Single",
+   "slug": "matte_lamination_single",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "perfect_binding",
+   "label": "Perfect Bind",
+   "slug": "perfect_binding",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "potch_lamination",
+   "label": "Potch Lamination",
+   "slug": "potch_lamination",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "round_corner_book",
+   "label": "Round Cornering Book",
+   "slug": "round_corner_book",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "round_corner_piece",
+   "label": "Round Cornering Piece",
+   "slug": "round_corner_piece",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "stitching_booklet",
+   "label": "Stitching Booklet",
+   "slug": "stitching_booklet",
+   "category": "",
+   "help_text": ""
+  },
+  {
+   "key": "uv_lamination",
+   "label": "UV Lamination",
+   "slug": "uv_lamination",
+   "category": "",
+   "help_text": "Charged per sheet. Choose one side or both sides."
+  },
+  {
+   "key": "wire_o",
+   "label": "Wire-O-Wire",
+   "slug": "wire_o",
+   "category": "",
+   "help_text": ""
+  }
+ ],
+ "sizes": {
+  "business_card": [
+   {
+    "value": "90x55mm",
+    "label": "90 x 55 mm",
+    "width_mm": 90,
+    "height_mm": 55
+   },
+   {
+    "value": "85x55mm",
+    "label": "85 x 55 mm",
+    "width_mm": 85,
+    "height_mm": 55
+   }
+  ],
+  "flyer": [
+   {
+    "value": "A6",
+    "label": "A6",
+    "width_mm": 105,
+    "height_mm": 148
+   },
+   {
+    "value": "A5",
+    "label": "A5",
+    "width_mm": 148,
+    "height_mm": 210
+   },
+   {
+    "value": "DL",
+    "label": "DL",
+    "width_mm": 99,
+    "height_mm": 210
+   },
+   {
+    "value": "A4",
+    "label": "A4",
+    "width_mm": 210,
+    "height_mm": 297
+   },
+   {
+    "value": "A3",
+    "label": "A3",
+    "width_mm": 297,
+    "height_mm": 420
+   }
+  ],
+  "label_sticker": [
+   {
+    "value": "A6",
+    "label": "A6",
+    "width_mm": 105,
+    "height_mm": 148
+   },
+   {
+    "value": "A5",
+    "label": "A5",
+    "width_mm": 148,
+    "height_mm": 210
+   },
+   {
+    "value": "A4",
+    "label": "A4",
+    "width_mm": 210,
+    "height_mm": 297
+   },
+   {
+    "value": "100x50mm",
+    "label": "100 x 50 mm",
+    "width_mm": 100,
+    "height_mm": 50
+   }
+  ],
+  "letterhead": [
+   {
+    "value": "A4",
+    "label": "A4",
+    "width_mm": 210,
+    "height_mm": 297
+   },
+   {
+    "value": "A5",
+    "label": "A5",
+    "width_mm": 148,
+    "height_mm": 210
+   }
+  ],
+  "booklet": [
+   {
+    "value": "A5",
+    "label": "A5",
+    "width_mm": 148,
+    "height_mm": 210
+   },
+   {
+    "value": "A4",
+    "label": "A4",
+    "width_mm": 210,
+    "height_mm": 297
+   }
+  ],
+  "large_format": [
+   {
+    "value": "A4",
+    "label": "A4",
+    "width_mm": 210,
+    "height_mm": 297
+   },
+   {
+    "value": "A3",
+    "label": "A3",
+    "width_mm": 297,
+    "height_mm": 420
+   },
+   {
+    "value": "poster_500x700",
+    "label": "Poster 500 x 700 mm",
+    "width_mm": 500,
+    "height_mm": 700
+   },
+   {
+    "value": "banner_850x2000",
+    "label": "Banner 850 x 2000 mm",
+    "width_mm": 850,
+    "height_mm": 2000
+   }
+  ]
+ },
+ "print_sides": [
+  {
+   "value": "SIMPLEX",
+   "label": "Single sided"
+  },
+  {
+   "value": "DUPLEX",
+   "label": "Double sided"
+  }
+ ],
+ "color_modes": [
+  {
+   "value": "COLOR",
+   "label": "Full color"
+  },
+  {
+   "value": "BW",
+   "label": "Black only"
+  }
+ ],
+ "speed_tiers": [
+  {
+   "key": "standard",
+   "label": "Standard",
+   "multiplier": "1.00",
+   "surcharge_percent": 0
+  },
+  {
+   "key": "faster",
+   "label": "Faster +75%",
+   "multiplier": "1.75",
+   "surcharge_percent": 75.0
+  },
+  {
+   "key": "fastest",
+   "label": "Fastest +162.5%",
+   "multiplier": "2.625",
+   "surcharge_percent": 162.5
+  }
+ ],
+ "preview_endpoint": "/api/calculator/public-preview/"
+}

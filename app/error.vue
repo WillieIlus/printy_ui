@@ -4,6 +4,7 @@ import type { NuxtError } from '#app'
 import { PackageSearch } from 'lucide-vue-next'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import DesignButton from '~/components/design/Button.vue'
+import { safeTrim } from '~/shared/text'
 
 const props = defineProps<{ error: NuxtError }>()
 const route = useRoute()
@@ -12,9 +13,9 @@ const code = computed(() => String(props.error?.statusCode || 404))
 // API failures are thrown as createError({ statusCode, message }) — only
 // `message` is set there, while Nuxt's own route errors use `statusMessage`.
 const message = computed(() => {
-  const statusMessage = props.error?.statusMessage?.trim()
+  const statusMessage = safeTrim(props.error?.statusMessage)
   if (statusMessage) return statusMessage
-  return props.error?.message?.trim() || ''
+  return safeTrim(props.error?.message)
 })
 const notFound = computed(() => code.value === '404')
 const heading = computed(() => (notFound.value ? "We couldn't find that page." : 'Something went wrong.'))

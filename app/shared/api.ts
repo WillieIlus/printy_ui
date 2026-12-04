@@ -2,6 +2,7 @@ import { $fetch, FetchError } from 'ofetch'
 import { useAuthStore } from '~/stores/auth'
 import type { ApiListResponse } from '~/shared/types'
 import { resolveAbsoluteApiBase } from '~/shared/runtime-url'
+import { readAuthCookie } from '~/shared/auth-cookies'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -42,17 +43,6 @@ export function createSingleFlight<T>(run: () => Promise<T>): () => Promise<T> {
     }
     return inFlight
   }
-}
-
-let refreshInFlight: Promise<unknown> | null = null
-
-function runSingleFlightRefresh(refresh: () => Promise<unknown>): Promise<unknown> {
-  if (!refreshInFlight) {
-    refreshInFlight = refresh().finally(() => {
-      refreshInFlight = null
-    })
-  }
-  return refreshInFlight
 }
 
 function isFailedToFetchMessage(message: unknown) {
@@ -334,8 +324,10 @@ throw createError({
 const auth = await withContext(() => useAuthStore())
 
       try {
-        await runSingleFlightRefresh(() => auth.refreshSession())
-        const nextToken = await withContext(() => useCookie<string | null>('printy_access_token').value)
+        // auth.refreshSession() is single-flight per store instance (per
+        // request on SSR), so concurrent 401s still share one refresh.
+        await auth.refreshSession()
+        const nextToken = await withContext(() => readAuthCookie('printy_access_token'))
         return await apiRequest<T>(apiBase, path, {
           ...options,
           _retried: true,
@@ -377,7 +369,7 @@ export function createApiClient(apiBase: string): ApiClient {
   return async <T>(path: string, options: ApiRequestOptions = {}) => {
     const nuxtApp = useNuxtApp()
     const withContext: ContextRunner = (callback) => nuxtApp.runWithContext(callback)
-    const token = await withContext(() => useCookie<string | null>('printy_access_token').value)
+    const token = await withContext(() => readAuthCookie('printy_access_token'))
     return apiRequest<T>(apiBase, path, options, token, withContext)
   }
 }

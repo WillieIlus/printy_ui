@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import UiButton from '~/components/UiButton.vue'
 import { useAuthStore } from '~/stores/auth'
+import { SITE_FOOTER_LINKS } from '~/utils/design/nav'
 import { dashboardRouteForRole } from '~/shared/workspace'
 
 const route = useRoute()
@@ -32,10 +33,7 @@ const deskHref = computed(() => dashboardRouteForRole(auth.dashboardRole))
     <main id="content"><slot /></main>
 
     <footer class="mx-auto mt-12 flex max-w-6xl flex-wrap gap-4 border-t border-line px-4 py-6 text-xs text-ink-2">
-      <NuxtLink to="/terms">Terms</NuxtLink>
-      <NuxtLink to="/privacy">Privacy</NuxtLink>
-      <NuxtLink to="/help">Help</NuxtLink>
-      <NuxtLink to="/track">Track a job</NuxtLink>
+      <NuxtLink v-for="link in SITE_FOOTER_LINKS" :key="link.href" :to="link.href">{{ link.label }}</NuxtLink>
       <span>© 2026 Printy Ltd · Nairobi</span>
     </footer>
   </div>

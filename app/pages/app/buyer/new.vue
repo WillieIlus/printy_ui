@@ -26,7 +26,7 @@ const error = ref('')
 const busy = ref(false)
 const created = ref<{ code: string; id: number | null; manager: string } | null>(null)
 
-const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && delivery.value.trim().length > 0 && !busy.value)
+const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && !store.quantityError && delivery.value.trim().length > 0 && !busy.value)
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 function queueRefresh() {
@@ -67,6 +67,7 @@ async function submit() {
   error.value = ''
   if (!store.spec) { error.value = 'Choose a product to price first.'; return }
   if (Number(store.spec.quantity) < 1) { error.value = 'Enter how many pieces you need.'; return }
+  if (store.quantityError) { error.value = store.quantityError; return }
   if (!delivery.value.trim()) { error.value = 'Tell us where to deliver.'; return }
 
   busy.value = true

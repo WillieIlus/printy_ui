@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { API } from '~/shared/api-paths'
 import type { AuthTokens, AuthUser, ClientInviteClaimPayload, ClientInviteClaimResult, DashboardRole, LoginPayload, RegisterPayload, RegisterResponse, ResetPasswordPayload } from '~/shared/types'
+import { authCookies, tryAuthCookies, type AuthCookieBackend } from '~/shared/auth-cookies'
+import type { ApiClient, ApiRequestOptions } from '~/shared/api'
 import { dashboardRoleFromPath, dashboardRouteForRole, isRoleAccessible, normalizeDashboardRole, resolveAccessibleRoles, resolveDashboardRole } from '~/shared/workspace'
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30
@@ -12,47 +14,102 @@ function cookieOptions(rememberMe: boolean) {
   }
 }
 
-function getRawCookie(name: string) {
-  if (!import.meta.client) {
-    return null
+// Cookie I/O works during SSR too (request Cookie header in, Set-Cookie out);
+// the old document.cookie-only helper returned null on the server, which
+// logged users out on every hard refresh with an expired access token
+// (QA BUG-008).
+//
+// On the server the request's cookie backend is bound to the store instance
+// (one Pinia per request) the first time it is used. The lookup needs the Nuxt
+// context, which is gone after the first `await` inside an action, so it
+// cannot be repeated per call.
+const boundCookies = new WeakMap<object, AuthCookieBackend>()
+
+function cookiesOf(store: object): AuthCookieBackend {
+  if (!import.meta.server) {
+    return authCookies()
   }
-  const cookie = document.cookie
-    .split('; ')
-    .find(row => row.startsWith(`${encodeURIComponent(name)}=`))
-  return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : null
-}
-
-function setRawCookie(name: string, value: string | null, maxAge?: number) {
-  if (!import.meta.client) {
-    return
+  const bound = boundCookies.get(store)
+  if (bound) {
+    return bound
   }
-  const encodedName = encodeURIComponent(name)
-  if (value === null) {
-    document.cookie = `${encodedName}=; Max-Age=0; Path=/; SameSite=Lax`
-    return
+  const backend = tryAuthCookies()
+  if (!backend) {
+    return authCookies()
   }
-  const maxAgePart = typeof maxAge === 'number' ? `; Max-Age=${maxAge}` : ''
-  document.cookie = `${encodedName}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${maxAgePart}`
+  boundCookies.set(store, backend)
+  return backend
 }
 
-function getRememberMe() {
-  return getRawCookie('printy_remember_me') === '1'
+// Same reason for the API client: useApi() needs the Nuxt context, so the
+// SSR boot (which awaits /auth/me before refreshing) binds it up front. The
+// returned client re-enters its Nuxt app on every call.
+type BoundApi = ReturnType<typeof useApi>
+const boundApi = new WeakMap<object, BoundApi>()
+
+function apiOf(store: object): BoundApi {
+  if (!import.meta.server) {
+    return useApi()
+  }
+  let client = boundApi.get(store)
+  if (!client) {
+    // The $api clients call useNuxtApp() per request, so every call is
+    // re-entered into this request's Nuxt app.
+    const nuxtApp = useNuxtApp()
+    const raw = useApi()
+    const inApp = (call: ApiClient): ApiClient => <T>(path: string, options?: ApiRequestOptions) =>
+      nuxtApp.runWithContext(() => call<T>(path, options)) as Promise<T>
+    client = { ...raw, api: inApp(raw.api), publicApi: inApp(raw.publicApi), publicApiNoAuth: inApp(raw.publicApiNoAuth) }
+    boundApi.set(store, client)
+  }
+  return client
 }
 
-function getStoredActiveRole(): DashboardRole | null {
-  return normalizeDashboardRole(getRawCookie('printy_active_role'))
+function getRawCookie(store: object, name: string) {
+  return cookiesOf(store).read(name)
 }
 
-function setStoredActiveRole(role: DashboardRole | null) {
-  setRawCookie('printy_active_role', role, role ? THIRTY_DAYS_IN_SECONDS : undefined)
+function setRawCookie(store: object, name: string, value: string | null, maxAge?: number) {
+  cookiesOf(store).write(name, value, maxAge)
 }
 
-function setTokens(tokens: AuthTokens | null, rememberMe?: boolean) {
-  const enabled = rememberMe ?? getRememberMe()
+/**
+ * 400/401/403 mean the credentials themselves were refused, so signing out is
+ * right. Anything else (API unreachable, 5xx) is transient: keep the tokens so
+ * the next attempt can still restore the session.
+ */
+function isAuthFailure(error: unknown) {
+  const source = error as { statusCode?: unknown, status?: unknown, response?: { status?: unknown } } | null
+  const status = Number(source?.statusCode ?? source?.status ?? source?.response?.status)
+  return status === 400 || status === 401 || status === 403
+}
+
+// One in-flight boot / refresh per store instance. On the server a store
+// instance belongs to a single request, so nothing is shared across users.
+// In the browser this stops the auth-init plugin, the refresh-auth global
+// middleware and proto-role from racing three refreshes with the same
+// (rotating, blacklisted-after-use) refresh token.
+const initializeInFlight = new WeakMap<object, Promise<void>>()
+const refreshInFlight = new WeakMap<object, Promise<AuthTokens>>()
+
+function getRememberMe(store: object) {
+  return getRawCookie(store, 'printy_remember_me') === '1'
+}
+
+function getStoredActiveRole(store: object): DashboardRole | null {
+  return normalizeDashboardRole(getRawCookie(store, 'printy_active_role'))
+}
+
+function setStoredActiveRole(store: object, role: DashboardRole | null) {
+  setRawCookie(store, 'printy_active_role', role, role ? THIRTY_DAYS_IN_SECONDS : undefined)
+}
+
+function setTokens(store: object, tokens: AuthTokens | null, rememberMe?: boolean) {
+  const enabled = rememberMe ?? getRememberMe(store)
   const { maxAge } = cookieOptions(enabled)
-  setRawCookie('printy_access_token', tokens?.access ?? null, maxAge)
-  setRawCookie('printy_refresh_token', tokens?.refresh ?? null, maxAge)
-  setRawCookie('printy_remember_me', tokens ? (enabled ? '1' : '0') : null, maxAge)
+  setRawCookie(store, 'printy_access_token', tokens?.access ?? null, maxAge)
+  setRawCookie(store, 'printy_refresh_token', tokens?.refresh ?? null, maxAge)
+  setRawCookie(store, 'printy_remember_me', tokens ? (enabled ? '1' : '0') : null, maxAge)
 }
 
 export const useAuthStore = defineStore('auth', {
@@ -131,29 +188,29 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     clearSession() {
-      setTokens(null)
-      setStoredActiveRole(null)
+      setTokens(this, null)
+      setStoredActiveRole(this, null)
       this.user = null
       this.activeRole = null
       this.initialized = true
     },
     hydrateActiveRole() {
       if (!this.activeRole) {
-        this.activeRole = getStoredActiveRole()
+        this.activeRole = getStoredActiveRole(this)
       }
     },
     setActiveRole(role: DashboardRole | string | null) {
       const normalized = normalizeDashboardRole(role)
       if (!normalized) {
         this.activeRole = null
-        setStoredActiveRole(null)
+        setStoredActiveRole(this, null)
         return false
       }
       if (this.user && !isRoleAccessible(this.user, normalized)) {
         return false
       }
       this.activeRole = normalized
-      setStoredActiveRole(normalized)
+      setStoredActiveRole(this, normalized)
       return true
     },
     syncActiveRoleFromUser(user: AuthUser | null) {
@@ -164,7 +221,7 @@ export const useAuthStore = defineStore('auth', {
         ? this.activeRole
         : normalizeDashboardRole(user.active_role || user.active_dashboard_role || user.dashboard_role || user.primary_role || user.role)
       this.activeRole = isRoleAccessible(user, selected) ? selected : resolveDashboardRole(user)
-      setStoredActiveRole(this.activeRole)
+      setStoredActiveRole(this, this.activeRole)
     },
     syncRouteRole(path: string) {
       const routeRole = dashboardRoleFromPath(path)
@@ -174,47 +231,71 @@ export const useAuthStore = defineStore('auth', {
     },
     async hydrateSession() {
       this.hydrateActiveRole()
-      const access = useCookie<string | null>('printy_access_token')
-      const refresh = useCookie<string | null>('printy_refresh_token')
+      const signedOut = () => {
+        this.user = null
+        this.activeRole = null
+        return null
+      }
 
-      if (access.value) {
+      // 1) Access token present: ask /auth/me directly. The API client must not
+      //    run its own refresh here; this method owns the single retry below.
+      let meError: unknown = null
+      if (getRawCookie(this, 'printy_access_token')) {
         try {
-          return await this.fetchMe()
-        } catch {
-          if (!refresh.value) {
-            this.clearSession()
-            return null
-          }
+          return await this.fetchMe({ skipAuthRefresh: true })
+        } catch (error) {
+          meError = error
         }
       }
 
-      if (refresh.value) {
-        try {
-          await this.refreshSession()
-          return await this.fetchMe()
-        } catch {
-          this.clearSession()
-          return null
-        }
+      // 2) No refresh token: nothing to retry with.
+      if (!getRawCookie(this, 'printy_refresh_token')) {
+        if (meError && isAuthFailure(meError)) this.clearSession()
+        return signedOut()
       }
 
-      this.user = null
-      this.activeRole = null
-      return null
+      // 3) Access token missing/expired or /auth/me failed: refresh ONCE.
+      try {
+        await this.refreshSession()
+      } catch (error) {
+        if (isAuthFailure(error)) this.clearSession()
+        return signedOut()
+      }
+
+      // 4) Retry /auth/me with the new access token.
+      try {
+        return await this.fetchMe({ skipAuthRefresh: true })
+      } catch (error) {
+        if (isAuthFailure(error)) this.clearSession()
+        return signedOut()
+      }
     },
     async initialize(force = false) {
+      // Bind request cookies + API client while the Nuxt context is live.
+      cookiesOf(this)
+      apiOf(this)
+      const running = initializeInFlight.get(this)
+      if (running) {
+        return running
+      }
       if (this.initialized && !force) {
         return
       }
 
-      try {
-        await this.hydrateSession()
-      } finally {
-        this.initialized = true
-      }
+      const run = (async () => {
+        try {
+          await this.hydrateSession()
+        } finally {
+          this.initialized = true
+        }
+      })().finally(() => {
+        initializeInFlight.delete(this)
+      })
+      initializeInFlight.set(this, run)
+      return run
     },
     async register(payload: RegisterPayload, path: string = API.auth.register) {
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       return publicApi<RegisterResponse>(path, {
         method: 'POST',
         body: payload,
@@ -247,26 +328,26 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     async claimClientInvite(payload: ClientInviteClaimPayload, options: { rememberMe?: boolean } = {}) {
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       const result = await publicApi<ClientInviteClaimResult>(API.auth.clientInviteClaim, {
         method: 'POST',
         body: payload,
         auth: false,
       })
-      setTokens(result, Boolean(options.rememberMe))
+      setTokens(this, result, Boolean(options.rememberMe))
       this.user = result.user
       this.syncActiveRoleFromUser(this.user)
       this.initialized = true
       return result
     },
     async login(payload: LoginPayload, options: { rememberMe?: boolean } = {}) {
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       const result = await publicApi<AuthTokens & { user?: AuthUser }>(API.auth.login, {
         method: 'POST',
         body: payload,
         auth: false,
       })
-      setTokens(result, Boolean(options.rememberMe))
+      setTokens(this, result, Boolean(options.rememberMe))
       this.user = result.user ?? await publicApi<AuthUser>(API.auth.me, {
         headers: {
           Authorization: `Bearer ${result.access}`,
@@ -278,28 +359,40 @@ export const useAuthStore = defineStore('auth', {
       return result
     },
     async refreshSession() {
-      const refresh = getRawCookie('printy_refresh_token')
-      if (!refresh) {
-        throw new Error('No refresh token found.')
+      cookiesOf(this)
+      apiOf(this)
+      const running = refreshInFlight.get(this)
+      if (running) {
+        return running
       }
-      const { publicApi } = useApi()
-      const result = await publicApi<AuthTokens>(API.auth.refresh, {
-        method: 'POST',
-        body: { refresh },
-        auth: false,
+      const run = (async () => {
+        const refresh = getRawCookie(this, 'printy_refresh_token')
+        if (!refresh) {
+          throw new Error('No refresh token found.')
+        }
+        const { publicApi } = apiOf(this)
+        const result = await publicApi<AuthTokens>(API.auth.refresh, {
+          method: 'POST',
+          body: { refresh },
+          auth: false,
+        })
+        setTokens(this, { access: result.access, refresh: result.refresh || refresh }, getRememberMe(this))
+        return result
+      })().finally(() => {
+        refreshInFlight.delete(this)
       })
-      setTokens({ access: result.access, refresh: result.refresh || refresh }, getRememberMe())
-      return result
+      refreshInFlight.set(this, run)
+      return run
     },
-    async fetchMe() {
-      const { api } = useApi()
-      const user = await api<AuthUser>(API.auth.me)
+    async fetchMe(options: { skipAuthRefresh?: boolean } = {}) {
+      const { api } = apiOf(this)
+      const user = await api<AuthUser>(API.auth.me, options.skipAuthRefresh ? { skipAuthRefresh: true } : undefined)
       this.user = user
       this.syncActiveRoleFromUser(user)
       return user
     },
     async confirmEmail(key: string) {
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       return publicApi<{ detail: string; email?: string; verified?: boolean; already_verified?: boolean }>(API.auth.confirmEmail, {
         method: 'POST',
         body: { key },
@@ -307,7 +400,7 @@ export const useAuthStore = defineStore('auth', {
       })
     },
     async resendConfirmation(email: string) {
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       return publicApi<{ detail: string; sent: boolean; already_verified?: boolean }>(API.auth.resendConfirmation, {
         method: 'POST',
         body: { email },
@@ -316,7 +409,7 @@ export const useAuthStore = defineStore('auth', {
     },
     async forgotPassword(email: string) {
       this.isLoading = true
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       try {
         return await publicApi<{ detail: string }>(API.auth.forgotPassword, {
           method: 'POST',
@@ -329,7 +422,7 @@ export const useAuthStore = defineStore('auth', {
     },
     async resetPassword(payload: ResetPasswordPayload) {
       this.isLoading = true
-      const { publicApi } = useApi()
+      const { publicApi } = apiOf(this)
       try {
         return await publicApi<{ detail: string }>(API.auth.resetConfirm, {
           method: 'POST',
@@ -342,7 +435,7 @@ export const useAuthStore = defineStore('auth', {
     },
     async changePassword(currentPassword: string, newPassword: string) {
       this.isLoading = true
-      const { api } = useApi()
+      const { api } = apiOf(this)
       try {
         return await api<{ detail: string }>(API.auth.changePassword, {
           method: 'POST',

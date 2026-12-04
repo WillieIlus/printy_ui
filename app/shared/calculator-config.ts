@@ -8,6 +8,8 @@
  * the default values are. The UI never hard-codes any of this.
  */
 
+import { safeTrim } from '~/shared/text'
+
 export interface CalculatorSizeOption {
   value: string
   label: string
@@ -96,7 +98,7 @@ export function optionValue(option: CalculatorFieldOption): string {
 }
 
 export function optionLabel(option: CalculatorFieldOption): string {
-  return (option.label ?? option.display_name ?? '').trim() || optionValue(option)
+  return safeTrim(option.label ?? option.display_name) || optionValue(option)
 }
 
 export function configProduct(config: CalculatorConfig | null, productKey: string | undefined | null): CalculatorProductConfig | null {

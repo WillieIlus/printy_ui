@@ -12,6 +12,7 @@ import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
+import { parseOptionalNumber, safeTrim } from '~/shared/text'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Setup' })
@@ -51,7 +52,8 @@ const businessName = ref('')
 const bio = ref('')
 const areas = ref('')
 const specialties = ref('')
-const turnaroundHours = ref('')
+// <input type="number" v-model> writes a Number here once the user types.
+const turnaroundHours = ref<string | number>('')
 const acceptsNewJobs = ref(true)
 
 const profile = computed(() => bundle.value?.profile ?? null)
@@ -89,23 +91,23 @@ async function load() {
 }
 
 function splitList(value: string): string[] {
-  return value.split(',').map(item => item.trim()).filter(Boolean)
+  return safeTrim(value).split(',').map(item => item.trim()).filter(Boolean)
 }
 
 async function saveProfile() {
-  if (!displayName.value.trim()) { error.value = 'Enter a display name.'; return }
+  if (!safeTrim(displayName.value)) { error.value = 'Enter a display name.'; return }
   saving.value = true
   error.value = ''
   saved.value = ''
   try {
     const patch: Record<string, unknown> = {
-      displayName: displayName.value.trim(),
-      businessName: businessName.value.trim(),
-      bio: bio.value.trim(),
+      displayName: safeTrim(displayName.value),
+      businessName: safeTrim(businessName.value),
+      bio: safeTrim(bio.value),
       areas: splitList(areas.value),
       specialties: splitList(specialties.value),
       acceptsNewJobs: acceptsNewJobs.value,
-      turnaroundHours: turnaroundHours.value.trim() ? Number(turnaroundHours.value) : null,
+      turnaroundHours: parseOptionalNumber(turnaroundHours.value),
     }
     const updated = await api<ManagerBundle>(API.profile.managerProfile, { method: 'PATCH', body: patch })
     hydrate(updated)

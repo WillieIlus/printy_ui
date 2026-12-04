@@ -12,6 +12,7 @@ import { API } from '~/shared/api-paths'
 import type { CostLine, ManagerPricingShop, ManagerQuoteRow } from '~/shared/types'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
+import { hasQuoteBeenSent } from '~/shared/manager-quote'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quote' })
@@ -76,12 +77,9 @@ const shops = computed<ManagerPricingShop[]>(() => manager.pricingPreview?.eligi
 const breakdown = computed(() => manager.pricingPreview?.breakdown ?? null)
 const selectedShop = computed(() => shops.value.find(shop => shopKey(shop) === selectedShopId.value) ?? null)
 
-const SENT_STATUSES = new Set(['sent', 'accepted', 'paid', 'completed', 'closed'])
-const quoteSent = computed(() => {
-  const row = quote.value
-  if (!row) return false
-  return SENT_STATUSES.has(String(row.raw_status || '').toLowerCase()) || SENT_STATUSES.has(String(row.status || '').toLowerCase())
-})
+// Decided by the manager's response, not the request status: a freshly
+// submitted request arrives as status "sent" (= sent to the manager).
+const quoteSent = computed(() => hasQuoteBeenSent(quote.value))
 const canDecline = computed(() => {
   const row = quote.value
   if (!row) return false

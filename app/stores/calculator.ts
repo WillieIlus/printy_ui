@@ -14,6 +14,8 @@ import type { CalculatorConfig } from '~/shared/calculator-config'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { API } from '~/shared/api-paths'
+import { safeTrim } from '~/shared/text'
+import { checkQuantityInput } from '~/shared/quantity'
 import type {
   BuyerQuoteItem,
   CalculatorDraft,
@@ -85,6 +87,13 @@ function draftBody(
  * `POST /calculator/public-preview/` (median of matched production options).
  * No local pricing engine is consulted.
  */
+/** A preview that has not answered by then is reported, not left spinning. */
+export const PREVIEW_TIMEOUT_MS = 20_000
+const PREVIEW_TIMEOUT_MESSAGE = 'Live prices are taking too long. Please try again.'
+// Only the newest preview request may update the panel; earlier responses
+// that land late are dropped.
+let previewSequence = 0
+
 export const useCalculatorStore = defineStore('calculator', {
   state: () => ({
     spec: null as CalculatorSpec | null,
@@ -97,6 +106,8 @@ export const useCalculatorStore = defineStore('calculator', {
     previewSpec: null as CalculatorSpec | null,
     previewStatus: 'idle' as PreviewStatus,
     previewError: '' as string,
+    /** Validation message for the quantity box; while set, no preview is requested. */
+    quantityError: '' as string,
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
@@ -143,12 +154,24 @@ export const useCalculatorStore = defineStore('calculator', {
     setSpec(spec: CalculatorSpec) {
       this.persist(spec)
     },
+    setQuantityError(message: string) {
+      this.quantityError = message
+      if (message) {
+        // Never show a price for a quantity the buyer did not ask for.
+        previewSequence += 1
+        this.preview = null
+        this.previewSpec = null
+        this.previewStatus = 'idle'
+        this.previewError = ''
+      }
+    },
     clear() {
       this.spec = null
       this.preview = null
       this.previewSpec = null
       this.previewStatus = 'idle'
       this.previewError = ''
+      this.quantityError = ''
       this.editingDraftId = null
       if (import.meta.client) {
         try {
@@ -179,9 +202,25 @@ export const useCalculatorStore = defineStore('calculator', {
         this.configStatus = 'ready'
       } catch (error) {
         this.configStatus = 'error'
-        this.configError = 'We could not load the calculator configuration right now.'
+        this.configError = 'We could not load the calculator right now.'
         throw error
       }
+    },
+    /**
+     * Retry after a failed config load: reload, make sure there is a valid
+     * spec for the loaded products, then price it.
+     */
+    async reloadConfig(): Promise<void> {
+      await this.loadConfig(true)
+      const products = this.config?.products ?? []
+      if (!this.spec || !products.some(p => p.key === this.spec?.product_type)) {
+        const restored = this.restore()
+        if (!restored || !products.some(p => p.key === restored.product_type)) {
+          const first = products[0]
+          if (first) this.setProduct(first.key)
+        }
+      }
+      await this.refreshPreview()
     },
     /** Starts a fresh spec for a product using the backend's default values. */
     setProduct(productKey: string, previous?: CalculatorSpec | null): void {
@@ -191,6 +230,7 @@ export const useCalculatorStore = defineStore('calculator', {
       const product = this.config.products.find((p) => p.key === productKey) ?? null
       const next = makeDefaultSpec(product, this.config, previous)
       this.persist(next)
+      this.quantityError = ''
       this.preview = null
       this.previewSpec = null
       this.previewStatus = 'idle'
@@ -217,8 +257,21 @@ export const useCalculatorStore = defineStore('calculator', {
         this.previewError = ''
         return null
       }
+      const quantity = checkQuantityInput(target?.quantity)
+      if (!quantity.ok) {
+        // Covers a bad value restored from localStorage too, not only typing.
+        this.setQuantityError(quantity.message)
+        return null
+      }
+      if (this.quantityError && !spec) {
+        // The box shows an invalid quantity; do not price the stale one
+        // behind it. CalculatorFields clears the error on a valid entry.
+        return null
+      }
+      const sequence = ++previewSequence
       this.previewStatus = 'loading'
       this.previewError = ''
+      let timer: ReturnType<typeof setTimeout> | null = null
       try {
         const { api } = useApi()
         // Authenticate when a session exists: the same endpoint projects
@@ -227,21 +280,35 @@ export const useCalculatorStore = defineStore('calculator', {
         // restored session (including a stale token cookie) must opt out of
         // auth instead of failing the client-side "session expired" guard.
         const signedIn = useAuthStore().isAuthenticated
-        const preview = await api<ServerCalculatorPreview>(API.calculator.publicPreview, {
+        const request = api<ServerCalculatorPreview>(API.calculator.publicPreview, {
           method: 'POST',
           ...(signedIn ? {} : { auth: false }),
           body: payload,
         })
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(PREVIEW_TIMEOUT_MESSAGE)), PREVIEW_TIMEOUT_MS)
+        })
+        const preview = await Promise.race([request, timeout])
+        if (sequence !== previewSequence) {
+          return null
+        }
         this.preview = preview
         this.previewSpec = target ? { ...target } : null
         this.previewStatus = 'ready'
         return preview
       } catch (error) {
+        if (sequence !== previewSequence) {
+          return null
+        }
         this.preview = null
         this.previewSpec = null
         this.previewStatus = 'error'
-        this.previewError = 'We could not reach the pricing network right now. Please try again.'
+        this.previewError = error instanceof Error && error.message === PREVIEW_TIMEOUT_MESSAGE
+          ? PREVIEW_TIMEOUT_MESSAGE
+          : 'We could not reach the pricing network right now. Please try again.'
         throw error
+      } finally {
+        if (timer) clearTimeout(timer)
       }
     },
     /**
@@ -503,7 +570,7 @@ export const useCalculatorStore = defineStore('calculator', {
     ) {
       const { api } = useApi()
       const body: Record<string, unknown> = {}
-      const publicId = options?.selectedManagerPublicId?.trim()
+      const publicId = safeTrim(options?.selectedManagerPublicId)
       const numericId = options?.selectedManagerId ?? null
       if (publicId) {
         body.selected_manager_public_id = publicId

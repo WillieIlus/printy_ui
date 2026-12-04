@@ -582,3 +582,511 @@ Remaining risk
 --------------
 A real authenticated browser pass is still needed to confirm the punctuation
 visually on the deployed font stack. The source and test-rendered text are clean.
+
+
+====================================================================
+FRONTEND BLOCKER FIXES, BATCH 1 (items 1-7)
+====================================================================
+Date: 4 December 2026
+Scope: printy_ui only. printy_api was read and never changed. Any backend cause
+is logged below as "BACKEND FOLLOW-UP" and was skipped.
+Branch: arena/18f266f9-printy-ui (base 347ddd8). The request asked for a new
+branch. This Arena session is locked to the branch above, so the work stays
+there. It is not master/main.
+law.txt: not present in printy_ui or printy_api. printy_api/README.md says it
+lives outside the repo (../../law.txt on the owner's machine). Nothing in this
+batch changes money, fees, turnaround or legal copy, so no law.txt rule is in
+play. Models, migrations and design tokens were not touched.
+Source of the bugs: qa/results.txt (BUG-001, -002, -007, -008, -011 and the
+landing footer/payload notes).
+Method for each item: read-only investigation, then a fix, then a test that
+fails on the old code and passes on the new, then a record here.
+
+Baseline before any change: `npx vitest run`: 3 files, 24 tests, all passed.
+
+--------------------------------------------------------------------
+ITEM 1 - ".trim is not a function" (manager setup + audit)    FIXED
+--------------------------------------------------------------------
+Cause
+  app/pages/app/manager/setup.vue: turnaroundHours = ref('') is bound with
+  v-model to <input type="number">. Vue's v-model casts a number input to
+  Number, so after the manager types, saveProfile() calls
+  turnaroundHours.value.trim() on a Number and throws. The minified build shows
+  this as "P.value.trim is not a function" (QA BUG-007).
+Audit of the other .trim() sites named in the request
+  - components/marketing/ManagerCards.vue: initials(name) called name.trim()
+    and the lock button called display_name.split(' '). Both crash when the API
+    sends display_name: null.
+  - stores/calculator.ts:506: options.selectedManagerPublicId?.trim(). The
+    value can come from a localStorage-restored manager pick, and an older
+    build stored numeric ids.
+  - shared/calculator-config.ts:99 optionLabel(): (label ?? display_name ??
+    '').trim() crashes when the config API sends a numeric label, for example
+    quantity chips.
+  - app/error.vue:15-17: statusMessage?.trim() / message?.trim() crash when
+    either is not a string, so the error page itself errors.
+  - pages/app/printer/shop.vue:104,111-114: newShopName is prefilled from
+    localStorage signup details (organisation), and that value is not
+    guaranteed to be a string. The sibling newArea and newWhatsapp trims in the
+    same payload were hardened too.
+Fix
+  New helper app/shared/text.ts:
+    safeTrim(value: unknown): string. A string is trimmed, a finite number
+      becomes String(n), and anything else gives ''.
+    parseOptionalNumber(value: unknown): number | null. Empty or invalid gives
+      null, a valid value gives the Number. It accepts both a string and a
+      Number.
+  Applied at every site above. setup.vue now sends
+  turnaroundHours: parseOptionalNumber(turnaroundHours.value), and the ref is
+  typed string | number. ManagerCards uses nameOf(manager), which falls back
+  to "Verified manager" for display, initials and the lock event.
+Files changed
+  app/shared/text.ts (new)
+  app/pages/app/manager/setup.vue
+  app/components/marketing/ManagerCards.vue
+  app/stores/calculator.ts
+  app/shared/calculator-config.ts
+  app/error.vue
+  app/pages/app/printer/shop.vue
+Tests added
+  tests/safe-trim.test.ts (8 tests: helper contract + optionLabel numeric/null)
+  tests/trim-call-sites.test.ts (4 tests, real component mounts:
+    setup page typing 48 into the number input -> PATCH turnaroundHours 48;
+    cleared -> null; ManagerCards with display_name null renders + emits lock;
+    error page with numeric statusMessage renders)
+Before fix (source changes stashed, new tests kept): 4 failed / 8 passed in
+  safe-trim + call-sites. The setup test fails on the exact QA error: the page
+  rendered "turnaroundHours.value.trim is not a function".
+    TypeError: (option.label ?? option.display_name ?? "").trim is not a function
+    TypeError: Cannot read properties of null (reading 'trim')
+    TypeError: props.error?.statusMessage?.trim is not a function
+After fix: npx vitest run: 5 files, 36 tests, all passed.
+
+--------------------------------------------------------------------
+ITEM 2 - Email confirmation says "missing its key"            FIXED
+--------------------------------------------------------------------
+Cause (SSR vs client: the query is lost during prerender hydration)
+  nuxt.config.ts routeRules sets '/auth/confirm-email': { prerender: true }.
+  The prerendered payload records path "/auth/confirm-email" with no query.
+  On the client, Nuxt's router plugin
+  (node_modules/nuxt/dist/pages/runtime/plugins/router.js L130, L243-250)
+  sees that the real URL differs from payload.path. It first replaces the route
+  with the payload route (no query) and applies the real URL (?key=…) only on
+  'app:suspense:resolve'. pages/auth/[page].vue read
+  route.query.key once in onMounted, behind `await auth.initialize(true)`,
+  during that window. It saw '' and showed "This confirmation link is missing
+  its key", and nothing re-read the key afterwards, so the confirm POST was
+  never sent.
+  The key is a query param, not a route param; the param-vs-query reading was
+  correct. The failure was timing.
+Fix
+  - New app/shared/link-params.ts: readLinkParam(query, names, search). It reads
+    the route query first, then window.location.search (currentSearch(),
+    client-only). The browser URL is the source of truth while the deferred
+    route is pending.
+  - [page].vue: linkKey() uses that fallback. confirmEmailKey() is
+    de-duplicated by key. A watch on the route key confirms a key that only
+    arrives once the deferred route lands. Confirmation no longer waits on
+    auth.initialize(), because confirming needs no session. Reset-password
+    submit uses the same linkKey().
+  - The API's own messages are shown: TOKEN_INVALID "This verification link
+    is invalid.", TOKEN_EXPIRED "This verification link has expired. Request
+    a new one.", and already_verified -> "This email is already verified."
+  - The prerender rule was kept on purpose. It exists so the static host serves
+    /auth/confirm-email with 200 instead of 404 (comment in nuxt.config.ts).
+Files changed
+  app/shared/link-params.ts (new)
+  app/pages/auth/[page].vue
+Tests added
+  tests/confirm-email.test.ts (8 tests, real page + real auth store, HTTP
+  mocked at useApi):
+    - /auth/confirm-email?key=abc123 with an empty route.query (prerender
+      hydration) -> POST /auth/confirm-email/ {key: "abc123"}, "Email confirmed."
+    - key arriving after hydration via the route -> confirmed once
+    - browser URL + late route both carry the key -> exactly one POST
+    - invalid key (400 TOKEN_INVALID) -> API message + resend button
+    - expired key (400 TOKEN_EXPIRED) -> API message
+    - already verified -> "This email is already verified."
+    - truly missing key -> "missing its key", no POST
+    - readLinkParam unit test
+Before fix: 6 failed / 2 passed. The core failure is
+  "expected [] to have a length of 1 but got +0" (no confirm request), which is
+  the QA symptom. The already-verified copy is a small new behaviour, so that
+  test also fails on the old code.
+After fix: 8/8 passed.
+
+--------------------------------------------------------------------
+ITEM 3 - Session lost on hard refresh / "/auth/me 200 but Sign In"   FIXED
+--------------------------------------------------------------------
+Cause (four layers, all in printy_ui)
+  a) stores/auth.ts getRawCookie() returned null whenever !import.meta.client.
+     During SSR, refreshSession() therefore threw "No refresh token found."
+     Every hard refresh with an expired 30-min access token went:
+     /auth/me 401 -> refresh "fails" -> clearSession() -> proto-role
+     navigateTo('/sign-in'). That is QA BUG-008.
+  b) Boot race (the "/auth/me returns 200 but the desk shows Sign In" case).
+     Three callers run initialize() at once on a hard refresh: the
+     auth-init.client plugin, the refresh-auth.global middleware and proto-role.
+     Each calls refreshSession() with the same refresh token. The API has
+     ROTATE_REFRESH_TOKENS + BLACKLIST_AFTER_ROTATION
+     (printy_api/config/settings.py:208-209), so one refresh succeeds and the
+     others get 401 "blacklisted". Their catch runs clearSession(), which wipes
+     the new tokens and the user, even though /auth/me had just returned 200.
+     The api.ts 401 handler was single-flight, but hydrateSession bypassed it.
+  c) Found during the live SSR check: after the first `await` in a store
+     action, the Nuxt context is gone on the server. Per-call
+     tryUseNuxtApp()/useApi() then fail ("A composable that requires access to
+     the Nuxt instance was called outside of …"). Fixing (a) alone still
+     bounced to /sign-in.
+  d) A server-side refresh did not forward the rotated pair to the browser,
+     which would leave it holding a blacklisted refresh token.
+Fix
+  - New app/shared/auth-cookies.ts:
+      - documentCookieBackend for the browser.
+      - createRequestCookieBackend(header, emit) for SSR: reads the request
+        Cookie header, keeps writes visible to later reads in the same
+        request, and emits each write as Set-Cookie via useCookie.
+      - The header is read straight off ssrContext.event, because
+        runWithContext() can return a Promise on the server.
+  - stores/auth.ts:
+      - Cookie I/O and the API client are bound to the store instance (one
+        Pinia per request on SSR) at the start of initialize()/refreshSession(),
+        while the Nuxt context is still live.
+      - initialize() and refreshSession() are single-flight per store
+        instance, so concurrent boots share one refresh, with no sharing across
+        users.
+      - hydrateSession() owns exactly one retry: /auth/me (skipAuthRefresh) ->
+        refresh once -> /auth/me.
+      - The session is cleared only when the credentials are refused
+        (400/401/403). On a transient failure (API down, 5xx) the tokens are
+        kept so the next attempt can recover.
+  - shared/api.ts: reads the token through readAuthCookie() (fixes the stale
+    retry token on SSR) and calls the store's single-flight refreshSession().
+    The module-level refreshInFlight, which would be shared across SSR
+    requests, was removed.
+  - middleware/refresh-auth.global.ts: reads cookies through readAuthCookie()
+    (no useCookie watcher side effects).
+  - Cookie names, flags and lifetimes are unchanged, so the cookie list in
+    shared/legal/content.ts stays accurate.
+Files changed
+  app/shared/auth-cookies.ts (new)
+  app/stores/auth.ts
+  app/shared/api.ts
+  app/middleware/refresh-auth.global.ts
+Tests added
+  tests/auth-boot.test.ts (14 tests; in-memory SimpleJWT with rotation +
+  blacklist), for buyer, manager and printer each:
+    - expired access token -> one refresh, signed in as the right desk,
+      rotated pair stored
+    - boot race (plugin + global middleware + proto-role) -> exactly one
+      refresh, still signed in
+    - SSR (cookies only on the request, injected request backend) -> one
+      refresh, signed in, rotated pair emitted as Set-Cookie
+  Plus: valid access -> no refresh; refresh-only -> restored; refused refresh
+  -> signed out after one attempt and cookies cleared; API 502 -> tokens kept,
+  next boot recovers; createRequestCookieBackend unit test.
+Before fix (auth.ts + api.ts stashed): 7 failed / 7 passed.
+    race:      "expected 3 to be 1" (three refreshes, two with a blacklisted token)
+    SSR:       "expected +0 to be 1" (no refresh attempted)
+    transient: "expected '' to be 'refresh-buyer-1'" (tokens wiped on a 502)
+After fix: 14/14 passed.
+Live SSR verification (nuxt dev on :3010 -> Django :8000, local test DB,
+QA accounts). Access tokens were minted already expired (-5 min) with
+SimpleJWT, plus a valid refresh token:
+    role     old access /auth/me   SSR GET /app/<role>   Set-Cookie rotated   new access /auth/me   "Sign in" link
+    buyer    401                   200                   access+refresh yes   200                   0
+    manager  401                   200                   access+refresh yes   200                   0
+    printer  401                   200                   access+refresh yes   200                   0
+  The remember-me Max-Age (2592000) is preserved on the rotated cookies.
+  Negative: blacklisted refresh -> 302 /sign-in?redirect=/app/buyer with both
+  cookies cleared (Max-Age=0). No cookies -> 302 /sign-in.
+Not changed: BUG-032. The homepage ManagerCards button text "Sign in to lock
+this manager" is hard-coded copy, not a session bug. It is left for the
+landing-page batch.
+
+--------------------------------------------------------------------
+ITEM 4 - Manager quote page shows a new request as "sent"     FIXED (UI)
+--------------------------------------------------------------------
+Cause
+  pages/app/manager/quotes/[slug].vue:79-84 decided "quote sent" from the
+  REQUEST status: SENT_STATUSES = sent/accepted/paid/completed/closed checked
+  against row.status and row.raw_status. The API normalizes the request status
+  QuoteStatus.SUBMITTED ("the buyer submitted it") to "sent"
+  (printy_api quotes/status_normalization.py:28,
+  normalize_quote_request_status). Every freshly submitted request
+  (raw_status "submitted", latest_response null) therefore rendered "This quote
+  has been sent. Waiting on the client to accept." and hid the whole prep
+  section (printer options, pricing, send). That is QA BUG-002.
+  The rule was also wrong the other way. After a real send the request becomes
+  raw "quoted" / status "responded", which is not in the set, so a quote that
+  had actually been sent showed the prep controls again. raw "accepted" means
+  "Accepted by shop", not sent.
+Fix
+  - New app/shared/manager-quote.ts: hasQuoteBeenSent(row) is true only when
+    latest_response has a non-draft status (sent, modified/revised, accepted,
+    rejected/declined, expired; raw or normalized; or a sent_at when it has no
+    status) or a managed_job exists. The request status is ignored.
+  - [slug].vue: quoteSent = hasQuoteBeenSent(quote).
+Files changed
+  app/shared/manager-quote.ts (new)
+  app/pages/app/manager/quotes/[slug].vue
+Tests added
+  tests/manager-quote-sent.test.ts (6 tests; the real page is mounted):
+    - QA row {status "sent", raw_status "submitted", latest_response null}
+      -> "Find printer options" shown, no "has been sent" banner
+    - pending/draft response -> prep shown
+    - sent response (request raw "quoted"/"responded") -> banner, prep hidden
+    - managed job -> banner, prep hidden
+    - hasQuoteBeenSent unit cases
+Before fix: 3 failed / 3 passed. The QA row hid prep, and the truly-sent
+  quote was not recognised.
+After fix: 6/6 passed.
+BACKEND FOLLOW-UP (out of scope, not changed; for the backend prompt)
+  printy_api/quotes/status_normalization.py:28 maps QuoteStatus.SUBMITTED ->
+  "sent", and quote_request_status_label gives "Sent". To a manager or buyer,
+  "Sent" reads as "quote sent to client". Suggest normalizing SUBMITTED to
+  "submitted" / "New request" (or "awaiting_quote"), and/or exposing an
+  explicit boolean such as `response_sent` on the manager quote row. The UI no
+  longer depends on this, but list pills that show status_label (for example
+  the manager quotes list) will still say "Sent" for new requests until the
+  backend changes.
+
+--------------------------------------------------------------------
+ITEM 5 - Calculator quantity box / huge quantity / config failure   FIXED
+--------------------------------------------------------------------
+Cause
+  a) components/calculator/CalculatorFields.vue bound :value to spec.quantity
+     and on every input ran patch({ quantity: Math.max(1, Number(v) || 1) }).
+     Clearing the box wrote 1, Vue re-rendered "1", and the next keystrokes
+     landed after it: "250" became "1250" (QA BUG-011). There was no maximum:
+     -5 -> 1 (then 15), 0 -> 1, and 199,999,999,999 went into the spec and was
+     priced.
+  b) stores/calculator.ts refreshPreview() had no request sequencing and no
+     timeout. A slow or hung response (huge quantities) kept "Checking live
+     prices…" up indefinitely, and a late older response could overwrite the
+     newer price.
+  c) When GET /calculator/config/ failed, CalculatorFields still showed "The
+     live calculator is loading its product list…" forever. There was no error
+     and no retry (configStatus 'error' was never rendered).
+  Backend behaviour seen on the local API: /calculator/public-preview/ prices
+  any integer (199999999999 -> total 458333333544.00), and from 1e21 it returns
+  400 "A valid integer is required.", which the UI showed as "could not reach
+  the pricing network".
+Fix
+  - New app/shared/quantity.ts checkQuantityInput(): whole numbers 1 to
+    1,000,000 (UI guard; see follow-up). It returns empty / not_whole /
+    too_small / too_large with buyer-facing messages. Very long digit strings
+    count as too_large.
+  - CalculatorFields.vue: the box keeps its own text (quantityText).
+      - Empty is allowed while typing: no snap, no error, no request.
+      - Valid input updates the spec live.
+      - Invalid input shows an inline error (aria-invalid + role=alert) and
+        never reaches the spec.
+      - On blur, empty restores the last priced quantity and invalid keeps the
+        message.
+      - External changes (chips, restore, product) sync into the box only
+        while it is not focused.
+      - Config failure shows an error card with a "Try again" button that
+        calls store.reloadConfig().
+  - stores/calculator.ts:
+      - quantityError state and setQuantityError().
+      - refreshPreview() validates target.quantity, so a bad value restored
+        from localStorage is never priced. It will not price a stale quantity
+        while the box shows an error.
+      - Latest-request-wins sequencing, and a 20 s timeout with the message
+        "Live prices are taking too long. Please try again."
+      - reloadConfig() reloads the config, makes sure a valid spec exists and
+        prices it.
+      - setProduct()/clear() reset quantityError.
+  - PricePanel.vue: the quantity error and the config error take precedence
+    over "Checking live prices…".
+  - pages/app/buyer/new.vue: the request cannot be submitted while the
+    quantity is invalid.
+  No design tokens changed. Only existing classes are used (border-red,
+  bg-red-soft, text-red, as in design/Alert.vue).
+Files changed
+  app/shared/quantity.ts (new)
+  app/components/calculator/CalculatorFields.vue
+  app/components/calculator/PricePanel.vue
+  app/stores/calculator.ts
+  app/pages/app/buyer/new.vue
+Tests added
+  tests/calculator-quantity.test.ts (11 tests; real components + store,
+  tests/fixtures/calculator-config.json is the local API's config):
+    - backspace to empty then type 2,5,0 key by key -> box "250", spec 250
+    - empty on blur -> last priced quantity restored
+    - 199999999999 / 0 / -5 / 2.5 -> clear message in the box and the price
+      panel, spec unchanged, no preview request
+    - huge quantity restored from storage -> no request, message shown
+    - hung preview -> "taking too long" after the timeout (fake timers)
+    - late older response does not overwrite the newer price
+    - config 502 -> error + "Try again" -> config loads, fields render,
+      preview requested
+    - checkQuantityInput unit cases
+Before fix: 10 failed / 1 passed.
+    "expected '1' to be ''" (snap to 1); "expected 199999999999 to be 100";
+    "expected 1 to be 100" (0 and -5 clamped); "expected 2.5 to be 100";
+    the hung-preview test itself hung until the 30 s test timeout;
+    "expected 100 to be 250" (stale response won);
+    "…loading its product list…" instead of the error.
+After fix: 11/11 passed.
+BACKEND FOLLOW-UP (out of scope, not changed)
+  printy_api /calculator/public-preview/ (and quote creation) should enforce a
+  maximum quantity (min 1, a sane max) and return a field error. Today it
+  prices 199,999,999,999 and only fails from 1e21 up. The UI max of 1,000,000
+  in app/shared/quantity.ts should then be read from the calculator config
+  instead of being hard-coded.
+
+--------------------------------------------------------------------
+ITEM 6 - Footer "How it works" link 404s                      FIXED
+--------------------------------------------------------------------
+Investigation
+  - In this branch (and origin/main, same commit 347ddd8) neither footer
+    (components/layout/SiteFooter.vue, layouts/default.vue) had a "How it
+    works" link; both list only Terms / Privacy / Help / Track a job. QA
+    (qa/results.txt) never recorded it either.
+  - The only "How it works" link in the code is
+    utils/design/nav.ts DESIGN_MARKETING_NAV -> '/how-it-works'. No such page
+    exists. app/pages/[legal].vue matches every single-segment URL and throws a
+    404 for anything except terms/privacy/help, so /how-it-works,
+    /for-managers and /for-shops all 404 (confirmed on the dev server).
+  - The real content is the homepage section "How it works — One job. Seven
+    stages." (pages/index.vue), which had no anchor.
+  - Conclusion: the 404 link the request refers to is most likely on the
+    deployed printy.ke build (unreachable from this sandbox, TLS failure) and
+    targets /how-it-works.
+Fix
+  - pages/index.vue: the section gets id="how-it-works" (scroll-mt-24, the
+    same treatment as #price).
+  - utils/design/nav.ts:
+      - HOW_IT_WORKS_HREF = '/#how-it-works'.
+      - DESIGN_MARKETING_NAV now points How it works -> /#how-it-works, For
+        managers -> /sign-up?role=manager and For print shops ->
+        /sign-up?role=printer (the routes the homepage CTAs already use).
+      - New SITE_FOOTER_LINKS: How it works, Terms, Privacy, Help, Track a job.
+  - SiteFooter.vue and layouts/default.vue render SITE_FOOTER_LINKS (one
+    list, so the two footers cannot drift again).
+  - nuxt.config.ts routeRules: 301 redirects /how-it-works -> /#how-it-works,
+    /for-managers -> /sign-up?role=manager, /for-shops ->
+    /sign-up?role=printer, so links already out there (the deployed footer,
+    bookmarks) stop 404ing.
+Files changed
+  app/utils/design/nav.ts
+  app/components/layout/SiteFooter.vue
+  app/layouts/default.vue
+  app/pages/index.vue
+  nuxt.config.ts
+Tests added
+  tests/site-links.test.ts (15 tests):
+    - the footer renders "How it works" -> /#how-it-works
+    - every footer link and every marketing-nav link lands on a real page. The
+      check knows [legal].vue only serves terms/privacy/help, and that hash
+      links need a matching id on the homepage.
+    - legacy /how-it-works, /for-managers and /for-shops carry redirect route
+      rules to real pages
+    - a guard that an unknown URL (/no-such-page) is detected as dead
+Before fix (the 5 app files stashed): 7 failed / 3 passed. The footer had no
+  How it works link, /how-it-works, /for-managers and /for-shops hit
+  [legal].vue -> 404, and there were no redirects.
+After fix: 15/15 passed.
+Note: Nuxt also registers routeRule redirects as client router entries, so an
+  in-app navigation to /how-it-works redirects too, not only a full page load.
+Live check (nuxt dev :3010):
+  /how-it-works 301 -> /#how-it-works; /for-managers 301 ->
+  /sign-up?role=manager; /for-shops 301 -> /sign-up?role=printer. The
+  destinations return 200. The footer on /help renders
+  <a href="/#how-it-works">How it works</a>, and / contains id="how-it-works".
+
+--------------------------------------------------------------------
+ITEM 7 - /track/_payload.json 404 on every page (QA BUG-034)  FIXED
+--------------------------------------------------------------------
+Cause
+  - Nuxt prefetches a prerendered route's payload whenever a <NuxtLink> to
+    it is visible. The footer links /track on every page, so every page
+    requests /track/_payload.json.
+  - nuxt.config.ts routeRules:
+        '/track':    { prerender: true }
+        '/track/**': { prerender: false }   (token lookups are dynamic)
+    Nitro prerenders a payload as its own route, '/track/_payload.json', and
+    that path matches '/track/**'. getRouteRules('/track/_payload.json')
+    returned { prerender: false }, so the payload was skipped:
+    .output/public/track/ had index.html but no _payload.json, and the
+    request fell through to the 404 handler.
+Fix (nuxt.config.ts only)
+  - Added '/track/_payload.json': { prerender: true } directly after
+    '/track/**'. The more specific rule wins, so the payload is written.
+    /track/<token> stays prerender:false, and the X-Robots-Tag rules are
+    unchanged. The /auth/* prerender rules are untouched.
+Files changed
+  nuxt.config.ts
+Tests added
+  tests/prerender-payloads.test.ts (10 tests): each public prerendered route
+  (/, /track, /terms, /privacy, /help, the 4 /auth pages) is prerendered and
+  its <route>/_payload.json is not excluded from prerender, plus /track/ABC123
+  must stay prerender:false.
+Before fix: 1 failed / 9 passed ("/track/_payload.json must not be excluded
+  from prerender: expected false not to be false").
+After fix: 10/10 passed.
+Build + browser verification
+  - `nuxt build` of the working tree in a scratch copy (/tmp/bc), BUILD_EXIT=0.
+    .output/public/track/_payload.json is now emitted (69 B), alongside the
+    other 8 payloads.
+  - curl /track/_payload.json: new build 200; old build (port 3001) 404.
+  - Headless Chromium visited /, /help, /terms, /privacy, /sign-in and
+    /auth/forgot-password:
+      old build: "404 /track/_payload.json" plus the console error "Failed to
+                 load resource ... 404 (Page not found: /track/_payload.json?...)"
+      new build: every _payload.json is 200; no same-origin >=400 responses
+                 and no payload console errors.
+
+====================================================================
+BATCH 1 - FINAL VERIFICATION (2026-12-04 18:12 UTC)
+====================================================================
+Typecheck: npx nuxi typecheck -> exit 0, 0 TS errors.
+  Sanity check: a deliberate canary (const x: number = 'string') in
+  app/shared/ made it exit 1 with TS2322. The canary was removed, so the
+  clean run is a real pass.
+Production build: nuxt build of the working tree (scratch copy) -> exit 0.
+
+Full test run: npx vitest run
+----------------------------------------
+ ✓ tests/site-links.test.ts (15 tests) 2782ms
+ ✓ tests/calculator-quantity.test.ts (11 tests) 568ms
+ ✓ tests/manager-quote-sent.test.ts (6 tests) 509ms
+ ✓ tests/trim-call-sites.test.ts (4 tests) 382ms
+ ✓ tests/confirm-email.test.ts (8 tests) 342ms
+ ✓ tests/signup-payload.test.ts (13 tests) 221ms
+ ✓ tests/auth-boot.test.ts (14 tests) 265ms
+ ✓ tests/printer-onboarding.test.ts (9 tests) 245ms
+ ✓ tests/safe-trim.test.ts (8 tests) 238ms
+ ✓ tests/prerender-payloads.test.ts (10 tests) 160ms
+ ✓ tests/error-page.test.ts (2 tests) 167ms
+ Test Files  11 passed (11)
+      Tests  100 passed (100)
+   Duration  12.64s (tests 51%, environment 31%, setup 6%, import 6%, transform 5%)
+----------------------------------------
+Baseline before batch 1: 3 files / 24 tests. Now: 11 files / 100 tests, all passing.
+
+Summary
+  1 trim on Number (setup.vue + 6 audited sites) FIXED  safe-trim 8, trim-call-sites 4
+  2 confirm-email key lost on prerender hydrate  FIXED  confirm-email 8
+  3 session lost on hard refresh                 FIXED  auth-boot 14 (+ live SSR, 3 roles)
+  4 quote 'sent' with no response                FIXED (UI)  manager-quote-sent 6
+  5 calculator quantity snap / no max / no retry FIXED  calculator-quantity 11
+  6 footer 'How it works' 404                    FIXED  site-links 15
+  7 /track/_payload.json 404                     FIXED  prerender-payloads 10 (+ build/browser)
+
+Backend follow-ups (out of scope, not changed):
+  - quotes/status_normalization.py:28 maps SUBMITTED -> 'sent' even with
+    no response sent (item 4).
+  - The public calculator preview prices any integer (199999999999 ->
+    KES 458,333,333,544). Add a server-side max quantity and expose it in
+    /calculator/config/ so the UI max (1,000,000 for now) comes from config
+    (item 5).
+Deferred: BUG-032 ('Sign in to lock this manager' copy). Not part of batch 1.
+law.txt: not present in printy_ui or printy_api (see details.txt). The
+  user's other rules were followed: no models, migrations or design tokens
+  touched; backend read-only.
+Branch: a new branch could not be created (this session is locked to
+  arena/18f266f9-printy-ui, branched from main @ 347ddd8). The work is
+  committed there, not on main/master.

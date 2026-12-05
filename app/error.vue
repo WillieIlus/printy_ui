@@ -5,6 +5,7 @@ import { PackageSearch } from 'lucide-vue-next'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import DesignButton from '~/components/design/Button.vue'
 import { safeTrim } from '~/shared/text'
+import { SITE_FOOTER_LINKS } from '~/utils/design/nav'
 
 const props = defineProps<{ error: NuxtError }>()
 const route = useRoute()
@@ -19,12 +20,15 @@ const message = computed(() => {
 })
 const notFound = computed(() => code.value === '404')
 const heading = computed(() => (notFound.value ? "We couldn't find that page." : 'Something went wrong.'))
-const support = computed(() =>
-  notFound.value
-    ? 'The link may be wrong, or the job may not be in your workspace.'
-    : 'Please try again in a moment. If it keeps happening, let our team know.',
-)
 const path = computed(() => route.path || '/')
+/* QA BUG-039: "workspace" is not a word visitors know; only desk links can be
+ * about a job that is not on the account. */
+const support = computed(() => {
+  if (!notFound.value) return 'Please try again in a moment. If it keeps happening, let our team know.'
+  return path.value.startsWith('/app')
+    ? 'The link may be wrong, or this job is not on your account.'
+    : 'The link may be wrong, or the page may have moved.'
+})
 
 /**
  * Static hosting fallback: the App Platform static site serves the generated
@@ -77,5 +81,9 @@ function go(redirect: string) {
         <DesignButton tone="outline" size="lg" @click="go('/track')"><PackageSearch class="h-4 w-4" aria-hidden="true" /> Track a job</DesignButton>
       </div>
     </main>
+
+    <footer class="mx-auto flex max-w-6xl flex-wrap justify-center gap-4 border-t border-line px-4 py-6 text-xs text-ink-2" data-testid="error-footer">
+      <NuxtLink v-for="link in SITE_FOOTER_LINKS" :key="link.href" :to="link.href">{{ link.label }}</NuxtLink>
+    </footer>
   </div>
 </template>

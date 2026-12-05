@@ -27,10 +27,12 @@ const deskHref = computed(() => dashboardRouteForRole(auth.dashboardRole))
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
         <NuxtLink to="/" aria-label="Printy home"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
         <NuxtLink to="/track" class="hidden text-sm font-semibold md:block">Track a job</NuxtLink>
-        <div class="flex gap-2">
-          <UiButton v-if="!signedIn" to="/sign-in" tone="ghost">Sign in</UiButton>
-          <UiButton v-else :to="deskHref" tone="outline">Open desk</UiButton>
-          <UiButton to="/#price">Instant price →</UiButton>
+        <div class="flex items-center gap-1 sm:gap-2">
+          <!-- QA BUG-042: the mobile header had no way to track a job. -->
+          <NuxtLink to="/track" class="px-2 text-sm font-semibold md:hidden" data-testid="header-track">Track</NuxtLink>
+          <UiButton v-if="!signedIn" to="/sign-in" tone="ghost" class="!px-3 sm:!px-5">Sign in</UiButton>
+          <UiButton v-else :to="deskHref" tone="outline" class="!px-3 sm:!px-5">Open desk</UiButton>
+          <UiButton to="/#price" class="!px-3 sm:!px-5"><span class="sm:hidden">Price →</span><span class="hidden sm:inline">Instant price →</span></UiButton>
         </div>
       </div>
     </header>

@@ -118,6 +118,9 @@ export const useCalculatorStore = defineStore('calculator', {
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
+    /** Working hours per speed tier, from /public/recommended-managers/
+     *  (the calculator preview's speed_options carry no turnaround). */
+    tierTurnaroundHours: {} as Record<string, number>,
   }),
   getters: {
     canPrice: (state): boolean => Boolean(state.preview?.can_calculate && state.preview.display_price_text),
@@ -419,6 +422,9 @@ export const useCalculatorStore = defineStore('calculator', {
       } catch {
         return null
       }
+    },
+    setTierTurnaround(hours: Record<string, number>) {
+      this.tierTurnaroundHours = { ...hours }
     },
     rememberManagerSelection(selection: PendingManagerSelection) {
       if (!import.meta.client) {

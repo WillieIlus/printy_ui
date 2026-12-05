@@ -7,6 +7,7 @@ import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignOwnerChip from '~/components/design/OwnerChip.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
+import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import ManagerCards from '~/components/marketing/ManagerCards.vue'
 import { usePublicCalculator } from '~/composables/usePublicCalculator'
 import { useAuthStore } from '~/stores/auth'
@@ -25,6 +26,14 @@ const stages = [
   { name: 'Delivery', desc: 'You confirm you received it. Then everyone gets paid.', role: 'Buyer' },
 ] as const
 
+/** QA BUG-041: the hero ticket is a clearly labelled example, not blanks. */
+const HERO_EXAMPLE = {
+  code: 'QR-20261204-0001',
+  title: '500 business cards',
+  detail: '90 x 55 mm · double-sided · matt lamination',
+} as const
+const HERO_OWNER: Record<string, string> = { Manager: 'your manager', Buyer: 'you', Printer: 'the printer' }
+
 const calc = usePublicCalculator()
 const auth = useAuthStore()
 const calculator = useCalculatorStore()
@@ -35,6 +44,7 @@ const activeStage = computed(() => stages[active.value] ?? stages[0]!)
 const playing = ref(false)
 let playTimer: ReturnType<typeof setInterval> | null = null
 const heroStage = ref(0)
+const heroOwner = computed(() => HERO_OWNER[stages[heroStage.value]?.role ?? 'Manager'] ?? 'your manager')
 let heroTimer: ReturnType<typeof setInterval> | null = null
 
 function togglePlay() {
@@ -55,6 +65,11 @@ function stepActive(delta: number) {
 
 const printerCta = computed(() => (auth.isAuthenticated ? '/app/printer/shop' : '/sign-up?role=printer'))
 const printerCtaLabel = computed(() => (auth.isAuthenticated ? 'Open my shop' : 'Start as a printer'))
+
+function chooseSpeed(key: string) {
+  if (!calculator.spec) return
+  calculator.setSpec({ ...calculator.spec, speed_tier: key, urgency_type: 'standard' })
+}
 
 function lockManager(manager: { publicId: string; name: string; firstName: string }) {
   calculator.rememberManagerSelection({ publicId: manager.publicId, name: manager.name })
@@ -102,18 +117,25 @@ onBeforeUnmount(() => {
 
       <div class="reveal-up md:col-span-5">
         <DesignCard crop class="relative rounded-3xl p-6">
-          <span class="stamp absolute right-4 top-4 text-ink-2">Job preview</span>
-          <span class="reg-mark absolute left-4 top-4 text-ink-3" aria-hidden="true" />
-          <DesignSectionLabel>Job ticket</DesignSectionLabel>
-          <p class="mt-1 text-sm font-bold tabular-nums">Your job code</p>
-          <p class="text-xl font-bold tracking-tight">Your print job</p>
-          <ol class="mt-4 flex flex-wrap gap-1.5" aria-label="Job stages">
-            <li v-for="(stage, index) in stages" :key="stage.name" class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold" :class="index === heroStage ? 'border-role bg-role text-white' : index < heroStage ? 'border-delivered/30 bg-delivered-soft text-delivered' : 'border-line bg-paper-2 text-ink-2'">
-              <span v-if="index === heroStage" class="pulse-dot h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
-              {{ stage.name }}
-            </li>
-          </ol>
-          <div class="mt-4"><DesignOwnerChip name="Your manager" waiting /></div>
+          <!-- QA BUG-041/042: a worked example instead of placeholder text and
+               an "Ym" avatar; the registration mark no longer sits on the label. -->
+          <span class="stamp absolute right-4 top-4 text-ink-2">Example job</span>
+          <div class="pt-6" data-testid="hero-ticket">
+            <DesignSectionLabel>Job ticket</DesignSectionLabel>
+            <p class="mt-1 text-sm font-bold tabular-nums tracking-wide" data-testid="hero-code">{{ HERO_EXAMPLE.code }}</p>
+            <p class="text-xl font-bold tracking-tight" data-testid="hero-title">{{ HERO_EXAMPLE.title }}</p>
+            <p class="mt-1 text-xs text-ink-2">{{ HERO_EXAMPLE.detail }}</p>
+            <ol class="mt-4 flex flex-wrap gap-1.5" aria-label="Job stages">
+              <li v-for="(stage, index) in stages" :key="stage.name" class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold" :class="index === heroStage ? 'border-role bg-role text-white' : index < heroStage ? 'border-delivered/30 bg-delivered-soft text-delivered' : 'border-line bg-paper-2 text-ink-2'">
+                <span v-if="index === heroStage" class="pulse-dot h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                {{ stage.name }}
+              </li>
+            </ol>
+            <div class="mt-4 pr-8" data-testid="hero-owner"><DesignOwnerChip :name="heroOwner" waiting /></div>
+          </div>
+          <!-- .reg-mark sets position:relative (main.css), which beat Tailwind's
+               `absolute` and dropped the mark into the flow, over the label. -->
+          <span class="pointer-events-none absolute bottom-4 right-4 text-ink-3" aria-hidden="true" data-testid="hero-reg-mark"><span class="reg-mark" /></span>
         </DesignCard>
       </div>
     </section>
@@ -186,6 +208,8 @@ onBeforeUnmount(() => {
           <CalculatorFields />
           <div class="flex flex-col gap-6">
             <PricePanel />
+            <!-- QA BUG-033: the speed tiers, with "Usually ready in …". -->
+            <SpeedOptions />
           </div>
         </div>
       </DesignCard>
@@ -195,7 +219,7 @@ onBeforeUnmount(() => {
       <div class="mx-auto max-w-6xl px-4 py-16">
         <DesignSectionLabel>Verified managers</DesignSectionLabel>
         <h2 class="mt-2 text-3xl font-bold tracking-tight md:text-4xl">Verified managers for this job</h2>
-        <div class="mt-8"><ManagerCards :speed-id="speedId" @lock="lockManager" /></div>
+        <div class="mt-8"><ManagerCards :speed-id="speedId" @lock="lockManager" @speed="chooseSpeed" /></div>
         <p class="mt-4 flex items-center gap-2 text-sm text-ink-2"><Check class="h-4 w-4 text-delivered" aria-hidden="true" /> Not a marketplace. Your manager runs production for you.</p>
       </div>
     </section>

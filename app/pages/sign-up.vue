@@ -6,6 +6,7 @@ import UiAlert from '~/components/UiAlert.vue'
 import AuthField from '~/components/auth/Field.vue'
 import { authInputClass } from '~/utils/design/auth'
 import { getApiErrorMessage } from '~/shared/api'
+import { friendlySignUpError, signUpPhoneError } from '~/shared/auth-errors'
 import {
   buildSignUpPayload,
   rememberSignupDetails,
@@ -66,7 +67,8 @@ function validate(): boolean {
   const errs: Record<string, string> = {}
   if (!name.value.trim()) errs.name = 'What should we call you?'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) errs.email = "That email doesn't look right — check for typos."
-  if (phone.value.trim() && !/^[0-9+\s-]{7,15}$/.test(phone.value.trim())) errs.phone = "That phone number doesn't look right."
+  const phoneError = signUpPhoneError(phone.value)
+  if (phoneError) errs.phone = phoneError
   if (password.value.length < 8) errs.password = 'Use at least 8 characters.'
   if (!agree.value) errs.agree = 'Tick the box so we can create your account.'
   fieldErrors.value = errs
@@ -97,7 +99,10 @@ async function submit() {
     sentTo.value = result.email || email.value.trim()
     step.value = 3
   } catch (caught) {
-    error.value = getApiErrorMessage(caught, 'We could not create your account. Check your details and try again.')
+    // QA BUG-036: plain words, shown next to the field they are about.
+    const view = friendlySignUpError(caught)
+    fieldErrors.value = { ...fieldErrors.value, ...view.fieldErrors }
+    error.value = view.message
   } finally {
     busy.value = false
   }

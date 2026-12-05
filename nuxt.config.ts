@@ -179,6 +179,7 @@ export default defineNuxtConfig({
     '/terms': { prerender: true },
     '/privacy': { prerender: true },
     '/help': { prerender: true },
+    '/legal': { prerender: true },
     '/auth/forgot-password': { prerender: true },
     '/auth/reset-password': { prerender: true },
     '/auth/confirm-email': { prerender: true },

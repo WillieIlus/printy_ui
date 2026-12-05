@@ -3,6 +3,7 @@ import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, normalizeApiList } from '~/shared/api'
 import type { JobAssignment } from '~/shared/types'
+import { handoverErrorMessage } from '~/shared/handover'
 
 const QUEUE_KEY = 'printy.printer.queue.v1'
 const UNDO_WINDOW_MS = 2 * 60 * 1000
@@ -196,6 +197,50 @@ export const usePrinterJobsStore = defineStore('printerJobs', {
         return null
       } finally {
         this.busyIds = this.busyIds.filter((id) => id !== assignment.id)
+      }
+    },
+    /**
+     * QA BUG-006: mark a finished job dispatched with the handover code that
+     * travels with the parcel. POST /managed-jobs/<id>/delivery/mark-delivered/
+     * moves in_production|finishing|ready → delivered; the buyer's code entry
+     * then completes it. Returns true on success.
+     */
+    async dispatch(assignment: JobAssignment, handoverCode: string, note = '') {
+      if (this.busyIds.includes(assignment.id)) return false
+      const { api } = useApi()
+      this.busyIds = [...this.busyIds, assignment.id]
+      this.error = ''
+      try {
+        await api(API.managedJobs.markDelivered(assignment.managed_job), {
+          method: 'POST',
+          body: { handover_code: handoverCode, note },
+        })
+        await this.load({ silent: true })
+        return true
+      } catch (error) {
+        this.error = handoverErrorMessage(error, "We couldn't mark this job dispatched.")
+        return false
+      } finally {
+        this.busyIds = this.busyIds.filter((id) => id !== assignment.id)
+      }
+    },
+    /**
+     * Batch 3 item 2: the printer confirms they hold the artwork when the
+     * manager supplied it outside the app (law 7.2 manager-holds path).
+     */
+    async acknowledgeArtwork(assignment: JobAssignment, note = '') {
+      const { api } = useApi()
+      this.error = ''
+      try {
+        await api(API.managedJobs.artworkWorkflow(assignment.managed_job), {
+          method: 'POST',
+          body: { action: 'printer_acknowledge', note },
+        })
+        await this.load({ silent: true })
+        return true
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "We couldn't record that you have the artwork.")
+        return false
       }
     },
     async syncQueue() {

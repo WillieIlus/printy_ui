@@ -1,0 +1,13 @@
+import { ctx, page, step, result, settle, shot, text, main, done, save, BASE } from './lib.mjs';
+const c = await ctx('E', 'printer', { width: 1440, state: 'printer' }); const p = await page(c);
+step(c, 'E2', 'reload shop: machine checklist vs machine list');
+await p.goto(BASE + '/app/printer/shop', { waitUntil: 'networkidle' }); await settle(p, 3000);
+const t = await main(p, 3000);
+result(c, !( /✓ Add your first machine/.test(t) && /No machines are set up yet/.test(t)), (t.match(/✓ Add your first machine|○ Add your first machine/)?.[0] ?? '') + ' | ' + (t.match(/MACHINES.{0,200}/)?.[0] ?? ''));
+step(c, 'E3', 'Set your prices → rates page');
+await p.getByRole('link', { name: /Set your prices/ }).first().click().catch(() => p.getByRole('button', { name: /Set your prices/ }).first().click()); await settle(p, 3000);
+await shot(p, 'E3-rates', true);
+const nums = p.locator('main input[type=number]');
+const buttons = await p.locator('main button').allInnerTexts();
+result(c, null, `${p.url().replace(BASE, '')} numInputs=${await nums.count()} checkboxes=${await p.locator('main input[type=checkbox]').count()} buttons=${JSON.stringify(buttons.slice(0, 40))} | ${await main(p, 2500)}`);
+await c.close(); await done();

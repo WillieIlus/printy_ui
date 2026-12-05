@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
+import { uniquePartnerClients, upsertPartnerClient } from '~/utils/partner-clients'
 import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { normalizeApiList, getApiErrorMessage } from '~/shared/api'
+import { handoverErrorMessage } from '~/shared/handover'
 import type {
   ArtworkWorkflow,
   CanonicalJobResult,
@@ -432,21 +434,22 @@ export const useManagerStore = defineStore('manager', {
         this.saving = false
       }
     },
-    async markDelivered(id: number) {
+    /** QA BUG-006: dispatch needs the handover code that goes with the parcel. */
+    async markDelivered(id: number, handoverCode: string, note = '') {
       const { api } = useApi()
       this.saving = true
       this.error = ''
       try {
         const result = await api<Record<string, unknown>>(API.managedJobs.markDelivered(id), {
           method: 'POST',
-          body: {},
+          body: { handover_code: handoverCode, note },
         })
         const row = this.jobs.find((job) => job.id === id)
         if (row) row.status = String(result?.status ?? 'delivered')
         if (this.activeJob?.id === id) this.activeJob.status = row?.status ?? 'delivered'
         return result
       } catch (error) {
-        this.error = getApiErrorMessage(error, "We couldn't mark that job delivered.")
+        this.error = handoverErrorMessage(error, "We couldn't mark that job dispatched.")
         return null
       } finally {
         this.saving = false
@@ -542,7 +545,7 @@ export const useManagerStore = defineStore('manager', {
         const payload = await api<{ results?: PartnerClientRow[] } | PartnerClientRow[]>(API.partner.clients, {
           query: search ? { search } : undefined,
         })
-        this.clients = normalizeApiList(payload) as PartnerClientRow[]
+        this.clients = uniquePartnerClients(normalizeApiList(payload) as PartnerClientRow[])
         return this.clients
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't load your clients.")
@@ -557,7 +560,7 @@ export const useManagerStore = defineStore('manager', {
       this.error = ''
       try {
         const created = await api<PartnerClientRow>(API.partner.clients, { method: 'POST', body })
-        this.clients.unshift(created)
+        this.clients = upsertPartnerClient(this.clients, created)
         return created
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't create that client.")

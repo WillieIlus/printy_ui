@@ -15,6 +15,7 @@ import { API } from '~/shared/api-paths'
 import { getApiErrorMessage } from '~/shared/api'
 import { stepRoute } from '~/shared/printer-onboarding'
 import { clearSignupRole, peekSignupDetails } from '~/shared/signup'
+import { safeTrim } from '~/shared/text'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Shop setup' })
@@ -101,17 +102,17 @@ async function loadStatus() {
 async function createShop() {
   error.value = ''
   saved.value = ''
-  if (!newShopName.value.trim()) {
+  if (!safeTrim(newShopName.value)) {
     error.value = 'Give your shop a name first.'
     return
   }
   creating.value = true
   try {
     await shop.createShop({
-      name: newShopName.value.trim(),
-      service_area: newArea.value.trim(),
-      public_whatsapp_number: newWhatsapp.value.trim(),
-      phone_number: newWhatsapp.value.trim(),
+      name: safeTrim(newShopName.value),
+      service_area: safeTrim(newArea.value),
+      public_whatsapp_number: safeTrim(newWhatsapp.value),
+      phone_number: safeTrim(newWhatsapp.value),
     })
     // Creating the shop grants the printer role — refresh the session so the
     // printer workspace unlocks for this account.
@@ -119,7 +120,7 @@ async function createShop() {
     await auth.fetchMe()
     auth.setActiveRole('production')
     hydrate()
-    await loadStatus()
+    await Promise.all([loadStatus(), shop.fetchMachines()])
     justCreated.value = true
     saved.value = 'Your shop is open!'
   } catch (caught) {
@@ -223,7 +224,7 @@ onMounted(async () => {
       // Prefill from printer sign-up so the form takes seconds, not minutes.
       const details = peekSignupDetails()
       if (details?.organisation) {
-        newShopName.value = details.organisation
+        newShopName.value = safeTrim(details.organisation)
         prefilledName.value = true
       }
       const accountPhone = auth.user?.phone

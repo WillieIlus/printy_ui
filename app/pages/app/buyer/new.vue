@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { BadgeCheck } from 'lucide-vue-next'
 import UiButton from '~/components/UiButton.vue'
@@ -8,9 +8,7 @@ import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import { getApiErrorMessage } from '~/shared/api'
-import { useApi } from '~/composables/useApi'
-import { API } from '~/shared/api-paths'
-import { buildRequestDetails } from '~/shared/quote-flow'
+import { ARTWORK_ACCEPT, ARTWORK_HINT, artworkFileError } from '~/shared/quote-flow'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useIntakeStore } from '~/stores/intake'
 import type { RecommendedPrintManager } from '~/shared/types'
@@ -20,7 +18,6 @@ useHead({ title: 'Get a price estimate' })
 
 const store = useCalculatorStore()
 const intake = useIntakeStore()
-const { api } = useApi()
 
 const manager = ref<RecommendedPrintManager | null>(null)
 const delivery = ref('')
@@ -29,8 +26,9 @@ const withManager = ref(false)
 const error = ref('')
 const busy = ref(false)
 const created = ref<{ code: string; id: number | null; manager: string } | null>(null)
+const pendingManager = computed(() => store.pendingManagerSelection())
 
-const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && delivery.value.trim().length > 0 && !busy.value)
+const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && !store.quantityError && delivery.value.trim().length > 0 && !busy.value)
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 function queueRefresh() {
@@ -40,12 +38,23 @@ function queueRefresh() {
 
 watch(() => store.spec, () => { if (store.configStatus === 'ready') queueRefresh() }, { deep: true })
 
+function syncPendingManager() {
+  const pending = pendingManager.value
+  if (!pending || manager.value) return
+  const match = intake.managers.find((row) => {
+    if (pending.id && row.id === pending.id) return true
+    return Boolean(pending.name) && row.display_name.toLowerCase() === pending.name.toLowerCase()
+  })
+  if (match) manager.value = match
+}
+
 async function loadManagers() {
   if (!store.spec?.product_type) return
   await intake.fetchRecommendedManagers({
     product_type: store.spec.product_type,
     quantity: store.spec.quantity,
   }).catch(() => {})
+  syncPendingManager()
 }
 
 watch(() => [store.spec?.product_type, store.spec?.quantity], loadManagers)
@@ -65,17 +74,23 @@ onMounted(async () => {
 
 function chooseManager(next: RecommendedPrintManager | null) {
   manager.value = next
+  if (next) {
+    store.rememberManagerSelection({ publicId: '', id: next.id, name: next.display_name })
+  } else if (pendingManager.value) {
+    store.forgetPendingManagerSelection()
+  }
 }
 
 async function submit() {
   error.value = ''
   if (!store.spec) { error.value = 'Choose a product to price first.'; return }
   if (Number(store.spec.quantity) < 1) { error.value = 'Enter how many pieces you need.'; return }
+  if (store.quantityError) { error.value = store.quantityError; return }
   if (!delivery.value.trim()) { error.value = 'Tell us where to deliver.'; return }
 
   busy.value = true
   try {
-    if (manager.value) {
+    if (manager.value?.id) {
       store.rememberManagerSelection({ publicId: '', id: manager.value.id, name: manager.value.display_name })
     }
     let artworkRef: { token: string; filename: string } | null = null
@@ -83,19 +98,13 @@ async function submit() {
       const uploaded = await store.uploadGuestArtwork(artwork.value)
       artworkRef = { token: uploaded.artwork_token, filename: uploaded.filename }
     }
-    const result = await store.requestQuote(
-      store.spec,
-      store.preview,
-      artworkRef,
-      buildRequestDetails({ deliveryAddress: delivery.value, deliveryPreference: 'delivery' }),
-    )
+    // QA BUG-013 / BUG-023: the address and the "manager has it" claim are
+    // stored on the request so every desk sees them.
+    const result = await store.requestQuote(store.spec, store.preview, artworkRef, {
+      deliveryAddress: delivery.value,
+      artworkWithManager: withManager.value && !artworkRef,
+    })
     const first = Array.isArray(result.quoteRequests) ? result.quoteRequests[0] ?? null : null
-    if (first?.id && withManager.value && !artworkRef) {
-      await api(API.quoteRequests.artwork(first.id), {
-        method: 'POST',
-        body: { state: 'with_manager', message: 'Buyer says the manager already has the artwork.' },
-      })
-    }
     created.value = {
       code: first?.code || first?.request_reference || 'Quote requested',
       id: first?.id ?? null,
@@ -108,23 +117,25 @@ async function submit() {
   }
 }
 
+const fileError = ref('')
+
 function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0] ?? null
-  if (file && file.size > 50 * 1024 * 1024) {
-    error.value = 'File must be 50 MB or less.'
+  // QA BUG-024: check the type as well as the size before uploading.
+  const problem = artworkFileError(file)
+  if (problem) {
+    fileError.value = problem
     artwork.value = null
     input.value = ''
     return
   }
-  error.value = ''
+  fileError.value = ''
   artwork.value = file
   if (file) withManager.value = false
 }
 
-watch(withManager, (value) => {
-  if (value) artwork.value = null
-})
+watch(withManager, (value) => { if (value) { artwork.value = null; fileError.value = '' } })
 </script>
 
 <template>
@@ -143,7 +154,8 @@ watch(withManager, (value) => {
     </UiCard>
 
     <template v-else>
-      <p v-if="manager" class="mb-4 rounded-xl bg-mint p-3 text-sm">Your selected manager will handle this request.</p>
+      <p v-if="manager" class="mb-4 rounded-xl bg-mint p-3 text-sm">Your selected manager, <strong>{{ manager.display_name }}</strong>, will handle this request.</p>
+      <p v-else-if="pendingManager?.name" class="mb-4 rounded-xl bg-mint p-3 text-sm">The manager you picked, <strong>{{ pendingManager.name }}</strong>, will handle this request.</p>
 
       <UiCard>
         <div v-if="!store.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
@@ -176,32 +188,33 @@ watch(withManager, (value) => {
           <span v-if="row.is_client_manager" class="mt-2 block text-xs font-bold uppercase tracking-wider text-role">Your manager</span>
         </button>
       </div>
-      <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managersâ€¦</p>
+      <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managers…</p>
       <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. Printy will assign one when you submit.</p>
 
       <UiCard class="mt-6">
-        <p class="eyebrow">Artwork (optional)</p>
+        <p class="eyebrow">Artwork</p>
         <label class="mt-3 block">
           <span class="font-bold">{{ artwork ? artwork.name : 'Choose an artwork file' }}</span>
-          <span class="mt-1 block text-xs text-ink-2">PDF, AI, PNG, JPG, up to 50 MB</span>
-          <input type="file" accept=".pdf,.ai,.png,.jpg,.jpeg" class="mt-3 block max-w-full text-sm" @change="onFile">
+          <span class="mt-1 block text-xs text-ink-2">{{ ARTWORK_HINT }}</span>
+          <input type="file" :accept="ARTWORK_ACCEPT" :disabled="withManager" class="mt-3 block max-w-full text-sm" data-testid="artwork-file" @change="onFile">
         </label>
+        <p v-if="fileError" role="alert" class="mt-2 text-xs font-semibold text-red">{{ fileError }}</p>
         <label class="mt-4 flex items-center gap-2 text-sm">
-          <input v-model="withManager" type="checkbox">
+          <input v-model="withManager" type="checkbox" data-testid="artwork-with-manager">
           My manager already has the artwork
         </label>
-        <p class="mt-1 text-xs text-ink-2">You can also add it after your manager sends the quote.</p>
+        <p class="mt-1 text-xs text-ink-2">Not ready? Add it on the quote page before you accept. Your manager approves the artwork before you pay.</p>
       </UiCard>
 
       <UiCard class="mt-6">
         <label class="field">Deliver to
-          <input v-model="delivery" placeholder="Westlands, near Sarit Centre">
+          <input v-model="delivery" data-testid="deliver-to" maxlength="240" placeholder="Westlands, near Sarit Centre">
           <span class="text-xs font-normal tracking-normal text-ink-2">Area, street or landmark, phone for the rider</span>
         </label>
       </UiCard>
 
       <UiAlert v-if="error" class="mt-4">{{ error }}</UiAlert>
-      <UiButton class="mt-6" :disabled="!canSubmit" @click="submit">{{ busy ? 'Sendingâ€¦' : 'Request quote' }}</UiButton>
+      <UiButton class="mt-6" :disabled="!canSubmit" @click="submit">{{ busy ? 'Sending…' : 'Request quote' }}</UiButton>
     </template>
   </div>
 </template>

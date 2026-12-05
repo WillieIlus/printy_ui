@@ -11,7 +11,8 @@ import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import type { JobAssignment } from '~/shared/types'
-import { buildJobView } from '~/shared/job-view'
+import { groupBySection, jobDisplayTitle, payoutReleased, type SpecSummaryLike } from '~/shared/job-progress'
+import { jobStatusView } from '~/shared/job-status'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -19,25 +20,36 @@ useHead({ title: 'Jobs' })
 const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
 
-const items = computed(() => {
-  // One job is one card even if an old assignment row survives a reassignment.
-  const seen = new Set<string>()
-  return printerJobs.items.filter((item) => {
-    const key = buildJobView({ assignment: item as unknown as Record<string, unknown>, viewer: 'printer' }).code || `assignment-${item.id}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-})
-const needs = computed(() => items.value.filter(item => String(item.status) !== 'completed' && item.printer_action?.kind && item.printer_action.kind !== 'none'))
-const inProduction = computed(() => items.value.filter(item => ['accepted', 'in_production', 'printing', 'finishing', 'ready'].includes(String(item.status).toLowerCase())))
-const dispatched = computed(() => items.value.filter(item => ['dispatched', 'delivered'].includes(String(item.status).toLowerCase())))
-const completed = computed(() => items.value.filter(item => String(item.status).toLowerCase() === 'completed'))
+/* Batch 4 item 5: one card per job. A job that was declined and dispatched
+ * again can leave the old, closed assignment row next to the live one; hide
+ * the closed row when a newer row exists for the same managed job. */
+const CLOSED_ASSIGNMENT = new Set(['declined', 'rejected', 'cancelled', 'reassigned', 'withdrawn'])
+const items = computed(() => printerJobs.items.filter(item =>
+  !(CLOSED_ASSIGNMENT.has(String(item.status)) && printerJobs.items.some(other => other.managed_job === item.managed_job && other.id > item.id)),
+))
+/* Batch 3 item 4 (law 7.5): the server decides section, order, needs_attention
+ * and muted. We render its sections in law order and keep its row order. */
+const needs = computed(() => items.value.filter(item => needsYou(item)))
+const completed = computed(() => items.value.filter(item => isDone(item)))
+
+function isDone(item: JobAssignment): boolean {
+  return Boolean(item.muted) || String(item.status).toLowerCase() === 'completed'
+}
+
+function needsYou(item: JobAssignment): boolean {
+  if (isDone(item)) return false
+  if (typeof item.needs_attention === 'boolean') return item.needs_attention
+  return Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none')
+}
+
+const isPayoutReleased = (item: JobAssignment) => payoutReleased(item.payout_status_label)
 
 const pendingPayout = computed(() => items.value
-  .filter(item => String(item.status).toLowerCase() !== 'completed')
+  .filter(item => !isPayoutReleased(item))
   .reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
-const paidOut = computed(() => completed.value.reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
+const paidOut = computed(() => items.value
+  .filter(item => isPayoutReleased(item))
+  .reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
 
 const shopReady = computed(() => shop.hasShop)
 // null = not checked yet, so the setup banner doesn't flash for live shops.
@@ -48,27 +60,23 @@ const setupMessage = computed(() => (shopReady.value
   ? 'Finish your price list — you are not visible to managers until it is saved and confirmed.'
   : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
-const groups = computed(() => [
-  { name: 'Needs you', items: needs.value },
-  { name: 'In production', items: inProduction.value },
-  { name: 'Dispatched, waiting for the client', items: dispatched.value },
-  { name: 'Completed', items: completed.value },
-])
+const groups = computed(() => groupBySection(items.value))
 
-function viewOf(item: JobAssignment) {
-  return buildJobView({ assignment: item as unknown as Record<string, unknown>, viewer: 'printer' })
+function title(item: JobAssignment): string {
+  return jobDisplayTitle(item.title, (item.canonical?.spec_summary ?? null) as SpecSummaryLike | null)
 }
 
 function late(item: JobAssignment): boolean {
-  return viewOf(item).late
+  return Boolean(item.timing?.is_late)
 }
 
+/** Batch 4 item 1: the QR- job code every desk shows (was MJ- here). */
 function code(item: JobAssignment): string {
-  return viewOf(item).code
+  return jobStatusView('printer', item).code || item.assignment_reference
 }
 
 function dueLabel(item: JobAssignment): string {
-  const due = viewOf(item).dueAt
+  const due = item.timing?.due_date || item.due_at
   if (!due) return 'Due date pending'
   const date = new Date(due)
   return Number.isNaN(date.getTime()) ? 'Due date pending' : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -104,10 +112,10 @@ onMounted(async () => {
     </div>
 
     <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <DesignStat label="In queue" :value="String(items.filter(item => String(item.status) !== 'completed').length)" />
+      <DesignStat label="In queue" :value="String(items.filter(item => !isDone(item)).length)" />
       <DesignStat label="Needs you" :value="String(needs.length)" :amber="needs.length > 0" />
       <DesignStat label="Payouts pending" :value="formatKSh(pendingPayout)" />
-      <DesignStat label="Paid out" :value="formatKSh(paidOut)" />
+      <DesignStat label="Earned on completed jobs" :value="formatKSh(paidOut)" />
     </div>
 
     <p v-if="printerJobs.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ printerJobs.error }}</p>
@@ -116,27 +124,27 @@ onMounted(async () => {
     </div>
 
     <div v-else class="mt-8 flex flex-col gap-8">
-      <section v-for="group in groups" :key="group.name" :aria-label="group.name">
-        <DesignSectionLabel>{{ group.name }} · {{ group.items.length }}</DesignSectionLabel>
+      <section v-for="group in groups" :key="group.key" :aria-label="group.label" :data-section="group.key">
+        <DesignSectionLabel>{{ group.label }} · {{ group.items.length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="item in group.items"
             :key="item.id"
             :href="`/app/printer/jobs/${item.id}`"
-            :title="item.title || 'Print job'"
+            :title="title(item)"
             :code="code(item)"
             :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
-            :sub-state="viewOf(item).statusLabel"
-            :pill-kind="viewOf(item).completed ? 'gray' : late(item) ? 'red' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'amber' : 'role'"
-            :pill-icon="viewOf(item).completed ? 'check' : late(item) ? 'warn' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'clock' : 'gauge'"
-            :pill-label="viewOf(item).statusLabel"
+            :sub-state="jobStatusView('printer', item).label"
+            :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : needsYou(item) ? 'amber' : 'role'"
+            :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : needsYou(item) ? 'clock' : 'gauge'"
+            :pill-label="isDone(item) ? jobStatusView('printer', item).ownerLabel : late(item) ? `Running late · ${jobStatusView('printer', item).ownerLabel}` : needsYou(item) && item.printer_action?.kind !== 'none' && item.printer_action?.label ? `Waiting on you · ${item.printer_action.label}` : jobStatusView('printer', item).ownerLabel"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
-            :needs-action="Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none' && String(item.status) !== 'completed')"
-            :completed="String(item.status).toLowerCase() === 'completed'"
+            :needs-action="needsYou(item)"
+            :completed="isDone(item)"
             :late="late(item)"
           />
-          <DesignEmptyNote v-if="!group.items.length">{{ group.name === 'Needs you' ? 'Floor is clear' : 'Nothing here.' }}</DesignEmptyNote>
+          <DesignEmptyNote v-if="!group.items.length">Nothing here.</DesignEmptyNote>
         </div>
       </section>
     </div>

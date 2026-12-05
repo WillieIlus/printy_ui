@@ -1,0 +1,15 @@
+import { ctx, page, step, result, settle, shot, text, main, done, save, BASE } from './lib.mjs';
+const c = await ctx('E', 'printer', { width: 1440, state: 'printer' }); const p = await page(c);
+step(c, 'E1', 'open the shop (step 1: name, area, WhatsApp)');
+await p.goto(BASE + '/app/printer/shop', { waitUntil: 'networkidle' }); await settle(p, 2500);
+const inputs = p.locator('main input');
+const vals = []; for (let i = 0; i < await inputs.count(); i++) vals.push(await inputs.nth(i).inputValue().catch(() => '?'));
+await p.getByPlaceholder(/Kasarani/).fill('Westlands, Nairobi');
+const btns = await p.locator('main button').allInnerTexts();
+result(c, null, `prefilled=${JSON.stringify(vals)} buttons=${JSON.stringify(btns)}`);
+const create = p.locator('main button').filter({ hasText: /Create|Open|Next|Continue/i }).first();
+await create.dblclick(); await settle(p, 3500);
+await shot(p, 'E1-after-create', true);
+result(c, null, `${p.url().replace(BASE, '')} | ${await main(p, 1800)}`);
+await save(c, 'printer');
+await c.close(); await done();

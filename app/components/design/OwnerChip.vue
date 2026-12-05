@@ -8,9 +8,13 @@ const props = withDefaults(defineProps<{
   waiting: false,
 })
 
-const initials = computed(() =>
-  props.name.split(' ').map(part => part[0]).slice(0, 2).join(''),
-)
+/* QA BUG-041: "Your manager" gave "Ym". Skip filler words, upper-case. */
+const FILLER = new Set(['your', 'the', 'a', 'an'])
+const initials = computed(() => {
+  const words = String(props.name || '').split(/\s+/).filter(Boolean)
+  const meaningful = words.filter(word => !FILLER.has(word.toLowerCase()))
+  return (meaningful.length ? meaningful : words).map(part => part.charAt(0)).slice(0, 2).join('').toUpperCase() || '?'
+})
 </script>
 
 <template>

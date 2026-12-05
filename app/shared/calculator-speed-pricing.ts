@@ -170,3 +170,40 @@ export function speedPriceOptions(
     }
   })
 }
+
+/* ── "Usually ready in …" (QA BUG-033, signed-out calculator) ────────────── */
+
+/** printy_api quotes/turnaround.py FALLBACK_WORKDAY_HOURS. */
+export const WORKDAY_HOURS = 8
+
+/** The note shown next to every turnaround estimate. */
+export const ESTIMATE_NOTE = 'estimate, not a guarantee'
+
+/**
+ * Speed-tier turnaround is in *working* hours (the server adds them with
+ * add_working_hours). Shown as working days the same way the server's
+ * legacy_days_from_hours does: ceil(hours / 8), at least 1.
+ */
+export function workingDaysFromHours(hours: unknown): number | null {
+  const numeric = typeof hours === 'number' ? hours : typeof hours === 'string' && hours.trim() ? Number(hours) : Number.NaN
+  if (!Number.isFinite(numeric) || numeric <= 0) return null
+  return Math.max(1, Math.ceil(numeric / WORKDAY_HOURS))
+}
+
+/** "Usually ready in about 10 working days", or the honest fallback. */
+export function usuallyReadyText(hours: unknown): string {
+  const days = workingDaysFromHours(hours)
+  if (days === null) return 'Timing confirmed with your quote'
+  return `Usually ready in about ${days} working day${days === 1 ? '' : 's'}`
+}
+
+/** Tier key → working hours from /public/recommended-managers/ `tiers`. */
+export function tierTurnaroundFrom(tiers: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!tiers || typeof tiers !== 'object') return out
+  for (const [key, tier] of Object.entries(tiers as Record<string, { turnaround_hours?: unknown, not_offered?: unknown }>)) {
+    const hours = Number(tier?.turnaround_hours)
+    if (!tier?.not_offered && Number.isFinite(hours) && hours > 0) out[key] = hours
+  }
+  return out
+}

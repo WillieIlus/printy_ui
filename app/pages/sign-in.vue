@@ -4,6 +4,7 @@ import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
 import { getApiErrorMessage } from '~/shared/api'
+import { friendlySignInError } from '~/shared/auth-errors'
 import { resolvePostAuthRedirect } from '~/shared/buyer-entry'
 import { peekSignupRole } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
@@ -67,7 +68,8 @@ async function submit() {
       : null
     await navigateTo(resolvePostAuthRedirect({ redirect: redirect.value ?? fallback, dashboardRole: auth.dashboardRole }))
   } catch (caught) {
-    error.value = getApiErrorMessage(caught, 'Could not sign in. Check your details and try again.')
+    // QA BUG-036: "No active account found with the given credentials." → plain words.
+    error.value = friendlySignInError(caught, mode.value)
   } finally {
     busy.value = false
   }
@@ -94,17 +96,19 @@ async function submit() {
       <form class="mt-4 space-y-4" @submit.prevent="submit">
         <label v-if="mode === 'email'" class="field">
           Email
-          <input v-model="email" type="email" autocomplete="email" placeholder="you@company.co.ke">
+          <input v-model="email" class="w-full" type="email" autocomplete="email" placeholder="you@company.co.ke">
         </label>
         <label v-else class="field">
           Phone
-          <input v-model="phone" type="tel" autocomplete="tel" placeholder="07XX XXX XXX">
+          <input v-model="phone" class="w-full" type="tel" autocomplete="tel" placeholder="07XX XXX XXX">
         </label>
         <label class="field">
           Password
           <span class="relative block">
             <input
               v-model="password"
+              class="w-full"
+              data-testid="signin-password"
               :type="showPassword ? 'text' : 'password'"
               :style="{ paddingRight: '3.5rem' }"
               autocomplete="current-password"

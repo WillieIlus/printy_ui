@@ -8,9 +8,10 @@ import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
-import { buildJobView } from '~/shared/job-view'
+import { jobDisplayTitle, orderBySection, type SpecSummaryLike } from '~/shared/job-progress'
+import { jobStatusView } from '~/shared/job-status'
 
-definePageMeta({ layout: 'manager', middleware: 'proto-role', breadcrumb: 'Jobs' })
+definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
 
 const FILTERS = ['All', 'New', 'Paid', 'In progress', 'Finished', 'Completed'] as const
@@ -26,7 +27,13 @@ function statusOf(job: ManagerJobRow): string {
   return String(job.status || '').toLowerCase()
 }
 
+const SERVER_SECTION: Record<string, Group> = { new: 'new', paid: 'paid', in_progress: 'progress', finished: 'finished', completed: 'completed' }
+
+/** Batch 3 item 4 (law 7.5): the server's section wins; status is only a fallback. */
 function groupOf(job: ManagerJobRow): Group {
+  const server = SERVER_SECTION[String(job.section || '')]
+  if (server) return server
+  if (job.muted) return 'completed'
   const status = statusOf(job)
   if (status === 'completed') return 'completed'
   if (status === 'delivered') return 'finished'
@@ -35,16 +42,24 @@ function groupOf(job: ManagerJobRow): Group {
   return 'progress'
 }
 
-function viewOf(job: ManagerJobRow) {
-  return buildJobView({ job: job as unknown as Record<string, unknown>, viewer: 'manager' })
-}
-
 function late(job: ManagerJobRow): boolean {
-  return viewOf(job).late
+  return Boolean(job.is_late || job.timing?.is_late)
 }
 
 function needsAction(job: ManagerJobRow): boolean {
-  return viewOf(job).isActionNeeded && groupOf(job) !== 'completed'
+  if (groupOf(job) === 'completed' || job.muted) return false
+  if (typeof job.needs_attention === 'boolean') return job.needs_attention || Boolean(job.next_step?.is_mine)
+  return Boolean(job.next_step?.is_mine)
+}
+
+function rowTitle(job: ManagerJobRow): string {
+  const canonical = job.canonical as { spec_summary?: SpecSummaryLike } | null | undefined
+  const snapshot = (job.request_snapshot ?? {}) as Record<string, unknown>
+  const details = (snapshot.request_details ?? {}) as Record<string, unknown>
+  const product = String(job.product_label || snapshot.product_label || details.product_label || details.product_type || '')
+  const spec = canonical?.spec_summary
+    ?? (product ? { product_name: product.replace(/[_-]+/g, ' ') } as SpecSummaryLike : null)
+  return jobDisplayTitle(job.title, spec, 'Print job')
 }
 
 function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
@@ -55,7 +70,7 @@ function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'del
 }
 
 function dueLabel(job: ManagerJobRow): string {
-  const due = viewOf(job).dueAt
+  const due = job.timing?.due_date || job.requested_deadline
   if (!due) return 'Due date pending'
   const date = new Date(due)
   return Number.isNaN(date.getTime()) ? 'Due date pending' : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -68,9 +83,9 @@ function amount(job: ManagerJobRow): string {
 
 const searched = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return manager.jobs.filter((job) => {
+  return orderBySection(manager.jobs).filter((job) => {
     if (!needle) return true
-    return `${job.code || ''} ${job.title} ${job.client_name || ''}`.toLowerCase().includes(needle)
+    return `${jobStatusView('manager', job).code} ${rowTitle(job)} ${job.client_name || ''}`.toLowerCase().includes(needle)
   })
 })
 
@@ -122,17 +137,17 @@ onMounted(() => { manager.fetchJobs() })
             v-for="job in filtered.filter(item => groupOf(item) === group.key)"
             :key="job.id"
             :href="`/app/manager/jobs/${job.id}`"
-            :title="job.title || 'Print job'"
-            :code="viewOf(job).code"
+            :title="rowTitle(job)"
+            :code="jobStatusView('manager', job).code"
             :counterpart="`Client ${job.client_name || '—'}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
-            :sub-state="viewOf(job).statusLabel"
+            :sub-state="jobStatusView('manager', job).label"
             :pill-kind="pillFor(job).kind"
             :pill-icon="pillFor(job).icon"
-            :pill-label="viewOf(job).statusLabel"
+            :pill-label="late(job) && groupOf(job) !== 'completed' ? `Running late · ${jobStatusView('manager', job).ownerLabel}` : jobStatusView('manager', job).ownerLabel"
             :due-label="dueLabel(job)"
             :amount="amount(job)"
             :needs-action="needsAction(job)"
-            :completed="groupOf(job) === 'completed'"
+            :completed="groupOf(job) === 'completed' || Boolean(job.muted)"
             :late="late(job)"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No jobs here.</DesignEmptyNote>

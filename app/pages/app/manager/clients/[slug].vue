@@ -8,7 +8,9 @@ import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
 import JobRow from '~/components/job/JobRow.vue'
-import { partnerClientKey } from '~/utils/partner-clients'
+import { findPartnerClient } from '~/utils/partner-clients'
+import { jobStatusView } from '~/shared/job-status'
+import { jobDisplayTitle } from '~/shared/job-progress'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
 
@@ -30,7 +32,8 @@ const slug = computed(() => {
  * list is the source of truth, so this page loads the list and matches the same
  * shared key the list uses. If a detail endpoint is added, fetch it here.
  */
-const client = computed(() => manager.clients.find((row, index) => partnerClientKey(row, index) === slug.value) ?? null)
+const client = computed(() => findPartnerClient(manager.clients, slug.value))
+useBreadcrumbLeaf(computed(() => client.value?.name || ''))
 
 const clientJobs = computed(() => {
   const row = client.value
@@ -38,10 +41,14 @@ const clientJobs = computed(() => {
   return manager.jobs.filter(job => (job.client_name || '') === row.name)
 })
 
+// Batch 4 item 5: one card per job. A quote that became a job is shown once,
+// as the job (same QR- code, law 10.1), not again under Quotes.
+const jobCodes = computed(() => new Set(clientJobs.value.map(job => jobStatusView('manager', job).code).filter(Boolean)))
+
 const clientQuotes = computed(() => {
   const row = client.value
   if (!row) return []
-  return manager.quotes.filter(quote =>
+  return manager.quotes.filter(quote => !jobCodes.value.has(quote.code || quote.quote_request_reference || '')).filter(quote =>
     (row.client_id !== null && row.client_id !== undefined && quote.on_behalf_of_user_id === row.client_id)
     || (quote.client_name || quote.customer_name || '') === row.name,
   )
@@ -95,7 +102,10 @@ onMounted(async () => {
     <NuxtLink to="/app/manager/clients" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to clients</NuxtLink>
 
     <div v-if="loading && !manager.clients.length" class="mt-5 h-40 animate-pulse rounded-3xl border border-line bg-card" />
-    <DesignAlert v-else-if="!client" kind="error" class="mt-5">Client not found in your client list.</DesignAlert>
+    <DesignAlert v-else-if="!client" kind="error" class="mt-5" data-testid="client-missing">
+      We couldn't find that client on your list. The link may be old, or the client may belong to another manager.
+      <NuxtLink to="/app/manager/clients" class="font-bold underline">See your {{ manager.clients.length }} client{{ manager.clients.length === 1 ? '' : 's' }}</NuxtLink>
+    </DesignAlert>
 
     <template v-else>
       <DesignSectionLabel class="mt-4">Manager desk · Clients</DesignSectionLabel>
@@ -167,13 +177,14 @@ onMounted(async () => {
             v-for="job in clientJobs"
             :key="`job-${job.id}`"
             :href="`/app/manager/jobs/${job.id}`"
-            :title="job.title || 'Print job'"
-            :code="job.code || job.job_reference || job.reference"
+            :title="jobDisplayTitle(job.title, null, `Print job for ${client.name}`)"
+            :code="jobStatusView('manager', job).code"
             :counterpart="`Client ${client.name}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
-            :sub-state="job.next_step?.stage_label || job.status"
+            :sub-state="jobStatusView('manager', job).label"
             pill-kind="role"
             pill-icon="gauge"
-            :pill-label="job.next_step?.stage_label || job.status"
+            :pill-label="jobStatusView('manager', job).ownerLabel"
+            :completed="jobStatusView('manager', job).completed"
             :due-label="`Updated ${dateLabel(job.updated_at)}`"
             :amount="jobAmount(job.pricing)"
           />

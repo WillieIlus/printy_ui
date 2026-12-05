@@ -2,10 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, normalizeApiList } from '~/shared/api'
+import { deliveryText, type DeliveryLike } from '~/shared/quote-flow'
 import { useMpesaStore } from '~/stores/mpesa'
 import type { ClientJobFileRecord, CanonicalJobResult, ManagerJobDetailPayload, JobAssignment } from '~/shared/types'
 import type { ViewerRole } from '~/shared/vocabulary'
-import { managerEarnings } from '~/shared/job-view'
 
 const props = defineProps<{ jobId: number; viewerRole: ViewerRole; actionCode: string }>()
 const emit = defineEmits<{ updated: [] }>()
@@ -26,13 +26,10 @@ const note = ref('')
 const phone = ref('')
 const paymentStarted = ref(false)
 const reviewFileId = ref<number | null>(null)
+const openingFileId = ref<number | null>(null)
 const mayUploadArtwork = computed(() => props.actionCode === 'upload_artwork' || (props.viewerRole === 'manager' && props.actionCode === 'review_artwork'))
 const mayReview = computed(() => props.viewerRole === 'manager' && ['review_artwork', 'approve_artwork'].includes(props.actionCode))
 const paymentAction = computed(() => props.viewerRole === 'buyer' && ['pay', 'make_payment', 'pay_job', 'pay_with_mpesa', 'complete_payment'].includes(props.actionCode))
-const earnings = computed(() => managerEarnings({
-  pricing: pricing.value,
-  canonical: canonical.value as Record<string, unknown> | null,
-}))
 const productionRows = computed(() => {
   const c = canonical.value
   if (!c || props.viewerRole === 'buyer') return []
@@ -41,19 +38,19 @@ const productionRows = computed(() => {
     ['Good sheets', c.good_sheets], ['Billed sheets', c.sheets_billed],
   ]
   if (props.viewerRole === 'manager' || props.viewerRole === 'admin') {
-    rows.push(
-      ['Production cost', earnings.value.productionCost],
-      ['Client total', earnings.value.clientTotal],
-      ['Gross margin', earnings.value.grossMargin],
-      ['Printy fee', earnings.value.printyFee],
-      ['Your payout', earnings.value.managerPayout],
-      ['Printer payout', earnings.value.printerPayout],
-    )
+    // Batch 4 item 2 (BUG-019): no "Margin" here. It was client total − cost,
+    // which is not what the manager is paid; the job card shows the settlement.
+    rows.push(['Production cost', pricing.value?.production_cost], ['Client total', pricing.value?.client_total], ['Printer payout', c.printer_payout])
   }
   const spec = c.spec_summary
   if (spec) for (const key of ['quantity', 'paper', 'paper_label', 'gsm', 'size', 'sides', 'colour_mode']) rows.push([key.replaceAll('_', ' '), spec[key]])
   const delivery = c.delivery
-  if (delivery) for (const key of ['courier', 'tracking_reference', 'tracking_number', 'delivery_address']) rows.push([key.replaceAll('_', ' '), delivery[key]])
+  // QA BUG-013: the canonical payload names it `address` (api/canonical_jobs.py
+  // _delivery_for_job); reading only `delivery_address` hid it on every desk.
+  if (delivery) {
+    rows.push(['Deliver to', deliveryText(delivery as DeliveryLike)])
+    for (const key of ['courier', 'tracking_reference', 'tracking_number']) rows.push([key.replaceAll('_', ' '), delivery[key]])
+  }
   return rows.filter((row): row is [string, string | number] => (typeof row[1] === 'string' && row[1] !== '') || typeof row[1] === 'number')
 })
 let generation = 0
@@ -160,6 +157,35 @@ function fileUrl(item: ClientJobFileRecord) {
   const raw = item.download_url
   if (!raw || !/^(https?:\/\/|\/[^/])/.test(raw)) return ''
   return getMediaUrl(raw) ?? ''
+}
+
+async function openFile(item: ClientJobFileRecord) {
+  const url = fileUrl(item)
+  if (!url || openingFileId.value) return
+  openingFileId.value = item.id
+  error.value = ''
+  try {
+    const token = useCookie<string | null>('printy_access_token').value
+    const response = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const blob = await response.blob()
+    const objectUrl = URL.createObjectURL(blob)
+    const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = item.original_filename || 'print-file'
+      link.click()
+    }
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+  } catch {
+    error.value = 'That file could not be opened. Refresh the page and try again; if it continues, ask Printy support to check your file permission.'
+  } finally {
+    openingFileId.value = null
+  }
 }
 onMounted(load)
 watch(() => [props.jobId, props.viewerRole, props.actionCode] as const, () => { file.value = null; paymentStarted.value = false; phone.value = ''; notice.value = ''; note.value = ''; void load() })

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
+import { jobDisplayTitle, orderBySection } from '~/shared/job-progress'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKSh } from '~/utils/money'
-import { buildJobView } from '~/shared/job-view'
+import { quoteRowPlacement } from '~/shared/quote-flow'
+import { jobStatusView } from '~/shared/job-status'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -29,6 +31,9 @@ interface OrderRow {
   completed: boolean
   late: boolean
   group: 'needs' | 'progress' | 'quotes' | 'completed'
+  /** Law 7.5 section from the server (quotes count as "new"). */
+  section: string
+  muted: boolean
 }
 
 const clientJobs = useClientJobsStore()
@@ -52,14 +57,32 @@ function humanize(value: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
 }
 
+function jobCompleted(job: ClientJobRecord): boolean {
+  if (job.muted || job.section === 'completed') return true
+  const status = String(job.status || '').toLowerCase()
+  return status === 'completed' || status === 'delivered' || Boolean(job.next_step?.completed)
+}
+
+function jobLate(job: ClientJobRecord): boolean {
+  return Boolean(job.timing?.is_late || job.next_step?.overdue_level === 'late')
+}
+
+function jobNeedsAction(job: ClientJobRecord): boolean {
+  if (jobCompleted(job)) return false
+  if (job.needs_attention === true) return true
+  if (job.next_step) return Boolean(job.next_step.is_mine || job.next_step.owner_role === 'buyer')
+  return false
+}
+
 function jobCounterpart(job: ClientJobRecord): string {
   const name = readString(job, 'manager_name') || readString(job, 'manager_display_name')
   return name ? `Manager ${name}` : 'Your print manager'
 }
 
-function jobDue(view: ReturnType<typeof buildJobView>): string {
-  if (!view.dueAt) return 'Due date pending'
-  const date = new Date(view.dueAt)
+function jobDue(job: ClientJobRecord): string {
+  const due = job.timing?.due_date
+  if (!due) return 'Due date pending'
+  const date = new Date(due)
   return Number.isNaN(date.getTime())
     ? 'Due date pending'
     : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -70,24 +93,46 @@ function jobAmount(job: ClientJobRecord): string {
   return total ? formatKSh(total) : '—'
 }
 
+type RequestSpec = { quantity: number, product_name?: string | null, title?: string | null }
+
+function specLabel(spec: RequestSpec | null | undefined): string {
+  return spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : ''
+}
+
+/* QA BUG-027: job rows carry the quote boilerplate as their title; name the job
+ * from the spec of the request it came from instead. */
+const requestTitles = computed(() => {
+  const titles = new Map<number, string>()
+  for (const item of quoteItems.value) {
+    if (item.item_type !== 'quote_request') continue
+    const label = specLabel(item.quote_request.spec_summary?.[0])
+    if (label) titles.set(item.quote_request.id, label)
+  }
+  return titles
+})
+
 function toJobRow(job: ClientJobRecord): OrderRow {
-  const view = buildJobView({ job: job as unknown as Record<string, unknown>, viewer: 'buyer' })
-  const completed = view.completed || view.delivered
-  const needsAction = !completed && view.isActionNeeded
+  // Batch 4 item 1: status, owner and code from the one shared helper.
+  const view = jobStatusView('buyer', job)
+  const completed = jobCompleted(job) || view.completed
+  const late = jobLate(job)
+  const needsAction = jobNeedsAction(job)
   return {
     key: `job-${job.id}`,
     href: `/app/buyer/orders/${job.id}`,
-    title: view.title,
+    title: jobDisplayTitle(job.title, null, (job.quote_request_id && requestTitles.value.get(job.quote_request_id)) || 'Print job'),
     code: view.code,
     counterpart: jobCounterpart(job),
-    subState: view.statusLabel,
-    pillLabel: view.statusLabel,
-    dueLabel: jobDue(view),
+    subState: view.label,
+    pillLabel: late && !completed ? `Running late · ${view.ownerLabel}` : (needsAction ? 'Waiting on you' : view.ownerLabel),
+    dueLabel: jobDue(job),
     amount: jobAmount(job),
     needsAction,
     completed,
-    late: view.late,
+    late,
     group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
+    section: String(job.section || (completed ? 'completed' : 'in_progress')),
+    muted: completed,
   }
 }
 
@@ -99,50 +144,41 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   const total = response?.total ?? null
   const code = request.code || request.request_reference
   const spec = request.spec_summary?.[0]
+  // QA BUG-014: a quote waiting on the buyer belongs under "Needs you".
+  const placement = quoteRowPlacement(request)
   return {
     key: `request-${request.id}`,
     href: `/app/buyer/orders/${request.id}?type=request`,
-    title: spec ? `${spec.quantity.toLocaleString('en-KE')} ${spec.product_name || spec.title || 'print job'}` : 'Quote request',
+    title: specLabel(spec) || 'Quote request',
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),
-    pillLabel: request.status_label || humanize(request.status),
+    pillLabel: placement.pill || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
     amount: total !== null && total !== undefined ? formatKSh(total) : '—',
-    needsAction: false,
+    needsAction: placement.needsAction,
     completed: false,
     late: false,
-    group: 'quotes',
+    group: placement.group,
+    section: 'new',
+    muted: false,
   }
 }
 
-const allRows = computed<OrderRow[]>(() => {
-  // Law 23/34: one job is one card. A quote request that already became a job
-  // must not appear again as a second card on the buyer desk.
-  const seen = new Set<string>()
-  const jobRows = clientJobs.jobs.map(toJobRow).filter((row) => {
-    const key = row.code || row.key
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-  const jobCodes = new Set<string>()
-  for (const job of clientJobs.jobs) {
-    for (const value of [job.code, job.from_quote_ref, job.quote_reference, job.quote_request_reference]) {
-      const code = String(value || '').trim().toLowerCase()
-      if (code) jobCodes.add(code)
-    }
-  }
-  const quoteRows = quoteItems.value
+// Once a request is paid its job row represents it; do not list it twice.
+const requestsWithJobs = computed(() => new Set(clientJobs.jobs.map(job => job.quote_request_id).filter(Boolean)))
+const allRows = computed<OrderRow[]>(() => [
+  ...clientJobs.jobs.map(toJobRow),
+  ...quoteItems.value
+    .filter(item => item.item_type !== 'quote_request' || !requestsWithJobs.value.has(item.quote_request.id))
     .map(toQuoteRow)
-    .filter((row): row is OrderRow => Boolean(row))
-    .filter((row) => !jobCodes.has(row.code.trim().toLowerCase()))
-  return [...jobRows, ...quoteRows]
-})
+    .filter((row): row is OrderRow => Boolean(row)),
+])
 
+// Batch 3 item 4: law 7.5 section order; completed (muted) rows always last.
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return allRows.value
+  return orderBySection(allRows.value)
     .filter(row => !needle || `${row.title} ${row.code} ${row.counterpart}`.toLowerCase().includes(needle))
     .filter((row) => {
       if (filter.value === 'All') return true

@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { buildPublicPreviewPayload, type CalculatorSpec } from '~/shared/calculator-spec'
 import { configProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
-import { speedPriceOptions } from '~/shared/calculator-speed-pricing'
+import { speedPriceOptions, usuallyReadyText } from '~/shared/calculator-speed-pricing'
 import {
   applyCalculatorTier,
   calculatorTierChoices,
@@ -53,7 +53,7 @@ export function usePublicCalculator() {
   })
   const turnaroundText = computed(() => {
     const hours = selectedSpeedOption.value?.turnaroundHours
-    return typeof hours === 'number' && hours > 0 ? `Ready in about ${hours}h` : 'Timing confirmed with your quote'
+    return usuallyReadyText(hours)
   })
   const payload = computed(() => buildPublicPreviewPayload(store.spec))
   const loading = computed(() => store.previewStatus === 'loading' || store.configStatus === 'loading')

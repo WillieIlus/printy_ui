@@ -1905,3 +1905,202 @@ BACKEND FOLLOW-UPS (not changed: printy_api is out of scope)
     "Accepted", next_step.stage_label "Assigned", canonical_stage_label
     "Artwork approval", workflow "Production". One vocabulary should come
     from the server.
+
+
+====================================================================
+BATCH 5 - landing, auth and static-page fixes + full re-verification
+====================================================================
+Branch: arena/18f266f9-printy-ui. This session is locked to that branch,
+so batch 5 is committed on top of it (Part A = 9c0dc57). No printy_api
+changes. law.txt is not on this machine; the rules come from the backend
+"law X.Y" docstrings, as in batches 1-4.
+The full report, with every table, is report.md (repo root).
+
+--------------------------------------------------------------------
+PART A - FIXES                                                  DONE
+--------------------------------------------------------------------
+Source: qa/results.txt bugs still open after batch 4.
+  BUG-009  Sign-up phone "+254 722 000 111" rejected (16 chars > 15)
+           -> validated by digits with the Kenyan rule        FIXED
+  BUG-010  Large format showed "INSTANT PRICE KES 0.00"
+           -> PricePanel hides the price when can_calculate is false and
+              points to a quote                               FIXED
+  BUG-032  Signed-in buyer saw "Sign in to lock this manager"  FIXED
+  BUG-033  No speed tiers on the signed-out calculator -> Standard /
+           Faster / Fastest with "Usually ready in about N working days
+           · estimate, not a guarantee" (working hours -> days as in
+           quotes/turnaround.py)                              FIXED
+  BUG-034  /track/_payload.json 404 (batch 1-4; 0 seen in Part B) FIXED
+  BUG-035  Hydration warnings (0 captured in Part B)           FIXED
+  BUG-036  Raw server strings on sign-in/sign-up -> app/shared/
+           auth-errors.ts maps them to friendly text on the right field FIXED
+  BUG-039  /legal 404 + "workspace" 404 copy -> /legal index page,
+           neutral 404 with footer links; /legal prerenders (production
+           build checked: "Prerendering ... /legal")           FIXED
+  BUG-041  Hero ticket placeholders and "Ym" -> worked example FIXED
+  BUG-042  No Track link in the mobile header; stray "+"       FIXED
+  BUG-043  Sign-in password box half width                     FIXED
+  Extra    Recommended managers: an empty state with next steps (another
+           speed, request a quote, change the job), not a blank area FIXED
+  Footer   /terms, /privacy, /help, How it works all link correctly FIXED
+Tests: tests/batch5-landing-auth.test.ts, 20 tests. All 20 fail on
+6e7e77b (app/ copied to /tmp and restored) and pass now.
+Suite now: 31 files, 351/351 pass. nuxi typecheck exit 0. nuxi build
+exit 0 (20 routes prerendered).
+Screenshots: qa/screenshots/batch5/before/ and after/.
+
+--------------------------------------------------------------------
+PART B - FULL RE-VERIFICATION (read-only, no fixes)
+--------------------------------------------------------------------
+Journeys A-F rerun through the UI on the local stack, Playwright at 1440
+and 390. Only the stubbed M-Pesa callback was called directly. Staff
+steps used the Django admin, which is the real back office (verify
+manager, manager_public_opt_in - see N1, release payouts). None of the
+old workarounds W1-W7 were needed.
+Accounts (made via sign-up, confirmed from the emailed link):
+  amani.b5@example.com (buyer, 390), njeri.mgr.b5@example.com (manager,
+  1440), mwangi.print.b5@example.com (printer, 1440; shop "Mwangi Print
+  Hub").
+Job QR-20261205-0006 (quote request 6, managed job 5, assignment 4,
+payment 5).
+
+Walkthrough, each step through the UI:
+  A  visitor: landing, calculator tiers, managers, tracking, footer,
+     /legal, 404 at both widths; overflow 0                     PASS
+  B  sign-up x3 (double-click = 1 POST), unconfirmed sign-in offers
+     resend, confirm link, sign-in                              PASS
+  E  printer creates shop, sets rates, goes live (1 double-click) PASS
+  D  admin verifies Njeri; Njeri saves setup                    PASS (N1)
+  C  buyer calculator -> picks Njeri -> request quote with artwork
+     amani-cards.pdf (1 POST)                                   PASS (N3)
+  D  manager approves artwork, picks Mwangi 3,305 + 40% = KSh 4,627
+     (fee 562), sends (1 POST, locked)                          PASS (N4, N10)
+  C  buyer accepts (confirm dialog, 1 POST); STK 201; callback
+     TEST-CR-10 -> page updates by itself to "Payment received KSh
+     4,627, receipt B5QA4627"                                   PASS
+  D  manager dispatches job 5 to Mwangi (1 POST)                PASS
+  E  printer: Accept job -> Artwork checked -> Start printing ->
+     Printing done -> 5 QC ticks + proof upload -> QC passed -> Ready
+     for dispatch; each 1 /advance/ POST even on double-click   PASS (N5-N8)
+  D  manager "Make a code" + "Coordinate delivery" (double-click = 1
+     POST, code NNDLNG) -> Marked dispatched                    PASS
+  C  buyer at 390: wrong code ZZZZZZ -> "does not match… 4 attempt(s)
+     left"; " nnd lng " (lowercase, spaces) -> normalised, 1 POST -> job
+     Completed, "Paid · released after delivery"                PASS
+  F  before release: manager earnings 595 "Manual payout pending";
+     printer 3,470 "Not paid out yet"                           PASS (N9)
+  F  admin action release_payouts on MJ-20261205-0006: "paid out 4065.00
+     of 4627.00 (Printy fee 562.00)". Manager and printer cards then say
+     "Paid out · Manual transfer by Printy"                     PASS
+  A  /track QR-20261205-0006 + 0711 222 333, signed out, 390 and 1440:
+     Completed, all 5 steps done                                PASS
+  D  BUG-020 recheck: add client with Wanjiku's phone           FAIL (backend)
+
+Logs: qa/batch5/partB/log.jsonl (108 steps: 85 PASS, 16 INFO, 7 FAIL).
+Of the 7 FAILs, 1 is BUG-020; 6 are harness misses, each re-checked
+(report.md, "Harness notes").
+Failed requests: 11, all deliberate negative tests (6 x 400 login before
+confirm / wrong password, 2 x 404 wrong-phone track, 2 x 404 /nope-b5,
+1 x 400 wrong handover code). Console: those 11 plus 1 x 401 from N5. No
+page errors, no hydration warnings, no _payload 404s.
+Emails: 1 "sent a quote" for quote 6 (no duplicate from the UI). No email
+after payment (N12).
+Scripts: qa/batch5/partB/*.mjs. Screenshots: qa/screenshots/batch5/partB/.
+
+ORIGINAL BUGS - STATUS (evidence per bug in report.md)
+  Fixed: 001-019, 023-044 and the managers empty state.
+    019 fixed on the job card, but see N10.
+    018 and 028 fixed, with related new Minors N6 and N8.
+    011, 012, 014, 024, 029, 030, 037, 038: fixed in batches 1-4 with
+    tests; not re-exercised step by step in Part B.
+  Still broken (backend):
+    020  adding a client by phone shows another buyer's email
+         ("wanjiku.qa@example.com linked Printy client")
+    021  race: the UI sends one request, but the server has no lock
+    022  email subject still "Verified Print Partner sent a quote"
+  Totals: 41 fixed, 3 still broken (all backend).
+
+NEW BUGS (detail with steps / expected / actual in report.md)
+  N1  Major  Manager onboarding: no UI for manager_public_opt_in; staff
+             must tick a second admin box. app/pages/app/manager/
+             setup.vue (missing); API manager_views.py:63
+  N2  Minor  Printer onboarding: Machines stale after "Create my shop".
+             app/pages/app/printer/shop.vue:102-125
+  N3  Major  Quote request: homepage manager pick not preselected on
+             /app/buyer/new but still sent. new.vue:22 ref(null);
+             stores/calculator.ts:402, :556
+  N4  Major  Manager quote prep: unpriced request in the REPLIED lane,
+             Unresponded = 0. manager/quotes/index.vue:23, :31-37
+  N5  Major  Artwork: printer "Open file ↗" -> 401 (unauthenticated
+             absolute API link in a new tab).
+             components/workbench/JobWorkspaceResources.vue:155-159, :184
+  N6  Minor  Wrong headlines ("Production · Printer accepted" before
+             accept; "Delivery · Dispatched" right after QC).
+             shared/job-status.ts:149
+  N7  Minor  Printer card offers handover actions while the ball is with
+             the manager
+  N8  Minor  Printer timeline: stage count and hours change after Accept;
+             proof status stuck on "waiting for manager review"
+  N9  Minor  Printer desk "Payouts pending KSh 0" and "COMPLETED AND
+             PAID" before release. app/pages/app/printer/index.vue:45-48
+  N10 Major  Quote prep "You keep KSh 760" vs payout 595 (the printer-
+             side fee of 165 is ignored). shared/quote-flow.ts:348
+  N11 Cosm.  List title vs card title; empty-text button; "Njeri Manager
+             B5" doubled instead of "Njeri M."; Faster/Fastest say "Timing
+             confirmed with your quote" (usePublicCalculator.ts:56);
+             unknown "Dale Carnegie" (local data)
+  N12 Minor  Backend: no dispatch, completion or payout emails
+
+STAGE TABLE
+  Stage                                   Open  Worst
+  Landing / Calculator / Static pages       1   Cosmetic
+  Sign-up / Sign-in / Email verification    0   -
+  Manager onboarding                        1   Major
+  Printer onboarding                        1   Minor
+  Quote request                             2   Major
+  Manager quote prep                        4   Major
+  Quote sent / received                     2   Minor (backend)
+  Payment (M-Pesa)                          0   -
+  Artwork                                   1   Major
+  Production / QC                           3   Minor
+  Delivery / handover                       2   Minor
+  Tracking                                  0   -
+  Payouts                                   2   Major
+  Notifications (backend)                   1   Minor
+
+P.VALUE.TRIM INVENTORY (re-checked; see ITEM 1 of batch 1 above)
+  120 .trim() calls remain outside safeTrim.
+  Safe:
+    - form refs bound to text/tel/email inputs (always strings);
+    - values wrapped in String(x ?? '') or behind a typeof guard.
+  type="number" v-models: 3.
+    - manager/setup.vue:171 (the BUG-007 site) now uses
+      parseOptionalNumber.
+    - printer/shop.vue:365,368 are read with Number(), never trimmed.
+  Residual low risk:
+    - useBuyerJourney.ts:66 and buyer/index.vue:56 trim an API status
+      typed as string;
+    - AccountMenu.vue:14 and settings.vue:31 trim auth.user.name.
+    Wrapping these in safeTrim would close it. No page errors in Part B.
+
+RECOMMENDATION: NO-GO for production until N5, N10, N4 and N3 are fixed
+(all small UI changes), and N1 has a setup toggle or a documented ops
+step. Then rerun journeys C-F. Everything else on the money path passed
+through the UI.
+
+QA DATA TO DELETE
+  Production:
+    - users 33, 34, 35;
+    - shop 10;
+    - quote request 51;
+    - the phone-only client.
+  Local DB only:
+    - dup.phone.qa@example.com (user 9, made by a dry_run probe);
+    - amani.b5@example.com, njeri.mgr.b5@example.com,
+      mwangi.print.b5@example.com;
+    - shop "Mwangi Print Hub";
+    - quote request 6 / QR-20261205-0006, with its quote and response 8;
+    - managed job 5, assignment 4, payment 5 (TEST-CR-10), job files and
+      proof, payout rows;
+    - client "mama mboga b5";
+    - /home/user/qa/sent_emails.

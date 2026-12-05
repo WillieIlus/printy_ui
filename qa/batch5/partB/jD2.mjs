@@ -1,0 +1,14 @@
+import { ctx, page, step, result, settle, shot, text, main, done, save, overflow, BASE } from './lib.mjs';
+const c = await ctx('D', 'manager', { width: 1440, state: 'manager' }); const p = await page(c);
+step(c, 'D3', 'manager home + quotes board shows QR-20261205-0006');
+await p.goto(BASE + '/app/manager', { waitUntil: 'networkidle' }); await settle(p, 2500);
+const home = await main(p, 500);
+await p.goto(BASE + '/app/manager/quotes', { waitUntil: 'networkidle' }); await settle(p, 2500);
+await shot(p, 'D3-quotes', true);
+const board = await main(p, 1500);
+result(c, /QR-20261205-0006|Amani/.test(board), `home: ${home.slice(0, 200)} || board: ${board}`);
+step(c, 'D4', 'open the request');
+await p.locator('main a, main button').filter({ hasText: /QR-20261205-0006|Amani/ }).first().click(); await settle(p, 3500);
+await shot(p, 'D4-quote-detail', true);
+result(c, null, `${p.url().replace(BASE, '')} | ${await main(p, 3500)} | buttons=${JSON.stringify(await p.locator('main button').allInnerTexts())}`);
+await c.close(); await done();

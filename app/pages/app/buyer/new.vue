@@ -8,6 +8,9 @@ import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import { getApiErrorMessage } from '~/shared/api'
+import { useApi } from '~/composables/useApi'
+import { API } from '~/shared/api-paths'
+import { buildRequestDetails } from '~/shared/quote-flow'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useIntakeStore } from '~/stores/intake'
 import type { RecommendedPrintManager } from '~/shared/types'
@@ -17,6 +20,7 @@ useHead({ title: 'Get a price estimate' })
 
 const store = useCalculatorStore()
 const intake = useIntakeStore()
+const { api } = useApi()
 
 const manager = ref<RecommendedPrintManager | null>(null)
 const delivery = ref('')
@@ -79,10 +83,19 @@ async function submit() {
       const uploaded = await store.uploadGuestArtwork(artwork.value)
       artworkRef = { token: uploaded.artwork_token, filename: uploaded.filename }
     }
-    // TODO: the intake payload has no delivery-address field yet. The buyer
-    // confirms delivery with their manager after the quote until it exists.
-    const result = await store.requestQuote(store.spec, store.preview, artworkRef)
+    const result = await store.requestQuote(
+      store.spec,
+      store.preview,
+      artworkRef,
+      buildRequestDetails({ deliveryAddress: delivery.value, deliveryPreference: 'delivery' }),
+    )
     const first = Array.isArray(result.quoteRequests) ? result.quoteRequests[0] ?? null : null
+    if (first?.id && withManager.value && !artworkRef) {
+      await api(API.quoteRequests.artwork(first.id), {
+        method: 'POST',
+        body: { state: 'with_manager', message: 'Buyer says the manager already has the artwork.' },
+      })
+    }
     created.value = {
       code: first?.code || first?.request_reference || 'Quote requested',
       id: first?.id ?? null,
@@ -106,7 +119,12 @@ function onFile(event: Event) {
   }
   error.value = ''
   artwork.value = file
+  if (file) withManager.value = false
 }
+
+watch(withManager, (value) => {
+  if (value) artwork.value = null
+})
 </script>
 
 <template>

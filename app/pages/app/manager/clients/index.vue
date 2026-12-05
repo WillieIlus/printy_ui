@@ -11,6 +11,7 @@ import { authInputClass } from '~/utils/design/auth'
 import { partnerClientKey } from '~/utils/partner-clients'
 import { useManagerStore } from '~/stores/manager'
 import type { PartnerClientRow } from '~/shared/types'
+import { isValidKenyanPhone, normalizeKenyanPhone } from '~/shared/phone'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Clients' })
@@ -32,13 +33,14 @@ async function save() {
   error.value = ''
   if (!name.value.trim()) { error.value = "Enter the client's name."; return }
   if (!phone.value.trim()) { error.value = "Enter the client's phone number."; return }
+  if (!isValidKenyanPhone(phone.value)) { error.value = 'Enter a valid Kenyan phone number, for example 07XX XXX XXX.'; return }
   if (!permission.value) { error.value = "Confirm you have the client's permission to contact them."; return }
   busy.value = true
   try {
     const created = await manager.createClient({
       name: name.value.trim(),
-      phone: phone.value.trim(),
-      ...(email.value.trim() ? { email: email.value.trim() } : {}),
+      phone: normalizeKenyanPhone(phone.value),
+      ...(email.value.trim() ? { email: email.value.trim().toLowerCase() } : {}),
     })
     if (!created) {
       error.value = manager.error

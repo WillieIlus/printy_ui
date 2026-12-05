@@ -9,9 +9,10 @@ import DesignStatusPill from '~/components/design/StatusPill.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
-import type { CostLine, ManagerPricingShop, ManagerQuoteRow } from '~/shared/types'
+import type { CostLine, ManagerPricingShop, ManagerQuoteRow, QuoteRequestSummary } from '~/shared/types'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
+import { managerQuoteEditorState, orderSpeedOptions, speedSurchargeLabel } from '~/shared/quote-flow'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quote' })
@@ -43,15 +44,16 @@ const declineReason = ref('')
 const showDecline = ref(false)
 const artworkBusy = ref(false)
 const artworkError = ref('')
+const revising = ref(false)
 
 interface SpeedOption {
   key: string
   label: string
-  price: string
-  turnaround_hours: number | null
-  ready_label: string
-  surcharge_percent?: number
-  price_change_percent?: number
+  price: string | number
+  turnaround_hours?: number | null
+  ready_label?: string | null
+  surcharge_percent?: number | null
+  price_change_percent?: number | null
 }
 
 interface SpeedOptionsResponse {
@@ -66,6 +68,7 @@ const speedError = ref('')
 
 const quote = computed<ManagerQuoteRow | null>(() => manager.activeQuote)
 const prefill = computed(() => manager.prefill)
+const requestDetail = ref<QuoteRequestSummary | null>(null)
 const quoteTitle = computed(() => {
   const p = prefill.value
   const raw = p?.product_type || quote.value?.product || 'print job'
@@ -75,13 +78,17 @@ const quoteTitle = computed(() => {
 const shops = computed<ManagerPricingShop[]>(() => manager.pricingPreview?.eligible_shops ?? manager.shopOptions?.results ?? [])
 const breakdown = computed(() => manager.pricingPreview?.breakdown ?? null)
 const selectedShop = computed(() => shops.value.find(shop => shopKey(shop) === selectedShopId.value) ?? null)
-
-const SENT_STATUSES = new Set(['sent', 'accepted', 'paid', 'completed', 'closed'])
-const quoteSent = computed(() => {
-  const row = quote.value
-  if (!row) return false
-  return SENT_STATUSES.has(String(row.raw_status || '').toLowerCase()) || SENT_STATUSES.has(String(row.status || '').toLowerCase())
+const effectiveMarkupPct = computed(() => {
+  const serverRate = Number(breakdown.value?.markup_pct)
+  if (Number.isFinite(serverRate)) return serverRate
+  const localRate = Number(markupPct.value)
+  return Number.isFinite(localRate) ? localRate : 0
 })
+
+const editor = computed(() => managerQuoteEditorState(quote.value, { revising: revising.value, sending: sending.value }))
+const quoteLocked = computed(() => editor.value.locked)
+const showEditor = computed(() => !quoteLocked.value && (!editor.value.sent || revising.value))
+const hasPreparedQuote = computed(() => Boolean(quote.value?.latest_response))
 const canDecline = computed(() => {
   const row = quote.value
   if (!row) return false
@@ -89,8 +96,28 @@ const canDecline = computed(() => {
   return !row.managed_job
 })
 const feeWaived = computed(() => Boolean(breakdown.value?.fee_waived ?? quote.value?.fee_waived))
-
 const artwork = computed(() => quote.value?.artwork ?? null)
+const artworkBlockMessage = computed(() => {
+  const message = String(artwork.value?.payment_block_reason || '')
+  if (/waiting for your manager/i.test(message)) return 'Approve this artwork before the client can pay.'
+  if (/upload your artwork/i.test(message)) return 'Waiting for the client to upload artwork.'
+  if (/changes to the artwork|asked for changes/i.test(message)) return 'You asked for changes. Waiting for the client.'
+  return message
+})
+const deliveryAddress = computed(() => {
+  const detail = requestDetail.value
+  if (detail?.delivery?.address) return detail.delivery.address
+  const snapshot = (quote.value?.request_snapshot ?? {}) as Record<string, unknown>
+  const details = (snapshot.request_details ?? {}) as Record<string, unknown>
+  const delivery = (snapshot.delivery ?? {}) as Record<string, unknown>
+  return String(
+    detail?.delivery_address
+    || details.delivery_address
+    || snapshot.delivery_address
+    || delivery.address
+    || '',
+  ).trim()
+})
 
 function shopKey(shop: ManagerPricingShop): number {
   return Number(shop.shop_id ?? shop.id)
@@ -209,10 +236,8 @@ async function calculate() {
 
 function speedClientPrice(option: SpeedOption): string {
   const production = Number(option.price)
-  const markup = Number(markupPct.value)
   if (!Number.isFinite(production)) return '—'
-  const rate = Number.isFinite(markup) ? markup : 0
-  return formatKSh(Math.round(production * (1 + rate / 100)))
+  return formatKSh(Math.round(production * (1 + effectiveMarkupPct.value / 100)))
 }
 
 async function loadSpeedOptions() {
@@ -232,7 +257,7 @@ async function loadSpeedOptions() {
         product_category: prefill.value?.product_type || '',
       },
     })
-    speedOptions.value = Array.isArray(payload.options) ? payload.options : []
+    speedOptions.value = orderSpeedOptions(Array.isArray(payload.options) ? payload.options : [])
     if (!speedOptions.value.some(option => option.key === selectedSpeed.value)) {
       selectedSpeed.value = speedOptions.value[0]?.key || ''
     }
@@ -268,6 +293,7 @@ async function prepareQuote() {
       return
     }
     actionNote.value = 'Quote prepared. You can send it to the client now.'
+    await manager.fetchQuote(id.value)
     const numeric = Number(markupPct.value)
     if (Number.isFinite(numeric) && numeric >= 0) void manager.saveDefaultMarkup(numeric)
   } finally {
@@ -276,7 +302,11 @@ async function prepareQuote() {
 }
 
 async function sendQuote() {
-  if (!id.value || sending.value) return
+  if (!id.value || sending.value || quoteLocked.value) return
+  if (!hasPreparedQuote.value) {
+    actionError.value = 'Prepare the quote before sending it to the client.'
+    return
+  }
   sending.value = true
   actionError.value = ''
   try {
@@ -300,7 +330,9 @@ async function sendQuote() {
     claimUrl.value = result.offline_client && result.client_invite_token
       ? `${window.location.origin}/app/client-invite?token=${result.client_invite_token}`
       : ''
+    revising.value = false
     await manager.fetchQuotes()
+    await manager.fetchQuote(id.value)
   } finally {
     sending.value = false
   }
@@ -351,10 +383,15 @@ onMounted(async () => {
   try {
     await manager.fetchQuotes()
     await manager.fetchProfile()
-    markupPct.value = String(Math.round(manager.defaultMarkupRate * 100))
+    markupPct.value = String(Number((manager.defaultMarkupRate * 100).toFixed(1)))
     const row = manager.quotes.find(item => item.id === id.value)
     if (row) manager.activeQuote = row
-    await Promise.all([manager.fetchQuote(id.value), manager.fetchPrefill(id.value)])
+    const [, , detail] = await Promise.all([
+      manager.fetchQuote(id.value),
+      manager.fetchPrefill(id.value),
+      api<QuoteRequestSummary>(API.quoteRequests.detail(id.value)).catch(() => null),
+    ])
+    requestDetail.value = detail
     await loadOptions()
   } finally {
     loading.value = false
@@ -388,6 +425,10 @@ onMounted(async () => {
         <p v-if="feeWaived" class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-brand-deep">
           <BadgeCheck class="h-3.5 w-3.5" aria-hidden="true" /> 0% Printy fee: your own client
         </p>
+        <div v-if="deliveryAddress" class="mt-4 rounded-xl border border-line bg-paper-2/50 p-3">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</p>
+          <p class="mt-1 break-words text-sm">{{ deliveryAddress }}</p>
+        </div>
         <div v-if="prefillRows.length" class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <div v-for="row in prefillRows" :key="row.label">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">{{ row.label }}</p>
@@ -397,7 +438,14 @@ onMounted(async () => {
         <p v-if="prefill?.client_notes" class="mt-4 rounded-xl bg-paper-2 px-3 py-2 text-sm text-ink-2">“{{ prefill.client_notes }}”</p>
       </DesignCard>
 
-      <DesignAlert v-if="quoteSent || sentNote" kind="success">{{ sentNote || 'This quote has been sent. Waiting on the client to accept.' }}</DesignAlert>
+      <DesignAlert v-if="editor.sent && !editor.locked" kind="success">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span>{{ sentNote || 'This quote has been sent. Waiting on the client to accept.' }}</span>
+          <DesignButton v-if="!revising" tone="outline" size="sm" @click="revising = true">Revise quote</DesignButton>
+          <DesignButton v-else tone="ghost" size="sm" @click="revising = false">Cancel revision</DesignButton>
+        </div>
+      </DesignAlert>
+      <DesignAlert v-if="editor.locked" kind="success">{{ editor.sentMessage }}</DesignAlert>
       <DesignAlert v-if="actionNote" kind="success">{{ actionNote }}</DesignAlert>
       <DesignAlert v-if="actionError" kind="error">{{ actionError }}</DesignAlert>
 
@@ -414,7 +462,13 @@ onMounted(async () => {
             <span class="text-xs font-bold uppercase tracking-wider text-role-deep">Download</span>
           </a>
         </div>
-        <div v-else-if="artwork.state === 'with_manager'" class="mt-3 rounded-xl border border-line bg-paper-2 p-4">
+        <div v-if="artwork.state === 'uploaded'" class="mt-3 flex flex-wrap gap-2">
+          <DesignButton v-if="!artwork.approved" tone="primary" size="sm" :disabled="artworkBusy" @click="reviewArtwork('approve')">{{ artworkBusy ? 'Saving…' : 'Approve artwork' }}</DesignButton>
+          <DesignButton tone="outline" size="sm" :disabled="artworkBusy" @click="reviewArtwork('request_changes')">Request changes</DesignButton>
+        </div>
+        <p v-if="artwork.payment_block_reason" class="mt-3 rounded-xl border border-amber/40 bg-amber-soft p-3 text-sm text-ink">{{ artworkBlockMessage }}</p>
+        <p v-else-if="artwork.approved" class="mt-3 rounded-xl border border-delivered/30 bg-mint p-3 text-sm text-brand-deep">Artwork approved. The client can pay.</p>
+        <div v-if="artwork.state === 'with_manager'" class="mt-3 rounded-xl border border-line bg-paper-2 p-4">
           <p class="text-sm text-ink-2">The client says the artwork is already with you. Confirm it before payment; you can still quote now.</p>
           <div class="mt-3 flex flex-wrap gap-2">
             <DesignButton tone="primary" size="sm" :disabled="artworkBusy" @click="reviewArtwork('approve')">Confirm I have the artwork</DesignButton>
@@ -422,10 +476,10 @@ onMounted(async () => {
           </div>
           <p v-if="artworkError" class="mt-2 text-xs font-semibold text-red">{{ artworkError }}</p>
         </div>
-        <p v-else class="mt-3 text-sm text-ink-2">No artwork uploaded. You can quote now and the client can add the file before paying.</p>
+        <p v-if="artwork.state === 'missing'" class="mt-3 text-sm text-ink-2">No artwork uploaded. You can quote now and the client can add the file before paying.</p>
       </DesignCard>
 
-      <template v-if="!quoteSent">
+      <template v-if="showEditor">
         <DesignCard class="p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <DesignSectionLabel>Printer options</DesignSectionLabel>
@@ -474,9 +528,12 @@ onMounted(async () => {
             >
               <p class="font-bold">{{ option.label }}</p>
               <p class="mt-1 text-sm text-ink-2">{{ option.turnaround_hours ? `${option.turnaround_hours} hours` : option.ready_label }}</p>
-              <p class="mt-2 text-xs text-ink-2">Printer {{ formatKSh(option.price) }}</p>
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs text-ink-2">Printer {{ formatKSh(option.price) }}</p>
+                <span class="rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-bold text-ink-2">{{ speedSurchargeLabel(option) }}</span>
+              </div>
               <p class="mt-1 text-lg font-bold tabular-nums">{{ speedClientPrice(option) }}</p>
-              <p class="text-[11px] text-ink-3">Client price at {{ markupPct }}% margin</p>
+              <p class="text-[11px] text-ink-3">Client price at {{ effectiveMarkupPct }}% margin</p>
             </button>
           </div>
           <p v-else class="mt-3 text-sm text-ink-2">No speed tiers are available for this printer.</p>
@@ -511,10 +568,12 @@ onMounted(async () => {
         </DesignCard>
       </template>
 
-      <DesignCard v-else class="p-5">
-        <DesignSectionLabel>Next</DesignSectionLabel>
-        <p class="mt-2 text-sm text-ink-2">This quote is with the client. You will see their response in the quote board.</p>
-        <div class="mt-3"><DesignButton href="/app/manager/quotes" tone="outline" size="sm">Back to quote board</DesignButton></div>
+      <DesignCard v-if="!showEditor" class="p-5">
+        <DesignSectionLabel>{{ editor.locked ? 'Quote locked' : 'Next' }}</DesignSectionLabel>
+        <p class="mt-2 text-sm text-ink-2">{{ editor.locked ? 'The client accepted this quote. It can no longer be revised.' : 'This quote is with the client. Revise it if the price or ready date changes.' }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DesignButton href="/app/manager/quotes" tone="outline" size="sm">Back to quote board</DesignButton>
+        </div>
       </DesignCard>
     </div>
   </div>

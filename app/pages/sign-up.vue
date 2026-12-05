@@ -14,6 +14,7 @@ import {
   type SignUpRole,
 } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
+import { isValidKenyanPhone } from '~/shared/phone'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
 useHead({ title: 'Sign Up' })
@@ -66,7 +67,7 @@ function validate(): boolean {
   const errs: Record<string, string> = {}
   if (!name.value.trim()) errs.name = 'What should we call you?'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) errs.email = "That email doesn't look right — check for typos."
-  if (phone.value.trim() && !/^[0-9+\s-]{7,15}$/.test(phone.value.trim())) errs.phone = "That phone number doesn't look right."
+  if (phone.value.trim() && !isValidKenyanPhone(phone.value)) errs.phone = "That phone number doesn't look right. Use 07XX XXX XXX or +254 7XX XXX XXX."
   if (password.value.length < 8) errs.password = 'Use at least 8 characters.'
   if (!agree.value) errs.agree = 'Tick the box so we can create your account.'
   fieldErrors.value = errs

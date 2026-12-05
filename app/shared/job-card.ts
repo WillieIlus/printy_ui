@@ -85,6 +85,12 @@ export interface JobCardJob {
   thread: JobCardThreadItem[]
   secondary_actions: JobCardSecondaryAction[]
   intake_path?: string
+  delivery?: {
+    address?: string | null
+    city?: string | null
+    method?: string | null
+    handover_code?: string | null
+  } | null
   manager?: JobCardParty
   client?: JobCardParty
   shop?: JobCardParty

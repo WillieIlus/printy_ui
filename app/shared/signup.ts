@@ -1,5 +1,4 @@
 import { API } from '~/shared/api-paths'
-import { normalizeKenyanPhone } from '~/shared/phone'
 
 export type SignUpRole = 'buyer' | 'manager' | 'printer'
 
@@ -22,9 +21,9 @@ export interface SignUpFields {
 export function buildSignUpPayload(role: SignUpRole, fields: SignUpFields) {
   const base = {
     name: fields.name.trim(),
-    email: fields.email.trim().toLowerCase(),
+    email: fields.email.trim(),
     password: fields.password,
-    phone: normalizeKenyanPhone(fields.phone),
+    phone: fields.phone.trim(),
   }
   const organisation = fields.organisation.trim()
   if (role === 'printer') {

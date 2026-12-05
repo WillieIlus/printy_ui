@@ -169,16 +169,26 @@ export default defineNuxtConfig({
     // serves 200 instead of a 404 SPA fallback. Token lookups stay client-side.
     '/track': { prerender: true, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/track/**': { prerender: false, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    // ...but /track's own payload matches /track/** too. Without this the
+    // prerender skipped it, and every page that shows a <NuxtLink to="/track">
+    // (the footer) prefetched /track/_payload.json and got a 404.
+    '/track/_payload.json': { prerender: true },
     // printy-nuxt collapses terms/privacy/help into [legal] and the account
     // screens into auth/[page]. Prerender each public URL so the static
     // App Platform host serves it instead of falling through to a 404.
     '/terms': { prerender: true },
     '/privacy': { prerender: true },
     '/help': { prerender: true },
+    '/legal': { prerender: true },
     '/auth/forgot-password': { prerender: true },
     '/auth/reset-password': { prerender: true },
     '/auth/confirm-email': { prerender: true },
     '/auth/change-password': { prerender: true },
+    // Marketing URLs that never had a page (the deployed footer linked
+    // /how-it-works, which 404ed). Send old links to the real destinations.
+    '/how-it-works': { redirect: { to: '/#how-it-works', statusCode: 301 } },
+    '/for-managers': { redirect: { to: '/sign-up?role=manager', statusCode: 301 } },
+    '/for-shops': { redirect: { to: '/sign-up?role=printer', statusCode: 301 } },
     '/sign-in': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/sign-up': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/app/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { humanProductLabel } from '~/shared/calculator-config'
 import { computed, onMounted, ref } from 'vue'
 import { Search } from 'lucide-vue-next'
 import DesignChip from '~/components/design/Chip.vue'
@@ -7,6 +8,7 @@ import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
+import { quoteBoardGroup } from '~/shared/manager-quote'
 import type { ManagerQuoteRow } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
@@ -19,20 +21,8 @@ const manager = useManagerStore()
 const query = ref('')
 const filter = ref<Filter>('All')
 
-const UNRESPONDED = new Set(['requested', 'preparing', 'prepared', 'new', 'pending'])
-const SENT = new Set(['sent'])
-const DONE = new Set(['rejected', 'cancelled', 'closed', 'accepted', 'completed', 'declined'])
-
-function statusKey(row: ManagerQuoteRow): string {
-  return String(row.raw_status || row.status || '').toLowerCase()
-}
-
 function groupOf(row: ManagerQuoteRow): 'unresponded' | 'sent' | 'replied' | 'done' {
-  const key = statusKey(row)
-  if (UNRESPONDED.has(key) || !key) return 'unresponded'
-  if (SENT.has(key)) return 'sent'
-  if (DONE.has(key)) return 'done'
-  return 'replied'
+  return quoteBoardGroup(row)
 }
 
 function pillFor(row: ManagerQuoteRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
@@ -109,7 +99,7 @@ onMounted(() => { manager.fetchQuotes() })
             v-for="row in filtered.filter(item => groupOf(item) === group.key)"
             :key="row.id"
             :href="`/app/manager/quotes/${row.id}`"
-            :title="row.product || 'Print job'"
+            :title="humanProductLabel(row.product)"
             :code="row.code || row.quote_request_reference || row.reference"
             :counterpart="counterpart(row)"
             :sub-state="row.status_label || row.status"

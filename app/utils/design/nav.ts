@@ -159,10 +159,23 @@ export const DESIGN_NAV_SECTIONS: Record<DesignWorkspaceRole, DesignNavSection[]
 }
 
 /** Design marketing (public) navigation items — design PUBLIC_ROUTES minus home. */
+// There are no /how-it-works, /for-managers or /for-shops pages (they 404);
+// every href below is a route that exists.
+export const HOW_IT_WORKS_HREF = '/#how-it-works'
+
 export const DESIGN_MARKETING_NAV: DesignNavItem[] = [
-  { label: 'How it works', href: '/how-it-works' },
-  { label: 'For managers', href: '/for-managers' },
-  { label: 'For print shops', href: '/for-shops' },
+  { label: 'How it works', href: HOW_IT_WORKS_HREF },
+  { label: 'For managers', href: '/sign-up?role=manager' },
+  { label: 'For print shops', href: '/sign-up?role=printer' },
+  { label: 'Track a job', href: '/track' },
+]
+
+/** Public footer links (SiteFooter and the default layout share this list). */
+export const SITE_FOOTER_LINKS: ReadonlyArray<{ label: string; href: string }> = [
+  { label: 'How it works', href: HOW_IT_WORKS_HREF },
+  { label: 'Terms', href: '/terms' },
+  { label: 'Privacy', href: '/privacy' },
+  { label: 'Help', href: '/help' },
   { label: 'Track a job', href: '/track' },
 ]
 

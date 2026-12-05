@@ -33,8 +33,6 @@ export const STAGE_OPTIONS: ReadonlyArray<{ key: CanonicalStageKey; label: strin
 const STAGE_ALIASES: Record<string, CanonicalStageKey> = {
   quote_accepted: 'quote_accepted',
   quote: 'quote_accepted',
-  payment: 'quote_accepted',
-  paid: 'quote_accepted',
   payment_received: 'quote_accepted',
   artwork_approval: 'artwork_approval',
   artwork_check: 'artwork_approval',
@@ -141,8 +139,8 @@ export function activeWorkspaceLabel(value?: string | null): string {
 }
 
 /**
- * A phrase that fits after "Waiting on ...". Buyer-facing copy never names the
- * printer (law 31): the buyer's contract is with the manager.
+ * A phrase that fits after "Waiting on ...". The buyer never sees a shop name,
+ * but the role with the ball must still be truthful.
  */
 export function ownerPhrase(owner?: string | null, viewer?: string | null): string {
   const ownerRole = normalizeRole(owner)
@@ -152,9 +150,6 @@ export function ownerPhrase(owner?: string | null, viewer?: string | null): stri
   if (ownerRole === viewerRole) return 'you'
   if (ownerRole === 'buyer') return 'the buyer'
   if (ownerRole === 'manager') return viewerRole === 'buyer' ? 'your manager' : 'the manager'
-  // The buyer never sees a shop name, but the role that has the ball is not a
-  // shop identity. Telling the buyer "your manager" while the printer is
-  // printing makes the next action wrong, so keep the truthful role.
   if (ownerRole === 'printer') return 'the printer'
   return roleLabel(ownerRole)
 }

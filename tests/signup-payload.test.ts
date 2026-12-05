@@ -9,7 +9,6 @@ import {
   signInHrefFor,
   signUpPath,
 } from '~/shared/signup'
-import { isValidKenyanPhone, normalizeKenyanPhone } from '~/shared/phone'
 
 const fields = {
   name: '  Amina K. ',
@@ -26,7 +25,7 @@ describe('buildSignUpPayload', () => {
     expect(payload).toMatchObject({
       name: 'Amina K.',
       email: 'amina@example.com',
-      phone: '254712345678',
+      phone: '0712345678',
       shop_name: 'Quick Prints',
     })
   })
@@ -41,22 +40,8 @@ describe('buildSignUpPayload', () => {
     expect(buildSignUpPayload('buyer', fields)).toMatchObject({ role: 'client' })
   })
 
-  it('lower-cases the email so a case variant cannot create a duplicate', () => {
-    expect(buildSignUpPayload('buyer', { ...fields, email: ' Amina@Example.COM ' }).email).toBe('amina@example.com')
-  })
-
   it('maps managers to the partner role', () => {
     expect(buildSignUpPayload('manager', fields)).toMatchObject({ role: 'partner' })
-  })
-})
-
-describe('Kenyan phone input', () => {
-  it('accepts the formatted +254 number and normalizes it', () => {
-    expect(normalizeKenyanPhone('+254 722 000 111')).toBe('254722000111')
-    expect(normalizeKenyanPhone('0722 000 111')).toBe('254722000111')
-    expect(normalizeKenyanPhone('0172 200 011')).toBe('254172200011')
-    expect(isValidKenyanPhone('+254 722 000 111')).toBe(true)
-    expect(isValidKenyanPhone('0722 000 111')).toBe(true)
   })
 })
 

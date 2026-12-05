@@ -2,6 +2,7 @@ import { $fetch, FetchError } from 'ofetch'
 import { useAuthStore } from '~/stores/auth'
 import type { ApiListResponse } from '~/shared/types'
 import { resolveAbsoluteApiBase } from '~/shared/runtime-url'
+import { readAuthCookie } from '~/shared/auth-cookies'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -44,17 +45,6 @@ export function createSingleFlight<T>(run: () => Promise<T>): () => Promise<T> {
   }
 }
 
-let refreshInFlight: Promise<unknown> | null = null
-
-function runSingleFlightRefresh(refresh: () => Promise<unknown>): Promise<unknown> {
-  if (!refreshInFlight) {
-    refreshInFlight = refresh().finally(() => {
-      refreshInFlight = null
-    })
-  }
-  return refreshInFlight
-}
-
 function isFailedToFetchMessage(message: unknown) {
   return typeof message === 'string' && message.toLowerCase().includes('failed to fetch')
 }
@@ -83,16 +73,39 @@ function humanizeFieldName(field: string) {
 
 function humanizeFieldMessage(field: string, message: string) {
   const normalized = message.trim()
+  const label = humanizeFieldName(field)
   if (/^this field is required\.?$/i.test(normalized)) {
-    return `${humanizeFieldName(field)} is required.`
+    return `${label} is required.`
   }
-  return `${humanizeFieldName(field)}: ${normalized}`
+  // The server sometimes already names the field ("Phone number is …").
+  if (normalized.toLowerCase().startsWith(label.toLowerCase())) {
+    return normalized
+  }
+  return `${label}: ${normalized}`
+}
+
+const ERROR_DETAIL_PATTERN = /ErrorDetail\(string=(['"])((?:\\.|(?!\1).)*)\1/g
+
+/**
+ * QA BUG-029: some API messages are Python reprs of a ValidationError, e.g.
+ * "{'phone_number': [ErrorDetail(string='Phone number is required.', code='invalid')]}".
+ * Keep only the human sentences (and a leading "Label:" if there was one).
+ */
+export function cleanServerMessage(text: string): string {
+  if (!text.includes('ErrorDetail(')) return text
+  const sentences = [...text.matchAll(ERROR_DETAIL_PATTERN)]
+    .map(match => (match[2] ?? '').replace(/\\(['"])/g, '$1').trim())
+    .filter(Boolean)
+  const unique = sentences.filter((sentence, index) => sentences.indexOf(sentence) === index)
+  if (!unique.length) return 'Please check the details and try again.'
+  const prefix = text.match(/^([A-Za-z][\w ]*):\s*[{[]/)?.[1]
+  return `${prefix ? `${prefix}: ` : ''}${unique.join(' ')}`
 }
 
 export function getApiErrorDetail(error: unknown) {
   const stringifyErrorValue = (value: unknown): string | null => {
     if (typeof value === 'string' && value.trim()) {
-      return value.trim()
+      return cleanServerMessage(value.trim())
     }
     if (Array.isArray(value)) {
       const parts = value
@@ -334,8 +347,10 @@ throw createError({
 const auth = await withContext(() => useAuthStore())
 
       try {
-        await runSingleFlightRefresh(() => auth.refreshSession())
-        const nextToken = await withContext(() => useCookie<string | null>('printy_access_token').value)
+        // auth.refreshSession() is single-flight per store instance (per
+        // request on SSR), so concurrent 401s still share one refresh.
+        await auth.refreshSession()
+        const nextToken = await withContext(() => readAuthCookie('printy_access_token'))
         return await apiRequest<T>(apiBase, path, {
           ...options,
           _retried: true,
@@ -377,7 +392,7 @@ export function createApiClient(apiBase: string): ApiClient {
   return async <T>(path: string, options: ApiRequestOptions = {}) => {
     const nuxtApp = useNuxtApp()
     const withContext: ContextRunner = (callback) => nuxtApp.runWithContext(callback)
-    const token = await withContext(() => useCookie<string | null>('printy_access_token').value)
+    const token = await withContext(() => readAuthCookie('printy_access_token'))
     return apiRequest<T>(apiBase, path, options, token, withContext)
   }
 }

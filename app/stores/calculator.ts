@@ -14,6 +14,9 @@ import type { CalculatorConfig } from '~/shared/calculator-config'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { API } from '~/shared/api-paths'
+import { safeTrim } from '~/shared/text'
+import { checkQuantityInput } from '~/shared/quantity'
+import { deliverySnapshot } from '~/shared/quote-flow'
 import type {
   BuyerQuoteItem,
   CalculatorDraft,
@@ -29,6 +32,12 @@ const PENDING_MANAGER_KEY = 'printy_pending_manager'
 const PENDING_INTAKE_KEY = 'printy_pending_intake'
 
 export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+/** What the buyer adds to a quote request besides the spec. */
+export interface QuoteRequestDetails {
+  deliveryAddress?: string | null
+  artworkWithManager?: boolean
+}
 export type ConfigStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 interface PendingDraft {
@@ -66,7 +75,6 @@ function draftBody(
   preview: ServerCalculatorPreview | null,
   config: CalculatorConfig | null,
   artwork?: CalculatorArtworkRef | null,
-  requestDetails?: Record<string, unknown> | null,
 ) {
   return {
     title: buildDraftTitle(spec, config),
@@ -74,9 +82,6 @@ function draftBody(
     pricing_snapshot: buildClientSnapshot(spec, preview, config),
     ...(artwork?.token
       ? { artwork_token: artwork.token, artwork_filename: artwork.filename }
-      : {}),
-    ...(requestDetails && Object.keys(requestDetails).length
-      ? { request_details_snapshot: requestDetails }
       : {}),
   }
 }
@@ -89,6 +94,13 @@ function draftBody(
  * `POST /calculator/public-preview/` (median of matched production options).
  * No local pricing engine is consulted.
  */
+/** A preview that has not answered by then is reported, not left spinning. */
+export const PREVIEW_TIMEOUT_MS = 20_000
+const PREVIEW_TIMEOUT_MESSAGE = 'Live prices are taking too long. Please try again.'
+// Only the newest preview request may update the panel; earlier responses
+// that land late are dropped.
+let previewSequence = 0
+
 export const useCalculatorStore = defineStore('calculator', {
   state: () => ({
     spec: null as CalculatorSpec | null,
@@ -101,9 +113,14 @@ export const useCalculatorStore = defineStore('calculator', {
     previewSpec: null as CalculatorSpec | null,
     previewStatus: 'idle' as PreviewStatus,
     previewError: '' as string,
+    /** Validation message for the quantity box; while set, no preview is requested. */
+    quantityError: '' as string,
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
+    /** Working hours per speed tier, from /public/recommended-managers/
+     *  (the calculator preview's speed_options carry no turnaround). */
+    tierTurnaroundHours: {} as Record<string, number>,
   }),
   getters: {
     canPrice: (state): boolean => Boolean(state.preview?.can_calculate && state.preview.display_price_text),
@@ -147,12 +164,24 @@ export const useCalculatorStore = defineStore('calculator', {
     setSpec(spec: CalculatorSpec) {
       this.persist(spec)
     },
+    setQuantityError(message: string) {
+      this.quantityError = message
+      if (message) {
+        // Never show a price for a quantity the buyer did not ask for.
+        previewSequence += 1
+        this.preview = null
+        this.previewSpec = null
+        this.previewStatus = 'idle'
+        this.previewError = ''
+      }
+    },
     clear() {
       this.spec = null
       this.preview = null
       this.previewSpec = null
       this.previewStatus = 'idle'
       this.previewError = ''
+      this.quantityError = ''
       this.editingDraftId = null
       if (import.meta.client) {
         try {
@@ -183,9 +212,25 @@ export const useCalculatorStore = defineStore('calculator', {
         this.configStatus = 'ready'
       } catch (error) {
         this.configStatus = 'error'
-        this.configError = 'We could not load the calculator configuration right now.'
+        this.configError = 'We could not load the calculator right now.'
         throw error
       }
+    },
+    /**
+     * Retry after a failed config load: reload, make sure there is a valid
+     * spec for the loaded products, then price it.
+     */
+    async reloadConfig(): Promise<void> {
+      await this.loadConfig(true)
+      const products = this.config?.products ?? []
+      if (!this.spec || !products.some(p => p.key === this.spec?.product_type)) {
+        const restored = this.restore()
+        if (!restored || !products.some(p => p.key === restored.product_type)) {
+          const first = products[0]
+          if (first) this.setProduct(first.key)
+        }
+      }
+      await this.refreshPreview()
     },
     /** Starts a fresh spec for a product using the backend's default values. */
     setProduct(productKey: string, previous?: CalculatorSpec | null): void {
@@ -195,6 +240,7 @@ export const useCalculatorStore = defineStore('calculator', {
       const product = this.config.products.find((p) => p.key === productKey) ?? null
       const next = makeDefaultSpec(product, this.config, previous)
       this.persist(next)
+      this.quantityError = ''
       this.preview = null
       this.previewSpec = null
       this.previewStatus = 'idle'
@@ -221,8 +267,21 @@ export const useCalculatorStore = defineStore('calculator', {
         this.previewError = ''
         return null
       }
+      const quantity = checkQuantityInput(target?.quantity)
+      if (!quantity.ok) {
+        // Covers a bad value restored from localStorage too, not only typing.
+        this.setQuantityError(quantity.message)
+        return null
+      }
+      if (this.quantityError && !spec) {
+        // The box shows an invalid quantity; do not price the stale one
+        // behind it. CalculatorFields clears the error on a valid entry.
+        return null
+      }
+      const sequence = ++previewSequence
       this.previewStatus = 'loading'
       this.previewError = ''
+      let timer: ReturnType<typeof setTimeout> | null = null
       try {
         const { api } = useApi()
         // Authenticate when a session exists: the same endpoint projects
@@ -231,21 +290,35 @@ export const useCalculatorStore = defineStore('calculator', {
         // restored session (including a stale token cookie) must opt out of
         // auth instead of failing the client-side "session expired" guard.
         const signedIn = useAuthStore().isAuthenticated
-        const preview = await api<ServerCalculatorPreview>(API.calculator.publicPreview, {
+        const request = api<ServerCalculatorPreview>(API.calculator.publicPreview, {
           method: 'POST',
           ...(signedIn ? {} : { auth: false }),
           body: payload,
         })
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(PREVIEW_TIMEOUT_MESSAGE)), PREVIEW_TIMEOUT_MS)
+        })
+        const preview = await Promise.race([request, timeout])
+        if (sequence !== previewSequence) {
+          return null
+        }
         this.preview = preview
         this.previewSpec = target ? { ...target } : null
         this.previewStatus = 'ready'
         return preview
       } catch (error) {
+        if (sequence !== previewSequence) {
+          return null
+        }
         this.preview = null
         this.previewSpec = null
         this.previewStatus = 'error'
-        this.previewError = 'We could not reach the pricing network right now. Please try again.'
+        this.previewError = error instanceof Error && error.message === PREVIEW_TIMEOUT_MESSAGE
+          ? PREVIEW_TIMEOUT_MESSAGE
+          : 'We could not reach the pricing network right now. Please try again.'
         throw error
+      } finally {
+        if (timer) clearTimeout(timer)
       }
     },
     /**
@@ -350,6 +423,9 @@ export const useCalculatorStore = defineStore('calculator', {
         return null
       }
     },
+    setTierTurnaround(hours: Record<string, number>) {
+      this.tierTurnaroundHours = { ...hours }
+    },
     rememberManagerSelection(selection: PendingManagerSelection) {
       if (!import.meta.client) {
         return
@@ -439,24 +515,24 @@ export const useCalculatorStore = defineStore('calculator', {
      * draft for the authenticated buyer without sending it to shops yet, so the
      * buyer can choose a Print Manager through the intake flow.
      */
-    async createDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null): Promise<CalculatorDraft> {
+    async createDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
       const { api } = useApi()
       const draft = await api<CalculatorDraft>(API.quoteDrafts.list, {
         method: 'POST',
         body: {
           session_key: this.guestSessionKey(),
-          ...draftBody(spec, preview, this.config, artwork, requestDetails),
+          ...draftBody(spec, preview, this.config, artwork),
         },
       })
       this.rememberDraft(draft)
       return draft
     },
     /** Updates a draft the buyer reopened, so sending never leaves a twin behind. */
-    async updateDraft(draftId: number | string, spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null): Promise<CalculatorDraft> {
+    async updateDraft(draftId: number | string, spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
       const { api } = useApi()
       const draft = await api<CalculatorDraft>(API.quoteDrafts.detail(draftId), {
         method: 'PATCH',
-        body: draftBody(spec, preview, this.config, artwork, requestDetails),
+        body: draftBody(spec, preview, this.config, artwork),
       })
       this.rememberDraft(draft)
       return draft
@@ -467,24 +543,38 @@ export const useCalculatorStore = defineStore('calculator', {
      * rest are routed through Printy's own manager instead of waiting forever
      * in an unsent draft.
      */
-    async requestQuote(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null) {
+    async requestQuote(
+      spec: CalculatorSpec,
+      preview: ServerCalculatorPreview | null,
+      artwork?: CalculatorArtworkRef | null,
+      details: QuoteRequestDetails = {},
+    ) {
       const draft = this.editingDraftId
-        ? await this.updateDraft(this.editingDraftId, spec, preview, artwork, requestDetails)
-        : await this.createDraft(spec, preview, artwork, requestDetails)
+        ? await this.updateDraft(this.editingDraftId, spec, preview, artwork)
+        : await this.createDraft(spec, preview, artwork)
       this.editingDraftId = draft.id
       const pickedManager = this.pendingManagerSelection()
       const hasPickedManager = Boolean(pickedManager && (pickedManager.publicId || pickedManager.id))
       const quoteRequests = await this.sendDraft(
         draft.id,
-        hasPickedManager && pickedManager
-          ? {
-              selectedManagerId: pickedManager.id ?? null,
-              selectedManagerPublicId: pickedManager.publicId || null,
-              managerSelectionMode: 'client_selected' as const,
-            }
-          : undefined,
-        requestDetails,
+        {
+          ...(hasPickedManager && pickedManager
+            ? {
+                selectedManagerId: pickedManager.id ?? null,
+                selectedManagerPublicId: pickedManager.publicId || null,
+                managerSelectionMode: 'client_selected' as const,
+              }
+            : {}),
+          deliveryAddress: details.deliveryAddress,
+        },
       )
+      // QA BUG-023: "My manager already has the artwork" is a real artwork
+      // state on the request, recorded right after it exists. Without it the
+      // manager sees "Not received yet" and payment says "Upload your artwork".
+      if (details.artworkWithManager && !artwork?.token) {
+        const list = Array.isArray(quoteRequests) ? quoteRequests : []
+        await Promise.all(list.map(item => (item?.id ? this.declareArtworkWithManager(item.id) : null)))
+      }
       this.editingDraftId = null
       this.forgetPendingDraft()
       this.forgetPendingIntake()
@@ -493,9 +583,9 @@ export const useCalculatorStore = defineStore('calculator', {
       }
       return { draft, quoteRequests }
     },
-    async createAndSendDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null, requestDetails?: Record<string, unknown> | null) {
-      const draft = await this.createDraft(spec, preview, artwork, requestDetails)
-      const quoteRequests = await this.sendDraft(draft.id, undefined, requestDetails)
+    async createAndSendDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null) {
+      const draft = await this.createDraft(spec, preview, artwork)
+      const quoteRequests = await this.sendDraft(draft.id)
       return { draft, quoteRequests }
     },
     async sendDraft(
@@ -504,16 +594,16 @@ export const useCalculatorStore = defineStore('calculator', {
         selectedManagerId?: number | null
         selectedManagerPublicId?: string | null
         managerSelectionMode?: 'client_selected' | 'printy_auto'
+        deliveryAddress?: string | null
       },
-      requestDetails?: Record<string, unknown> | null,
     ) {
       const { api } = useApi()
-      const body: Record<string, unknown> = {
-        ...(requestDetails && Object.keys(requestDetails).length
-          ? { request_details_snapshot: requestDetails }
-          : {}),
-      }
-      const publicId = options?.selectedManagerPublicId?.trim()
+      const body: Record<string, unknown> = {}
+      // QA BUG-013: the address travels in request_details_snapshot, which
+      // send_calculator_draft_to_shops copies onto the quote request.
+      const delivery = deliverySnapshot(safeTrim(options?.deliveryAddress))
+      if (Object.keys(delivery).length) body.request_details_snapshot = delivery
+      const publicId = safeTrim(options?.selectedManagerPublicId)
       const numericId = options?.selectedManagerId ?? null
       if (publicId) {
         body.selected_manager_public_id = publicId
@@ -531,6 +621,14 @@ export const useCalculatorStore = defineStore('calculator', {
       return api<QuoteRequestSummary[]>(API.quoteDrafts.send(draftId), {
         method: 'POST',
         body,
+      })
+    },
+    /** Record that the buyer's manager already holds the artwork. */
+    async declareArtworkWithManager(requestId: number | string, message = '') {
+      const { api } = useApi()
+      return api(API.quoteRequests.artwork(requestId), {
+        method: 'POST',
+        body: { state: 'with_manager', message },
       })
     },
     async fetchBuyerQuotes() {

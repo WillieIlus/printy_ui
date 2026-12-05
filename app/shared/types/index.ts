@@ -305,6 +305,12 @@ export interface QuoteLatestResponse {
   speed_options?: QuoteSpeedOption[]
   created_at: string
   sent_at?: string | null
+  expires_at?: string | null
+  is_expired?: boolean
+  note?: string | null
+  revision_number?: number | null
+  /** Who sent the quote (the buyer's manager), QA BUG-022. */
+  created_by_name?: string | null
 }
 
 export interface BuyerSpecSummaryRow {
@@ -319,34 +325,19 @@ export interface BuyerSpecSummaryRow {
 export interface BuyerDeliverySummary {
   preference: string
   address: string
+  location?: string
 }
 
-export interface QuoteArtworkFile {
-  id: number
-  name: string
-  download_url?: string | null
-  uploaded_at?: string | null
-  [key: string]: unknown
-}
-
-export interface QuoteArtworkReview {
-  state: 'pending' | 'approved' | 'changes_requested' | string
-  file_id?: number | null
-  file_name?: string
-  note?: string
-  reviewed_at?: string | null
-  reviewed_by?: number | null
-}
-
-export interface QuoteRequestArtwork {
-  state: 'missing' | 'uploaded' | 'with_manager' | string
+/** Unified request artwork (printy_api build_request_artwork_payload). */
+export interface RequestArtworkPayload {
+  state: 'missing' | 'uploaded' | 'with_manager'
   reference: string
-  files: QuoteArtworkFile[]
+  files: Array<{ id: number; name: string; download_url: string; created_at?: string }>
   declared_at?: string | null
   message?: string
-  review: QuoteArtworkReview
-  approved: boolean
-  payment_block_reason: string | null
+  review?: { state?: string | null; file_id?: number | null; file_name?: string | null; note?: string | null; reviewed_at?: string | null; reviewed_by?: string | null } | null
+  approved?: boolean
+  payment_block_reason?: string | null
 }
 
 export interface QuoteRequestSummary {
@@ -369,12 +360,11 @@ export interface QuoteRequestSummary {
   source_draft_reference?: string | null
   request_snapshot?: Record<string, unknown> | null
   holder?: string
-  delivery_preference?: string
-  delivery_address?: string
   spec_summary?: BuyerSpecSummaryRow[]
   delivery?: BuyerDeliverySummary | null
-  artwork?: QuoteRequestArtwork | null
   latest_response?: QuoteLatestResponse | null
+  artwork?: RequestArtworkPayload | null
+  managed_job?: { id: number; managed_reference?: string; status?: string; payment_status?: string; client_total?: string | null } | null
   responses_count?: number
   attachments?: unknown[]
   created_at: string
@@ -437,18 +427,27 @@ export interface ClientQuoteResponse extends ServerListMeta {
   ready_text?: string
   holder?: string
   price_updated?: boolean
-  price_updated_old_total?: string | null
-  price_updated_new_total?: string | null
+  price_updated_old_total?: string | number | null
+  price_updated_new_total?: string | number | null
   price_acknowledged_at?: string | null
   date_updated?: boolean
   date_updated_old?: string | null
   date_updated_new?: string | null
   date_acknowledged_at?: string | null
   due_date?: string | null
-  speed?: QuoteLatestResponse['speed']
-  speed_options?: QuoteSpeedOption[]
   created_at: string
   updated_at: string
+}
+
+/** POST /client/responses/<id>/accept/ — acceptance opens one pending payment. */
+export interface ClientAcceptResult {
+  id: number
+  request_id: number
+  status: string
+  accepted_at?: string | null
+  payment_id?: number | null
+  payment_status?: string | null
+  message?: string
 }
 
 export type ClientReplyType =
@@ -538,10 +537,6 @@ export interface CanonicalJobResult {
   method?: CanonicalMethod | null
   cost_breakdown?: Record<string, unknown> | null
   manager_margin?: string | null
-  gross_margin?: string | null
-  manager_payout?: string | null
-  broker_payout?: string | null
-  printy_fee?: string | null
   fee_tier?: string | number | null
   printer_payout?: string | null
   printer_side_fee?: string | null
@@ -1011,7 +1006,7 @@ export interface ManagerQuoteArtwork {
   files: ManagerQuoteArtworkFile[]
   declared_at?: string | null
   message?: string
-  review?: QuoteArtworkReview | null
+  review?: RequestArtworkPayload['review']
   approved?: boolean
   payment_block_reason?: string | null
 }
@@ -1398,6 +1393,7 @@ export interface ManagerJobRow extends ServerListMeta {
   tracking_url?: string | null
   production_assignment_reference: string | null
   title: string
+  product_label?: string
   status: string
   payment_status: string
   assignment_status: string

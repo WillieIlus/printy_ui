@@ -12,6 +12,7 @@ import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
+import { parseOptionalNumber, safeTrim } from '~/shared/text'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Setup' })
@@ -26,6 +27,9 @@ interface ManagerProfile {
   acceptsNewJobs?: boolean
   verificationStatus?: string
   availability?: string
+  publicOptIn?: boolean
+  isPublic?: boolean
+  speciality?: string
   [key: string]: unknown
 }
 
@@ -51,8 +55,11 @@ const businessName = ref('')
 const bio = ref('')
 const areas = ref('')
 const specialties = ref('')
-const turnaroundHours = ref('')
+// <input type="number" v-model> writes a Number here once the user types.
+const turnaroundHours = ref<string | number>('')
 const acceptsNewJobs = ref(true)
+const publicOptIn = ref(false)
+const isPublic = ref(false)
 
 const profile = computed(() => bundle.value?.profile ?? null)
 const verification = computed(() => String(profile.value?.verificationStatus || '').toLowerCase())
@@ -68,6 +75,8 @@ function hydrate(data: ManagerBundle) {
   specialties.value = Array.isArray(row.specialties) ? row.specialties.join(', ') : ''
   turnaroundHours.value = row.turnaroundHours != null ? String(row.turnaroundHours) : ''
   acceptsNewJobs.value = row.acceptsNewJobs !== false
+  publicOptIn.value = row.publicOptIn === true
+  isPublic.value = row.isPublic === true
 }
 
 async function load() {
@@ -89,23 +98,24 @@ async function load() {
 }
 
 function splitList(value: string): string[] {
-  return value.split(',').map(item => item.trim()).filter(Boolean)
+  return safeTrim(value).split(',').map(item => item.trim()).filter(Boolean)
 }
 
 async function saveProfile() {
-  if (!displayName.value.trim()) { error.value = 'Enter a display name.'; return }
+  if (!safeTrim(displayName.value)) { error.value = 'Enter a display name.'; return }
   saving.value = true
   error.value = ''
   saved.value = ''
   try {
     const patch: Record<string, unknown> = {
-      displayName: displayName.value.trim(),
-      businessName: businessName.value.trim(),
-      bio: bio.value.trim(),
+      displayName: safeTrim(displayName.value),
+      businessName: safeTrim(businessName.value),
+      bio: safeTrim(bio.value),
       areas: splitList(areas.value),
       specialties: splitList(specialties.value),
       acceptsNewJobs: acceptsNewJobs.value,
-      turnaroundHours: turnaroundHours.value.trim() ? Number(turnaroundHours.value) : null,
+      publicOptIn: publicOptIn.value,
+      turnaroundHours: parseOptionalNumber(turnaroundHours.value),
     }
     const updated = await api<ManagerBundle>(API.profile.managerProfile, { method: 'PATCH', body: patch })
     hydrate(updated)
@@ -172,6 +182,15 @@ onMounted(load)
             <input v-model="acceptsNewJobs" type="checkbox">
             I'm taking new jobs
           </label>
+          <label class="mt-3 flex items-start gap-2 text-sm">
+            <input v-model="publicOptIn" type="checkbox" class="mt-1">
+            <span>
+              Show me to buyers on Printy
+              <span class="mt-0.5 block text-xs text-ink-2">Your profile appears in the public manager list only after Printy verifies you.</span>
+            </span>
+          </label>
+          <p v-if="publicOptIn && !verified" class="mt-2 text-xs text-amber-deep">You're opted in. Printy still has to verify your account before buyers can see you.</p>
+          <p v-else-if="isPublic" class="mt-2 text-xs text-brand-deep">Your public manager card is live.</p>
           <div class="mt-4"><DesignButton tone="primary" size="sm" :disabled="saving" @click="saveProfile">{{ saving ? 'Saving…' : 'Save' }}</DesignButton></div>
         </div>
       </details>

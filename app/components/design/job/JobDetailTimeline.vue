@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { jobRelativeTime } from '~/shared/job-time'
+import { formatMinutes, stampLabel } from '~/shared/job-progress'
 import type { ViewerRole } from '~/shared/vocabulary'
 
 export interface DetailStage {
@@ -12,6 +13,10 @@ export interface DetailStage {
   is_done?: boolean
   started_at?: string | null
   completed_at?: string | null
+  /** Recorded time the stage took (server value, or derived from its own timestamps). */
+  time_taken_minutes?: number | null
+  /** The printer's time budget for this stage (printer_workflow). */
+  budget_minutes?: number | null
 }
 
 const props = withDefaults(defineProps<{
@@ -54,6 +59,24 @@ function timestamp(stage: DetailStage): string {
   const value = state === 'done' ? stage.completed_at : state === 'active' ? stage.started_at : null
   const relative = value ? jobRelativeTime(value) : ''
   return relative ? `${state === 'done' ? 'Done' : 'Started'} ${relative}` : ''
+}
+
+/**
+ * Batch 3 item 5/6: the recorded times for a stage, readable on every
+ * screen size: "Started 4 Dec, 10:40 · Done 4 Dec, 10:55 · Took 15 min".
+ */
+function recorded(stage: DetailStage): string {
+  const state = stateOf(stage)
+  if (state === 'upcoming') return stage.budget_minutes ? `Budget ${formatMinutes(stage.budget_minutes)}` : ''
+  const parts: string[] = []
+  const started = stampLabel(stage.started_at)
+  const done = state === 'done' ? stampLabel(stage.completed_at) : ''
+  if (started) parts.push(`Started ${started}`)
+  if (done) parts.push(`Done ${done}`)
+  const taken = formatMinutes(stage.time_taken_minutes)
+  if (taken) parts.push(state === 'done' ? `Took ${taken}` : `${taken} so far`)
+  if (state === 'active' && stage.budget_minutes) parts.push(`budget ${formatMinutes(stage.budget_minutes)}`)
+  return parts.join(' · ')
 }
 
 function stageOf(index: number): string {
@@ -112,7 +135,7 @@ watch(activeKey, async (key, old) => {
       </div>
 
       <div :class="cardClass(stateOf(stage))">
-        <div v-if="stateOf(stage) !== 'active'" class="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+        <div v-if="stateOf(stage) !== 'active'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <svg v-if="stateOf(stage) === 'done'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-5 shrink-0 text-ink" aria-hidden="true">
             <path d="M20 6 9 17l-5-5" />
           </svg>
@@ -123,6 +146,7 @@ watch(activeKey, async (key, old) => {
           <span class="font-display font-semibold">{{ stage.label }}</span>
           <span class="text-sm" :class="stateOf(stage) === 'done' ? 'text-mute' : ''">{{ stageOf(index) }}</span>
           <span v-if="stateOf(stage) === 'done'" class="ml-auto text-right text-sm text-mute">Completed</span>
+          <p v-if="recorded(stage)" class="w-full text-xs tabular-nums text-mute" data-testid="stage-recorded">{{ recorded(stage) }}</p>
         </div>
 
         <div v-else class="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-center md:gap-6">
@@ -139,6 +163,7 @@ watch(activeKey, async (key, old) => {
             <h3 class="mt-3 font-display text-xl font-bold">{{ activeTitle || stage.label }}</h3>
             <p class="mt-1 text-xs text-paper/60">{{ stageOf(index) }} · {{ stage.label }}</p>
             <p v-if="owner" class="mt-2 text-xs text-paper/70">{{ owner }}</p>
+            <p v-if="recorded(stage)" class="mt-2 text-xs tabular-nums text-paper/80" data-testid="stage-recorded">{{ recorded(stage) }}</p>
           </div>
 
           <div class="min-w-0">

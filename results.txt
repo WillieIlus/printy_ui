@@ -897,3 +897,110 @@ why it is disabled.
 Manager: Quotes -> open request -> confirm delivery and artwork -> choose printer
 option -> calculate margin/fee/total -> Prepare quote -> Send to client -> sent
 state is locked -> Revise quote if the client has not accepted -> resend.
+
+==============================================================================
+REMAINING QA WORK EXTRACTED FROM arena/18f266f9-printy-ui - 2026-12-06
+Branch: fix/remaining-qa-work (from main 835778b)
+Scope: printy_ui. The missing batch-1, batch-3 and batch-5 application code and
+their tests were taken from the unmerged arena branch, then the new issues in
+that branch's Part B report were fixed. printy_api was changed only for the
+manager-preview payout fields and quote-send serialisation described below.
+
+WHY
+The arena branch had the only implementation of:
+  - batch 1 (trim/confirm-email/session refresh/quote-sent/calculator quantity/
+    footer links/track payload);
+  - batch 3 (handover dispatch+receipt, printer QC/artwork, live rate preview,
+    time taken, law 7.5 lists, read-only payouts);
+  - batch 5 (landing/auth/static fixes, managers empty state, signed-out speed
+    tiers, footer legal links, full Part B report).
+Main had the shared status, quote/pay and cross-role work from batches 2 and 4.
+A wholesale merge conflicted in 17 files, so the arena app/tests/qa/report
+files were extracted as one reviewed change, then the conflicts and new bugs
+were fixed on top.
+
+EXTRACTED
+- app/* from arena: all shared helpers/components and pages for production,
+  tracking, handover, rate-card preview, Part A and the 7-stage buyer view.
+- tests/* from arena: 32 test files, including production, rates, tracking,
+  auth, lists, handover and cross-role.
+- qa/results.txt, qa/screenshots/, qa/batch*/ and report.md from arena.
+- figma-export was already on main from PR #6 and was not duplicated.
+
+NEW-BUG FIXES FROM report.md
+N1 public manager opt-in
+  Manager Setup now has "Show me to buyers on Printy" bound to publicOptIn;
+  it saves through PATCH /profiles/me/manager-profile/ and explains that
+  Printy still has to verify the manager. Files: manager/setup.vue.
+
+N2 printer shop machines stale after creation
+  createShop() now reloads machines with the new shop instead of waiting for a
+  manual refresh. Files: printer/shop.vue.
+
+N3 homepage manager not shown as selected on the quote form
+  buyer/new restores the pending manager selection and shows the chosen name;
+  choosing "Let Printy assign" clears the stale pending selection. The store
+  still sends the public manager id unchanged. Files: buyer/new.vue.
+
+N4 new request in REPLIED lane
+  quoteBoardGroup() puts submitted/pending responses in Unresponded; the same
+  rule is used by the filter and group counts. Files: shared/manager-quote.ts,
+  manager/quotes/index.vue.
+
+N5 printer cannot open artwork (401)
+  File links now fetch with the access token and open a blob URL instead of a
+  bare target=_blank link. Errors are shown in the card. Files:
+  components/workbench/JobWorkspaceResources.vue.
+
+N6 dispatch wording before printer acceptance
+  A pending assignment at "accept" now says "Waiting for printer to accept"
+  rather than "Printer accepted"; accepted assignments keep the existing
+  wording. Files: shared/job-status.ts + test.
+
+N7 handover offered when manager has the ball
+  The printer dispatch panel now appears only when the shared owner is the
+  printer or the card next action explicitly says mark_dispatched. Files:
+  printer/jobs/[slug].vue.
+
+N8 printer timeline stage count changed after acceptance
+  The accepted "Accept job" row is retained as a completed first stage so the
+  rail cannot shrink from five to four. Files: shared/printer-stage.ts,
+  printer/jobs/[slug].vue. Proof label is archived once the job is complete.
+
+N9 payout summary treated completed as paid
+  Pending/paid totals now use the server payout status label. A completed but
+  unreleased job is still pending; only "released"/"paid out" counts as paid.
+  Files: shared/job-progress.ts, printer/index.vue.
+
+N10 manager "You keep" did not match settlement
+  Frontend managerQuoteMath now reads broker_payout/manager_payout when the
+  server sends it and falls back only to margin minus Printy fee minus the
+  printer-side fee. Backend manager preview now publishes broker_payout,
+  manager_payout, printer_side_fee and printer_payout from the frozen split.
+  Files: shared/quote-flow.ts, api/dashboard_views.py,
+  api/test_production_matching.py.
+
+N11 copy and titles
+  - manager job rows now use a backend product_label when present, never the
+    quote boilerplate or a client name as the product;
+  - public manager cards use the short name ("Njeri M.");
+  - public calculator speed cards use the shared "Usually ready in ... estimate"
+    wording.
+  Files: manager/jobs/index.vue, marketing/ManagerCards.vue,
+  composables/usePublicCalculator.ts.
+
+N12 notification hooks remain a backend follow-up; the existing code already
+sends PAYMENT_CONFIRMED and JOB_CREATED notifications when a recipient email
+exists, but this branch did not add a new outbox regression for them.
+
+VERIFICATION
+- UI: npm test - 33 files / 366 tests passed.
+- UI: npx nuxt typecheck - exit 0.
+- UI: npm run build - exit 0.
+- API: full suite - 2009 tests, OK (1 skipped), qa-full-suite-remaining.log.
+- API: targeted production matching + send-to-client - 80 tests, OK.
+- QA assets: qa/results.txt, report.md and qa/screenshots are now on the branch.
+
+Screenshots from the arena Part B run are in qa/screenshots/batch3 and
+qa/screenshots/batch5. They cover production, QC, handover, completion,
+payouts and the Part A landing/auth/static pages at 1440 and 390.

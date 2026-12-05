@@ -33,8 +33,10 @@ interface MpesaPaymentRead {
   status: string
   is_terminal: boolean
   is_paid: boolean
-  mpesa_receipt_number: string
+  mpesa_receipt_number: string | null
   result_desc: string
+  amount?: string | number | null
+  confirmed_at?: string | null
 }
 
 interface MpesaStkPushRead {
@@ -48,23 +50,26 @@ type PaymentSource = 'mpesa_payments' | 'canonical'
 
 export const MPESA_POLL_INTERVAL_MS = 3000
 export const MPESA_MAX_CONSECUTIVE_POLL_ERRORS = 3
-export const MPESA_TIMEOUT_MS = 90_000
+/** Batch 2: stop watching after this long and say so, instead of spinning
+ *  forever. Safaricom's own STK prompt expires in about a minute. */
+export const MPESA_POLL_TIMEOUT_MS = 120_000
 
 let tickerTimer: number | null = null
 let pollTimer: number | null = null
-let timeoutTimer: number | null = null
 
 export const useMpesaStore = defineStore('mpesa', {
   state: () => ({
     phase: null as MpesaCheckoutPhase | null,
     paymentId: null as number | null,
     receipt: '' as string,
-    resultDesc: '' as string,
     seconds: 0 as number,
     errorMessage: '' as string,
     consecutivePollErrors: 0,
     polling: false,
     paymentSource: 'mpesa_payments' as PaymentSource,
+    amount: '' as string,
+    confirmedAt: '' as string,
+    startedAt: 0 as number,
   }),
   getters: {
     terminal(state): boolean {
@@ -72,9 +77,13 @@ export const useMpesaStore = defineStore('mpesa', {
         state.phase === 'paid' ||
         state.phase === 'failed' ||
         state.phase === 'cancelled' ||
-        state.phase === 'needs_review' ||
-        state.phase === 'timeout'
+        state.phase === 'timeout' ||
+        state.phase === 'needs_review'
       )
+    },
+    /** A push is being started or awaits the PIN: never start a second one. */
+    inFlight(state): boolean {
+      return state.phase === 'initiated' || state.phase === 'pending'
     },
   },
   actions: {
@@ -83,11 +92,13 @@ export const useMpesaStore = defineStore('mpesa', {
       this.phase = null
       this.paymentId = null
       this.receipt = ''
-      this.resultDesc = ''
       this.seconds = 0
       this.errorMessage = ''
       this.consecutivePollErrors = 0
       this.paymentSource = 'mpesa_payments'
+      this.amount = ''
+      this.confirmedAt = ''
+      this.startedAt = 0
     },
     async initiate(
       phoneNumber: string,
@@ -97,21 +108,25 @@ export const useMpesaStore = defineStore('mpesa', {
       const { api } = useApi()
       const auth = useAuthStore()
       const { managedJobId, quoteId, paymentId } = options
+      // Double-click / double-tap guard: one STK prompt at a time.
+      if (this.inFlight) return
       this.stop()
       this.paymentId = null
       this.receipt = ''
-      this.resultDesc = ''
       this.seconds = 0
       this.errorMessage = ''
       this.consecutivePollErrors = 0
+      this.amount = ''
+      this.confirmedAt = ''
+      this.startedAt = Date.now()
       this.phase = 'initiated'
       try {
-        if (quoteId) {
+        if (quoteId || paymentId) {
           this.paymentSource = 'canonical'
           const payment = await api<MpesaStkPushRead>(API.payments.stkPush, {
             method: 'POST',
             body: {
-              quote_id: quoteId,
+              ...(quoteId ? { quote_id: quoteId } : {}),
               phone_number: phoneNumber,
               save_phone_to_profile: true,
               ...(paymentId ? { payment_id: paymentId } : {}),
@@ -184,6 +199,22 @@ export const useMpesaStore = defineStore('mpesa', {
         }
       }
     },
+    /**
+     * Batch 2: pick up a canonical payment after a page load. A paid one fills
+     * the receipt (code + date); one still waiting for the PIN resumes polling
+     * so the buyer cannot push a second prompt by refreshing.
+     */
+    async resume(paymentId: number) {
+      this.reset()
+      this.paymentId = paymentId
+      this.paymentSource = 'canonical'
+      this.startedAt = Date.now()
+      await this.poll()
+      if (this.phase === 'pending') {
+        this.startTicker()
+        this.startPolling()
+      }
+    },
     async poll() {
       if (this.paymentId == null) {
         return
@@ -197,6 +228,10 @@ export const useMpesaStore = defineStore('mpesa', {
           {},
         )
         this.applyStatus(payment)
+        if (this.phase === 'pending' && this.startedAt && Date.now() - this.startedAt >= MPESA_POLL_TIMEOUT_MS) {
+          this.stop()
+          this.phase = 'timeout'
+        }
       } catch {
         this.consecutivePollErrors += 1
         if (this.consecutivePollErrors >= MPESA_MAX_CONSECUTIVE_POLL_ERRORS) {
@@ -213,18 +248,21 @@ export const useMpesaStore = defineStore('mpesa', {
         case 'paid':
           this.phase = 'paid'
           this.receipt = payment.mpesa_receipt_number || this.receipt
-          this.resultDesc = payment.result_desc || this.resultDesc
+          this.amount = payment.amount != null ? String(payment.amount) : this.amount
+          this.confirmedAt = payment.confirmed_at || this.confirmedAt
           this.stop()
           break
         case 'failed':
           this.phase = 'failed'
-          this.resultDesc = payment.result_desc || this.resultDesc
           this.stop()
           break
         case 'cancelled':
-        case 'expired':
           this.phase = 'cancelled'
-          this.resultDesc = payment.result_desc || this.resultDesc
+          this.stop()
+          break
+        case 'expired':
+          // The prompt timed out on the phone: nobody cancelled anything.
+          this.phase = 'timeout'
           this.stop()
           break
         case 'needs_review':
@@ -255,22 +293,11 @@ export const useMpesaStore = defineStore('mpesa', {
       pollTimer = window.setInterval(() => {
         this.poll()
       }, MPESA_POLL_INTERVAL_MS)
-      timeoutTimer = window.setTimeout(() => {
-        if (this.phase === 'initiated' || this.phase === 'pending') {
-          this.stop()
-          this.phase = 'timeout'
-          this.errorMessage = 'M-Pesa has not confirmed the payment yet. Check your messages before retrying.'
-        }
-      }, MPESA_TIMEOUT_MS)
     },
     stopPolling() {
       if (pollTimer != null) {
         window.clearInterval(pollTimer)
         pollTimer = null
-      }
-      if (timeoutTimer != null) {
-        window.clearTimeout(timeoutTimer)
-        timeoutTimer = null
       }
       this.polling = false
     },

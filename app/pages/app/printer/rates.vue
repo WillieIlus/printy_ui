@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
@@ -10,6 +10,8 @@ import { useShopStore } from '~/stores/shop'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage, getApiErrorPayload } from '~/shared/api'
 import type { PrinterSetupStatus } from '~/shared/printer-onboarding'
+import { RATE_CARD_VERSION_CONFLICT, hasPriceErrors, parsePrice, previewBody, priceErrors, saveBody } from '~/shared/rate-card'
+import { getApiErrorCode } from '~/shared/api'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Price list' })
@@ -64,6 +66,7 @@ interface ExampleQuote {
   status_text?: string
   line_items?: ExampleLine[]
   missing_fields?: string[]
+  production_cost?: string | null
 }
 
 interface RateCardSetup {
@@ -108,6 +111,8 @@ const pricingItems = ref(0)
 const turnaround = ref<number | null>(null)
 const doubleTouched = ref(false)
 
+const PREVIEW_DEBOUNCE_MS = 350
+
 const TURNAROUND_OPTIONS = [
   { hours: 4, label: 'Same day', hint: 'within 4 hours' },
   { hours: 24, label: 'Next day', hint: 'within 24 hours' },
@@ -135,23 +140,28 @@ const turnaroundOptions = computed(() => {
 const exampleLines = computed(() => (exampleQuote.value?.line_items ?? []).filter((line) => line.active !== false))
 
 /** The all-in rate-card price for one side of one sheet: paper + print + heavy-stock extra. */
+function num(raw: unknown): number {
+  return Number(parsePrice(raw).value) || 0
+}
+
 function oneSideTotal(row: RatePaperRow): number {
   const paperCost = Number(row.paper_base_price) || 0
-  const print = Number(singlePrint.value) || 0
-  const heavy = (Number(row.gsm) || 0) >= thresholdGsm.value ? Number(surcharge.value) || 0 : 0
+  const print = num(singlePrint.value)
+  const heavy = (Number(row.gsm) || 0) >= thresholdGsm.value ? num(surcharge.value) : 0
   return paperCost + print + heavy
 }
 
 function bothSidesTotal(row: RatePaperRow): number | null {
   if (row.supports_double_side === false) return null
   const paperCost = Number(row.paper_base_price) || 0
-  const both = Number(doublePrint.value) || (Number(singlePrint.value) || 0) * 2
-  const heavy = (Number(row.gsm) || 0) >= thresholdGsm.value ? Number(surcharge.value) || 0 : 0
+  const both = num(doublePrint.value) || num(singlePrint.value) * 2
+  const heavy = (Number(row.gsm) || 0) >= thresholdGsm.value ? num(surcharge.value) : 0
   return paperCost + both + heavy
 }
 
 function bothSidesLabel(row: RatePaperRow): string {
   if (!row.active) return '—'
+  if (hasErrors.value) return '—'
   const total = bothSidesTotal(row)
   return total === null ? 'one side only' : money(total)
 }
@@ -161,6 +171,7 @@ function money(value: number): string {
 }
 
 function applySetup(data: RateCardSetup) {
+  applying = true
   papers.value = data.paper_rows ?? []
   finishings.value = data.finishing_rows ?? []
   shopDetails.value = data.shop_details ?? {}
@@ -181,31 +192,103 @@ function applySetup(data: RateCardSetup) {
   confirmed.value = Boolean(data.is_confirmed)
   exampleQuote.value = data.example_quote ?? null
   pricingItems.value = data.summary?.pricing_items_added ?? 0
+  previewStale.value = false
+  void nextTick(() => { applying = false })
 }
 
+/* QA BUG-030: strict per-field errors instead of 1e3 → 1000, abc → 0, -5 accepted. */
+const errors = computed(() => priceErrors(master.value, finishings.value as unknown as Record<string, unknown>[]))
+const hasErrors = computed(() => hasPriceErrors(errors.value))
+
 function validate(): string | null {
-  if (!(Number(singlePrint.value) > 0)) return 'Enter what you charge to print one side of a sheet.'
+  if (errors.value.single_print) return errors.value.single_print
+  if (hasErrors.value) return 'Fix the highlighted price before saving.'
   if (!activePapers.value.length) return 'Tick at least one paper you print on.'
   if (!turnaround.value) return 'Choose how long a standard job takes.'
   return null
 }
 
 function buildBody() {
-  return {
-    paper_rows: papers.value,
-    finishing_rows: finishings.value,
-    shop_details: {
-      ...shopDetails.value,
-      standard_turnaround_hours: turnaround.value ? String(turnaround.value) : '',
-    },
-    master_settings: {
-      ...master.value,
-      single_print: singlePrint.value,
-      double_print: doublePrint.value || null,
-      surcharge: surcharge.value || '0',
-    },
-    expected_version: version.value,
+  return saveBody(
+    papers.value as unknown as Record<string, unknown>[],
+    finishings.value as unknown as Record<string, unknown>[],
+    master.value,
+    shopDetails.value as Record<string, unknown>,
+    turnaround.value,
+    version.value,
+  )
+}
+
+/* ── live "What a job will cost" (batch 3 item 3) ──────────────────────────
+ * The example used to come only from the setup GET/PATCH, so it changed only
+ * after Save. Every edit now asks the server preview (same resolver as save,
+ * no side effects) for a fresh example. Stale responses are dropped. */
+const previewing = ref(false)
+const previewStale = ref(false)
+const previewError = ref('')
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+let previewSeq = 0
+let applying = false
+
+async function refreshPreview() {
+  if (hasErrors.value) return
+  const seq = ++previewSeq
+  previewing.value = true
+  previewError.value = ''
+  try {
+    const data = await api<RateCardSetup>(API.rateCard.publicPreview, {
+      method: 'POST',
+      body: previewBody(
+        papers.value as unknown as Record<string, unknown>[],
+        finishings.value as unknown as Record<string, unknown>[],
+        master.value,
+      ),
+    })
+    if (seq !== previewSeq) return
+    if (data?.example_quote) exampleQuote.value = data.example_quote
+    previewStale.value = false
+  } catch (caught) {
+    if (seq !== previewSeq) return
+    previewError.value = getApiErrorMessage(caught, "We couldn't update the example. It will update when you save.")
+  } finally {
+    if (seq === previewSeq) previewing.value = false
   }
+}
+
+function schedulePreview() {
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = setTimeout(() => { void refreshPreview() }, PREVIEW_DEBOUNCE_MS)
+}
+
+watch([master, papers, finishings], () => {
+  if (applying || loading.value) return
+  // Any edit makes an earlier "saved" message stale (QA BUG-016).
+  saved.value = ''
+  previewStale.value = true
+  if (hasErrors.value) {
+    if (previewTimer) clearTimeout(previewTimer)
+    return
+  }
+  schedulePreview()
+}, { deep: true })
+
+onBeforeUnmount(() => { if (previewTimer) clearTimeout(previewTimer) })
+
+function setMaster(field: 'single_print' | 'double_print' | 'surcharge', event: Event) {
+  master.value = { ...master.value, [field]: (event.target as HTMLInputElement).value }
+  if (field === 'double_print') doubleTouched.value = true
+}
+
+function setFinishingPrice(row: RateFinishingRow, event: Event) {
+  row.price = (event.target as HTMLInputElement).value
+}
+
+async function reloadAfterConflict() {
+  try {
+    const data = await api<RateCardSetup>(API.rateCard.setup)
+    applySetup(data)
+  } catch { /* the error below still tells the printer what happened */ }
+  error.value = 'Your price list was changed somewhere else (another tab or device). We loaded the latest saved prices. Check them and save again.'
 }
 
 async function save() {
@@ -229,7 +312,8 @@ async function save() {
       await goLive()
     }
   } catch (caught) {
-    error.value = getApiErrorMessage(caught, "We couldn't save your prices. Try again.")
+    if (getApiErrorCode(caught) === RATE_CARD_VERSION_CONFLICT) await reloadAfterConflict()
+    else error.value = getApiErrorMessage(caught, "We couldn't save your prices. Try again.")
   } finally {
     saving.value = false
   }
@@ -237,7 +321,10 @@ async function save() {
 
 async function goLive() {
   try {
-    await api<{ completed?: boolean }>(API.rateCard.complete, { method: 'POST', body: {} })
+    // QA BUG-016: going live re-saves the card on the server and bumps its
+    // version. Keep that version, or the next Save is a 409 conflict.
+    const result = await api<{ completed?: boolean, version?: string }>(API.rateCard.complete, { method: 'POST', body: {} })
+    if (result?.version) version.value = String(result.version)
     confirmed.value = true
     wentLive.value = true
     error.value = ''
@@ -254,8 +341,8 @@ async function goLive() {
 // Keep the both-sides price in step with the one-side price until the user
 // edits it themselves (the backend charges double the one-side price by default).
 watch(singlePrint, (value) => {
-  if (doubleTouched.value) return
-  const single = Number(value)
+  if (doubleTouched.value || applying) return
+  const single = Number(parsePrice(value).value)
   master.value.double_print = Number.isFinite(single) && single > 0 ? String(single * 2) : ''
 })
 
@@ -370,33 +457,47 @@ onMounted(async () => {
           <label class="block">
             <span class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">One side — KSh</span>
             <input
-              v-model="master.single_print"
-              type="number" min="0" step="0.5" inputmode="decimal"
-              class="w-full rounded-xl border border-line bg-paper p-3 text-lg font-bold tabular-nums"
+              :value="master.single_print ?? ''"
+              type="text" inputmode="decimal" autocomplete="off"
+              data-testid="rate-single"
+              class="w-full rounded-xl border bg-paper p-3 text-lg font-bold tabular-nums"
+              :class="errors.single_print ? 'border-red' : 'border-line'"
+              :aria-invalid="Boolean(errors.single_print)"
               placeholder="15"
+              @input="setMaster('single_print', $event)"
             >
-            <span class="mt-1 block text-xs text-ink-2">Charge to print one side of one sheet.</span>
+            <span v-if="errors.single_print" class="mt-1 block text-xs font-semibold text-red" role="alert">{{ errors.single_print }}</span>
+            <span v-else class="mt-1 block text-xs text-ink-2">Charge to print one side of one sheet.</span>
           </label>
           <label class="block">
             <span class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Both sides — KSh</span>
             <input
-              v-model="master.double_print"
-              type="number" min="0" step="0.5" inputmode="decimal"
-              class="w-full rounded-xl border border-line bg-paper p-3 text-lg font-bold tabular-nums"
+              :value="master.double_print ?? ''"
+              type="text" inputmode="decimal" autocomplete="off"
+              data-testid="rate-double"
+              class="w-full rounded-xl border bg-paper p-3 text-lg font-bold tabular-nums"
+              :class="errors.double_print ? 'border-red' : 'border-line'"
+              :aria-invalid="Boolean(errors.double_print)"
               placeholder="30"
-              @input="doubleTouched = true"
+              @input="setMaster('double_print', $event)"
             >
-            <span class="mt-1 block text-xs text-ink-2">We pre-fill double the one-side price.</span>
+            <span v-if="errors.double_print" class="mt-1 block text-xs font-semibold text-red" role="alert">{{ errors.double_print }}</span>
+            <span v-else class="mt-1 block text-xs text-ink-2">We pre-fill double the one-side price.</span>
           </label>
           <label class="block">
             <span class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Thick paper extra — KSh</span>
             <input
-              v-model="master.surcharge"
-              type="number" min="0" step="0.5" inputmode="decimal"
-              class="w-full rounded-xl border border-line bg-paper p-3 text-lg font-bold tabular-nums"
+              :value="master.surcharge ?? ''"
+              type="text" inputmode="decimal" autocomplete="off"
+              data-testid="rate-surcharge"
+              class="w-full rounded-xl border bg-paper p-3 text-lg font-bold tabular-nums"
+              :class="errors.surcharge ? 'border-red' : 'border-line'"
+              :aria-invalid="Boolean(errors.surcharge)"
               placeholder="10"
+              @input="setMaster('surcharge', $event)"
             >
-            <span class="mt-1 block text-xs text-ink-2">Added for paper from {{ thresholdGsm }}gsm up.</span>
+            <span v-if="errors.surcharge" class="mt-1 block text-xs font-semibold text-red" role="alert">{{ errors.surcharge }}</span>
+            <span v-else class="mt-1 block text-xs text-ink-2">Added for paper from {{ thresholdGsm }}gsm up.</span>
           </label>
         </div>
         <p class="mt-3 text-xs text-ink-2">
@@ -494,11 +595,15 @@ onMounted(async () => {
                   <td class="p-2 text-xs text-ink-2">per {{ row.unit || row.pricing_mode || 'job' }}</td>
                   <td class="p-2">
                     <input
-                      v-model="row.price"
-                      type="number" min="0" step="0.5" inputmode="decimal"
-                      class="w-28 rounded-lg border border-line bg-paper p-2 text-right font-bold tabular-nums"
+                      :value="row.price ?? ''"
+                      type="text" inputmode="decimal" autocomplete="off"
+                      class="w-28 rounded-lg border bg-paper p-2 text-right font-bold tabular-nums"
+                      :class="errors.finishing[row.key] ? 'border-red' : 'border-line'"
+                      :aria-invalid="Boolean(errors.finishing[row.key])"
                       :aria-label="`Price for ${row.label || row.name}`"
+                      @input="setFinishingPrice(row, $event)"
                     >
+                    <span v-if="errors.finishing[row.key]" class="mt-1 block text-xs font-semibold text-red" role="alert">{{ errors.finishing[row.key] }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -509,10 +614,16 @@ onMounted(async () => {
 
       <!-- Review -->
       <DesignCard v-if="exampleQuote" class="p-6">
-        <DesignSectionLabel>What a job will cost</DesignSectionLabel>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <DesignSectionLabel>What a job will cost</DesignSectionLabel>
+          <span class="text-xs font-semibold text-ink-2" data-testid="example-status" aria-live="polite">
+            {{ hasErrors ? 'Fix the highlighted price to update' : previewing || previewStale ? 'Updating…' : 'Up to date' }}
+          </span>
+        </div>
         <h2 class="mt-2 text-lg font-bold">{{ exampleQuote.title }}</h2>
         <p class="text-xs text-ink-2">{{ exampleQuote.status_text }}</p>
-        <ul class="mt-3 flex flex-col gap-2 text-sm">
+        <p v-if="previewError" class="mt-2 text-xs font-semibold text-red">{{ previewError }}</p>
+        <ul class="mt-3 flex flex-col gap-2 text-sm" data-testid="example-lines" :class="previewing || previewStale || hasErrors ? 'opacity-60' : ''">
           <li v-for="line in exampleLines" :key="line.key" class="flex items-baseline justify-between gap-4 border-b border-line pb-2">
             <span>
               <strong>{{ line.label }}</strong>
@@ -521,6 +632,10 @@ onMounted(async () => {
             <span class="font-bold tabular-nums">KSh {{ Number(line.total || 0).toLocaleString('en-KE') }}</span>
           </li>
         </ul>
+        <p v-if="exampleQuote.production_cost" class="mt-3 flex items-baseline justify-between gap-4 text-sm" data-testid="example-total">
+          <strong>Total</strong>
+          <span class="text-lg font-bold tabular-nums">KSh {{ Number(exampleQuote.production_cost || 0).toLocaleString('en-KE') }}</span>
+        </p>
         <p v-if="exampleQuote.missing_fields?.length" class="mt-3 text-xs text-ink-2">
           Still needed: {{ exampleQuote.missing_fields.join(', ') }}
         </p>

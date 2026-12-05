@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
 import { getApiErrorMessage } from '~/shared/api'
 import { useAuthStore } from '~/stores/auth'
+import { currentSearch, readLinkParam } from '~/shared/link-params'
 
 definePageMeta({ layout: 'default' })
 useHead({ title: 'Account' })
@@ -30,8 +31,19 @@ const status = ref('')
 const busy = ref(false)
 const confirmState = ref<'loading' | 'ok' | 'error'>('loading')
 const confirmError = ref('')
+const confirmDetail = ref('')
+let confirmedKey = ''
 
-const key = computed(() => String(route.query.key || route.query.token || '').trim())
+const KEY_PARAMS = ['key', 'token'] as const
+const key = computed(() => readLinkParam(route.query, KEY_PARAMS))
+/**
+ * The emailed key. route.query is empty while a prerendered /auth page is
+ * hydrating (Nuxt swaps in the real URL only after suspense resolves), so fall
+ * back to the browser URL instead of reporting the key as missing.
+ */
+function linkKey(): string {
+  return key.value || readLinkParam(null, KEY_PARAMS, currentSearch())
+}
 const title = computed(() => {
   if (kind.value === 'forgot-password') return 'Reset your password'
   if (kind.value === 'confirm-email') return 'Confirm your email'
@@ -60,14 +72,14 @@ async function submit() {
   }
 
   if (isChange.value && !current.value) { error.value = 'Enter your current password.'; return }
-  if (isReset.value && !key.value) { error.value = 'This reset link is missing its key. Request a new one.'; return }
+  if (isReset.value && !linkKey()) { error.value = 'This reset link is missing its key. Request a new one.'; return }
   if (password.value.length < 8) { error.value = 'Choose a password with at least 8 characters.'; return }
   if (password.value !== confirm.value) { error.value = 'Those passwords do not match.'; return }
 
   busy.value = true
   try {
     if (isChange.value) await auth.changePassword(current.value, password.value)
-    else await auth.resetPassword({ key: key.value, password: password.value })
+    else await auth.resetPassword({ key: linkKey(), password: password.value })
     status.value = isChange.value ? 'Password changed.' : 'Password updated'
   } catch (caught) {
     error.value = getApiErrorMessage(caught, 'We could not update your password.')
@@ -76,25 +88,43 @@ async function submit() {
   }
 }
 
-onMounted(async () => {
-  await auth.initialize(true)
-  if (isChange.value && !auth.isAuthenticated) {
-    await navigateTo('/sign-in?redirect=/auth/change-password')
-    return
+async function confirmEmailKey(value: string) {
+  if (!value || value === confirmedKey) return
+  confirmedKey = value
+  confirmState.value = 'loading'
+  confirmError.value = ''
+  try {
+    const result = await auth.confirmEmail(value)
+    confirmDetail.value = result?.already_verified ? 'This email is already verified.' : 'Email confirmed.'
+    confirmState.value = 'ok'
+  } catch (caught) {
+    confirmState.value = 'error'
+    confirmError.value = getApiErrorMessage(caught, 'This link has expired or was already used.')
   }
+}
+
+// A key that only arrives once the deferred route lands (or a new link opened
+// on the same page) still gets confirmed.
+watch(key, (value) => {
+  if (import.meta.client && kind.value === 'confirm-email' && value) void confirmEmailKey(value)
+})
+
+onMounted(async () => {
   if (kind.value === 'confirm-email') {
-    if (!key.value) {
+    // Confirming needs no session, so do not make it wait on (or fail with)
+    // the session bootstrap.
+    const value = linkKey()
+    if (!value) {
       confirmState.value = 'error'
       confirmError.value = 'This confirmation link is missing its key. Open the link from the email again.'
       return
     }
-    try {
-      await auth.confirmEmail(key.value)
-      confirmState.value = 'ok'
-    } catch (caught) {
-      confirmState.value = 'error'
-      confirmError.value = getApiErrorMessage(caught, 'This link has expired or was already used.')
-    }
+    await confirmEmailKey(value)
+    return
+  }
+  await auth.initialize(true)
+  if (isChange.value && !auth.isAuthenticated) {
+    await navigateTo('/sign-in?redirect=/auth/change-password')
   }
 })
 </script>
@@ -109,7 +139,7 @@ onMounted(async () => {
           <p class="text-sm text-ink-2">Confirming your email…</p>
         </div>
         <template v-else-if="confirmState === 'ok'">
-          <p class="my-4">Email confirmed.</p>
+          <p class="my-4">{{ confirmDetail || 'Email confirmed.' }}</p>
           <UiButton to="/sign-in">Sign in</UiButton>
         </template>
         <template v-else>

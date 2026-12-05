@@ -9,6 +9,10 @@ import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
 import { formatKSh } from '~/utils/money'
+import { jobStatusView } from '~/shared/job-status'
+import { configProductLabel } from '~/shared/calculator-config'
+import { jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
+import type { ManagerJobRow } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Calculator' })
@@ -65,6 +69,12 @@ const productLabel = computed(() => {
   return calculator.config?.products?.find(item => item.key === key)?.label || key || 'Print job'
 })
 
+// Batch 4 item 1: the same title, status and code the jobs list shows.
+function jobTitle(job: ManagerJobRow): string {
+  const spec = (job.canonical as { spec_summary?: SpecSummaryLike } | null | undefined)?.spec_summary ?? null
+  return jobDisplayTitle(job.title, spec, job.client_name ? `Print job for ${job.client_name}` : 'Print job')
+}
+
 function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
   const total = job.pricing?.client_total
   return total ? formatKSh(total as string) : '—'
@@ -85,8 +95,9 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       </UiCard>
     </div>
 
-    <div class="mt-8 grid gap-8 lg:grid-cols-[1fr_320px]">
-      <div>
+    <!-- Batch 4 item 6: grid-cols-1 + min-w-0 so long content cannot widen the page at 390 px. -->
+    <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div class="min-w-0">
         <p class="eyebrow">02 · Detailed calculator</p>
         <UiCard class="dot-grid mt-3">
           <div v-if="!calculator.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
@@ -104,7 +115,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         </UiCard>
       </div>
 
-      <aside aria-label="Waiting to be quoted">
+      <aside aria-label="Waiting to be quoted" class="min-w-0">
         <p class="eyebrow">01 · Waiting to be quoted</p>
         <div class="mt-3 flex flex-col gap-3">
           <NuxtLink
@@ -113,8 +124,8 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :to="`/app/manager/quotes/${quote.id}`"
             class="rounded-2xl border border-line bg-card p-4 shadow-card transition hover:-translate-y-0.5"
           >
-            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2 tabular-nums">{{ quote.code || quote.quote_request_reference || quote.reference }}</p>
-            <p class="mt-1 font-bold">{{ quote.product || 'Print job' }}</p>
+            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2 tabular-nums" data-testid="waiting-code">{{ quote.code || quote.quote_request_reference || quote.reference }}</p>
+            <p class="mt-1 font-bold" data-testid="waiting-product">{{ configProductLabel(calculator.config, quote.product) }}</p>
             <p class="text-sm text-ink-2">{{ quote.customer_name || quote.client_name || 'Client' }}</p>
             <div class="mt-2 flex items-center gap-2">
               <span class="rounded-full bg-amber-soft px-3 py-1 text-xs font-bold text-amber">{{ quote.status_label || quote.status }}</span>
@@ -130,16 +141,18 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             v-for="job in openJobs.slice(0, 4)"
             :key="job.id"
             :to="`/app/manager/jobs/${job.id}`"
-            class="flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm hover:bg-paper-2"
+            class="block rounded-xl border border-line bg-card px-4 py-3 text-sm hover:bg-paper-2"
           >
-            <span class="min-w-0">
-              <span class="block truncate font-semibold">{{ job.title || 'Print job' }}</span>
-              <span class="block text-xs text-ink-2">{{ job.client_name || 'Client' }}</span>
+            <span class="flex items-start justify-between gap-3">
+              <span class="min-w-0">
+                <span class="block truncate font-semibold">{{ jobTitle(job) }}</span>
+                <span class="block text-xs text-ink-2">{{ job.client_name || 'Client' }}</span>
+              </span>
+              <span class="shrink-0 text-xs tabular-nums text-ink-2">{{ jobAmount(job) }}</span>
             </span>
-            <span class="shrink-0 text-right">
-              <span class="block text-xs font-semibold">{{ job.status }}</span>
-              <span class="block text-xs tabular-nums text-ink-2">{{ jobAmount(job) }}</span>
-            </span>
+            <span class="mt-1 block text-xs font-semibold" data-testid="job-status">{{ jobStatusView('manager', job).label }}</span>
+            <span class="block text-xs text-ink-2" data-testid="job-owner">{{ jobStatusView('manager', job).ownerLabel }}</span>
+            <span class="mt-1 block border-t border-dashed border-line pt-1 text-[11px] font-semibold tabular-nums tracking-wide" data-testid="job-code">{{ jobStatusView('manager', job).code }}</span>
           </NuxtLink>
           <p v-if="!openJobs.length" class="rounded-2xl border border-line p-4 text-sm text-ink-2">No jobs in progress.</p>
         </div>

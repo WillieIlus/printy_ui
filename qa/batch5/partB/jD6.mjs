@@ -1,0 +1,20 @@
+import { ctx, page, step, result, settle, shot, text, main, done, save, overflow, BASE } from './lib.mjs';
+import fs from 'node:fs';
+const c = await ctx('D', 'manager', { width: 1440, state: 'manager' }); const p = await page(c);
+await p.goto(BASE + '/app/manager/jobs/5', { waitUntil: 'networkidle' }); await settle(p, 3000);
+step(c, 'D12', 'Make a code (handover)');
+await p.getByRole('button', { name: 'Make a code' }).click(); await settle(p, 1200);
+const codeInput = p.locator('main input').filter({ has: p.locator('xpath=.') }).first();
+const box = p.locator('label, div', { hasText: 'HANDOVER CODE' }).locator('input').first();
+const code = await box.inputValue().catch(() => '');
+result(c, /^[A-Z0-9-]{4,}$/.test(code), `code="${code}"`);
+fs.writeFileSync('/home/user/qa/b5/handover.txt', code);
+step(c, 'D13', 'Coordinate delivery (dispatch with handover code, double-click)');
+const posts = []; p.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/')) posts.push(r.url().replace(/^https?:\/\/[^/]+/, '') + ' ' + (r.postData() || '').slice(0, 120)); });
+await p.getByRole('button', { name: 'Coordinate delivery' }).dblclick(); await settle(p, 4000);
+const confirm = (await p.locator('main button').allInnerTexts()).find(b => /^(Yes|Confirm|Mark)/i.test(b.trim()));
+if (confirm) { await p.getByRole('button', { name: confirm.trim(), exact: true }).first().click(); await settle(p, 3500); }
+await shot(p, 'D13-dispatched', true);
+const t = await main(p, 1500);
+result(c, posts.length >= 1, `confirm=${confirm ?? '-'} POSTs=${JSON.stringify(posts)} | ${t.slice(0, 700)} | buttons=${JSON.stringify(await p.locator('main button').allInnerTexts())}`);
+await c.close(); await done();

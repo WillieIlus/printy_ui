@@ -13,15 +13,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   await auth.initialize(true)
 
   if (!auth.isAuthenticated) {
-    // A hard refresh can reach SSR with a valid refresh cookie while the
-    // access-token rotation only happens in the browser. Do not redirect the
-    // document to /sign-in before the client has had a chance to refresh;
-    // otherwise the URL stays /app/... but the buyer/printer sees sign-in.
-    if (!import.meta.client) {
-      const access = useCookie<string | null>('printy_access_token')
-      const refresh = useCookie<string | null>('printy_refresh_token')
-      if (access.value || refresh.value) return
-    }
     return navigateTo(`/sign-in?redirect=${encodeURIComponent(to.fullPath)}`)
   }
 

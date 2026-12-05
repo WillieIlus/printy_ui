@@ -6,6 +6,7 @@ import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKSh } from '~/utils/money'
+import { buildJobView } from '~/shared/job-view'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -51,38 +52,14 @@ function humanize(value: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
 }
 
-function jobCode(job: ClientJobRecord): string {
-  return job.code || job.job_reference || job.reference || ''
-}
-
-function jobCompleted(job: ClientJobRecord): boolean {
-  const status = String(job.status || '').toLowerCase()
-  return status === 'completed' || status === 'delivered' || Boolean(job.next_step?.completed)
-}
-
-function jobLate(job: ClientJobRecord): boolean {
-  return Boolean(job.timing?.is_late || job.next_step?.overdue_level === 'late')
-}
-
-function jobNeedsAction(job: ClientJobRecord): boolean {
-  if (jobCompleted(job)) return false
-  if (job.next_step) return Boolean(job.next_step.is_mine || job.next_step.owner_role === 'buyer')
-  return false
-}
-
-function jobSubState(job: ClientJobRecord): string {
-  return job.timing?.stage_label || job.next_step?.stage_label || humanize(String(job.status || ''))
-}
-
 function jobCounterpart(job: ClientJobRecord): string {
   const name = readString(job, 'manager_name') || readString(job, 'manager_display_name')
   return name ? `Manager ${name}` : 'Your print manager'
 }
 
-function jobDue(job: ClientJobRecord): string {
-  const due = job.timing?.due_date
-  if (!due) return 'Due date pending'
-  const date = new Date(due)
+function jobDue(view: ReturnType<typeof buildJobView>): string {
+  if (!view.dueAt) return 'Due date pending'
+  const date = new Date(view.dueAt)
   return Number.isNaN(date.getTime())
     ? 'Due date pending'
     : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -94,22 +71,22 @@ function jobAmount(job: ClientJobRecord): string {
 }
 
 function toJobRow(job: ClientJobRecord): OrderRow {
-  const completed = jobCompleted(job)
-  const late = jobLate(job)
-  const needsAction = jobNeedsAction(job)
+  const view = buildJobView({ job: job as unknown as Record<string, unknown>, viewer: 'buyer' })
+  const completed = view.completed || view.delivered
+  const needsAction = !completed && view.isActionNeeded
   return {
     key: `job-${job.id}`,
     href: `/app/buyer/orders/${job.id}`,
-    title: job.title || 'Print job',
-    code: jobCode(job),
+    title: view.title,
+    code: view.code,
     counterpart: jobCounterpart(job),
-    subState: jobSubState(job),
-    pillLabel: completed ? 'Completed' : late ? 'Running late' : needsAction ? 'Waiting on you' : jobSubState(job),
-    dueLabel: jobDue(job),
+    subState: view.statusLabel,
+    pillLabel: view.statusLabel,
+    dueLabel: jobDue(view),
     amount: jobAmount(job),
     needsAction,
     completed,
-    late,
+    late: view.late,
     group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
   }
 }
@@ -139,10 +116,29 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   }
 }
 
-const allRows = computed<OrderRow[]>(() => [
-  ...clientJobs.jobs.map(toJobRow),
-  ...quoteItems.value.map(toQuoteRow).filter((row): row is OrderRow => Boolean(row)),
-])
+const allRows = computed<OrderRow[]>(() => {
+  // Law 23/34: one job is one card. A quote request that already became a job
+  // must not appear again as a second card on the buyer desk.
+  const seen = new Set<string>()
+  const jobRows = clientJobs.jobs.map(toJobRow).filter((row) => {
+    const key = row.code || row.key
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const jobCodes = new Set<string>()
+  for (const job of clientJobs.jobs) {
+    for (const value of [job.code, job.from_quote_ref, job.quote_reference, job.quote_request_reference]) {
+      const code = String(value || '').trim().toLowerCase()
+      if (code) jobCodes.add(code)
+    }
+  }
+  const quoteRows = quoteItems.value
+    .map(toQuoteRow)
+    .filter((row): row is OrderRow => Boolean(row))
+    .filter((row) => !jobCodes.has(row.code.trim().toLowerCase()))
+  return [...jobRows, ...quoteRows]
+})
 
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()

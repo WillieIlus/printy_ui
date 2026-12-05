@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, Copy, FileText, Upload } from 'lucide-vue-next'
 import UiAlert from '~/components/UiAlert.vue'
 import UiButton from '~/components/UiButton.vue'
@@ -10,13 +10,15 @@ import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { isPerformableAction, performJobAction } from '~/shared/job-actions'
+import { BREADCRUMB_LEAF_KEY } from '~/shared/breadcrumbs'
+import { buildJobView } from '~/shared/job-view'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import type { ClientJobRecord, QuoteRequestSummary } from '~/shared/types'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
 import { formatKSh } from '~/utils/money'
 
-definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
+definePageMeta({ layout: 'buyer', middleware: 'proto-role', breadcrumb: 'Orders' })
 useHead({ title: 'Job card' })
 
 const route = useRoute()
@@ -58,22 +60,30 @@ const canChooseSpeed = computed(() => (
 
 const jobCard = computed<JobCardJob | null>(() => card.value?.jobs?.[0] ?? null)
 const workflow = computed(() => jobCard.value?.workflow ?? null)
-const stages = computed(() => workflow.value?.stages ?? [])
+const view = computed(() => buildJobView({ card: jobCard.value, job: job.value, viewer: 'buyer' }))
 const thread = computed(() => [...(jobCard.value?.thread ?? [])].slice(-8).reverse())
-const late = computed(() => Boolean(job.value?.timing?.is_late || workflow.value?.is_late))
-const completed = computed(() => Boolean(workflow.value?.completed) || ['completed', 'delivered'].includes(String(job.value?.status || '').toLowerCase()))
-const disputed = computed(() => Boolean(workflow.value?.disputed))
+const late = computed(() => view.value.late)
+const completed = computed(() => view.value.completed)
+const disputed = computed(() => view.value.disputed)
 const needsArtwork = computed(() => Boolean(job.value?.artwork_required && job.value?.artwork_missing))
 const artworkConfirmation = computed(() => job.value?.artwork_confirmation?.state === 'requested')
-const nextCode = computed(() => workflow.value?.next_action?.code || jobCard.value?.next_action?.code || '')
-const canPerform = computed(() => Boolean(workflow.value?.is_action_needed && isPerformableAction(nextCode.value)))
+const nextCode = computed(() => view.value.nextActionCode)
+const canPerform = computed(() => Boolean(view.value.isActionNeeded && isPerformableAction(nextCode.value)))
 const total = computed(() => job.value?.pricing?.client_total || '')
 const paymentStatus = computed(() => String(job.value?.payment_status || ''))
 const canPay = computed(() => !completed.value && !job.value?.payment_confirmed && ['awaiting_payment', 'payment_pending', ''].includes(paymentStatus.value))
+const breadcrumbLeaf = useState<string | null>(BREADCRUMB_LEAF_KEY, () => null)
 
-function jobCode(): string {
-  return job.value?.code || jobCard.value?.code || job.value?.job_reference || job.value?.reference || '—'
-}
+watch(
+  () => [mode.value, view.value.code, request.value?.code, request.value?.request_reference] as const,
+  () => {
+    breadcrumbLeaf.value = mode.value === 'request'
+      ? String(request.value?.code || request.value?.request_reference || '')
+      : view.value.code
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => { breadcrumbLeaf.value = null })
 
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
@@ -87,7 +97,7 @@ function toggle(name: string) {
 
 async function copyCode() {
   try {
-    await navigator.clipboard.writeText(jobCode())
+    await navigator.clipboard.writeText(view.value.code)
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
   } catch { /* clipboard unavailable */ }
@@ -292,9 +302,9 @@ onMounted(load)
             <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ job?.title || jobCard?.title || 'Print job' }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-full px-3 py-1 text-xs font-bold" :class="late ? 'bg-red-soft text-red' : completed ? 'bg-paper-3 text-ink-2' : 'bg-role-soft text-role-deep'">
-                {{ late ? 'Running late' : completed ? 'Completed' : job?.timing?.stage_label || workflow?.current?.label || job?.status }}
+                {{ view.statusLabel }}
               </span>
-              <span class="text-sm font-bold tabular-nums tracking-wide">{{ jobCode() }}</span>
+              <span class="min-w-0 truncate text-sm font-bold tabular-nums tracking-wide">{{ view.code }}</span>
               <button type="button" aria-label="Copy job code" class="rounded-lg border border-line p-1.5 hover:bg-paper-2" @click="copyCode">
                 <Check v-if="copied" class="h-4 w-4 text-delivered" aria-hidden="true" />
                 <Copy v-else class="h-4 w-4" aria-hidden="true" />
@@ -303,7 +313,7 @@ onMounted(load)
           </div>
           <div class="text-right">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ball is with</p>
-            <div class="mt-1"><span class="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold">{{ workflow?.owner?.label || jobCard?.owner?.label || 'Printy' }}</span></div>
+            <div class="mt-1"><span class="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold">{{ view.ownerLabel }}</span></div>
           </div>
         </div>
 
@@ -313,25 +323,25 @@ onMounted(load)
         <div v-if="actionError" class="mt-4"><UiAlert>{{ actionError }}</UiAlert></div>
 
         <JobDetailTimeline
-          v-if="workflow?.stages?.length"
+          v-if="view.stages.length"
           class="mt-5"
-          :stages="workflow.stages"
-          :current-key="workflow.current?.key || ''"
+          :stages="view.stages"
+          :current-key="view.currentStageKey || ''"
           :completed="completed"
           viewer-role="buyer"
-          :note="workflow.current?.substate || (workflow.is_action_needed ? 'Action needed' : 'In progress')"
-          :owner="workflow.owner?.label || jobCard?.owner?.label || 'Printy'"
-          :active-title="workflow?.next_action?.label || job?.next_step?.headline || ''"
+          :note="workflow?.current?.substate || (view.isActionNeeded ? 'Action needed' : 'In progress')"
+          :owner="view.ownerLabel"
+          :active-title="view.nextActionLabel"
         >
           <div class="flex flex-col gap-4">
-            <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (workflow?.next_action?.label || 'Continue') }}</UiButton>
+            <UiButton v-if="canPerform" tone="primary" :disabled="busy" @click="performNext">{{ busy ? 'Working…' : (view.nextActionLabel || 'Continue') }}</UiButton>
             <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="buyer" :action-code="nextCode" @updated="load" />
           </div>
         </JobDetailTimeline>
         <div v-else class="relative mt-5 overflow-hidden rounded-2xl bg-ink p-5 text-paper md:p-6">
           <div class="relative">
             <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-paper/60">Next step</p>
-            <p class="mt-1 text-lg font-bold">{{ workflow?.next_action?.label || job?.next_step?.headline || 'Waiting for the next update' }}</p>
+            <p class="mt-1 text-lg font-bold">{{ view.nextActionLabel || 'Waiting for the next update' }}</p>
             <p class="mt-1 text-sm text-paper/70">{{ job?.next_step?.explanation || 'We will show the next action here.' }}</p>
           </div>
         </div>
@@ -453,6 +463,11 @@ onMounted(load)
             <p>If something is wrong with this job, contact Printy support and we will open a review. Your payment stays protected in escrow.</p>
           </div>
         </section>
+
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-ink-2">
+          <span>Job code</span>
+          <span class="min-w-0 break-all font-bold tabular-nums text-ink">{{ view.code }}</span>
+        </div>
       </UiCard>
     </template>
   </div>

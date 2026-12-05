@@ -5,6 +5,7 @@ import { getApiErrorMessage, normalizeApiList } from '~/shared/api'
 import { useMpesaStore } from '~/stores/mpesa'
 import type { ClientJobFileRecord, CanonicalJobResult, ManagerJobDetailPayload, JobAssignment } from '~/shared/types'
 import type { ViewerRole } from '~/shared/vocabulary'
+import { managerEarnings } from '~/shared/job-view'
 
 const props = defineProps<{ jobId: number; viewerRole: ViewerRole; actionCode: string }>()
 const emit = defineEmits<{ updated: [] }>()
@@ -28,6 +29,10 @@ const reviewFileId = ref<number | null>(null)
 const mayUploadArtwork = computed(() => props.actionCode === 'upload_artwork' || (props.viewerRole === 'manager' && props.actionCode === 'review_artwork'))
 const mayReview = computed(() => props.viewerRole === 'manager' && ['review_artwork', 'approve_artwork'].includes(props.actionCode))
 const paymentAction = computed(() => props.viewerRole === 'buyer' && ['pay', 'make_payment', 'pay_job', 'pay_with_mpesa', 'complete_payment'].includes(props.actionCode))
+const earnings = computed(() => managerEarnings({
+  pricing: pricing.value,
+  canonical: canonical.value as Record<string, unknown> | null,
+}))
 const productionRows = computed(() => {
   const c = canonical.value
   if (!c || props.viewerRole === 'buyer') return []
@@ -36,7 +41,14 @@ const productionRows = computed(() => {
     ['Good sheets', c.good_sheets], ['Billed sheets', c.sheets_billed],
   ]
   if (props.viewerRole === 'manager' || props.viewerRole === 'admin') {
-    rows.push(['Production cost', pricing.value?.production_cost], ['Client total', pricing.value?.client_total], ['Margin', c.manager_margin ?? pricing.value?.markup_amount], ['Printer payout', c.printer_payout])
+    rows.push(
+      ['Production cost', earnings.value.productionCost],
+      ['Client total', earnings.value.clientTotal],
+      ['Gross margin', earnings.value.grossMargin],
+      ['Printy fee', earnings.value.printyFee],
+      ['Your payout', earnings.value.managerPayout],
+      ['Printer payout', earnings.value.printerPayout],
+    )
   }
   const spec = c.spec_summary
   if (spec) for (const key of ['quantity', 'paper', 'paper_label', 'gsm', 'size', 'sides', 'colour_mode']) rows.push([key.replaceAll('_', ' '), spec[key]])

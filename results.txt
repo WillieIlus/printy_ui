@@ -582,3 +582,140 @@ Remaining risk
 --------------
 A real authenticated browser pass is still needed to confirm the punctuation
 visually on the deployed font stack. The source and test-rendered text are clean.
+
+==============================================================================
+CROSS-ROLE CONSISTENCY - 2026-12-04
+Branch: fix/cross-role-consistency (from main 347ddd8)
+Scope: printy_ui only. Backend untouched. Design tokens untouched.
+Source note: qa/results.txt and qa/logs/ were not present in this workspace, so
+the exact BUG-017/031/037/038/040 entries could not be read. The fixes below use
+the task descriptions plus the code paths and the existing laws in law.txt.
+
+BUG-018 - one status vocabulary, one code, one owner
+Cause: each desk read a different field for the same moment:
+  - buyer: job.timing.stage_label || workflow.current.label || job.status
+  - manager: job.next_step.stage_label || job.status
+  - printer: assignment.production_stage_label || assignment.status
+The card also rendered the backend's seven-stage workflow (Quote/Artwork/
+Payment/Production/Finishing/QC/Delivery) instead of the five canonical stages.
+References were chosen independently too (job.code, job.job_reference,
+assignment.assignment_reference).
+Files: app/shared/job-view.ts (new), app/shared/vocabulary.ts,
+app/shared/job-card.ts, app/pages/app/buyer/orders/[slug].vue,
+app/pages/app/manager/jobs/[slug].vue,
+app/pages/app/printer/jobs/[slug].vue,
+app/pages/app/buyer/index.vue, app/pages/app/manager/jobs/index.vue,
+app/pages/app/printer/index.vue.
+Fix: buildJobView() is now the one read model for every job surface. It:
+  - uses the card's canonical stage (never an internal status);
+  - folds the seven backend workflow stages into the five law stages;
+  - uses the card code first, then the row/reference fallback;
+  - reads the server owner, with the buyer's production owner shown as the
+    printer role when the authoritative substage says the printer is working;
+  - returns "Completed", "Delivered", "Cancelled" or "Under review" before
+    a stage label, so closed jobs never expose an internal status.
+All three desks and their list rows call the helper. The buyer no longer sees
+"Waiting on your manager" while production is running on the printer.
+Tests: tests/job-view.test.ts
+  - all three viewers get Production + QR-20261204-0051;
+  - buyer production ownership is the printer, not the manager;
+  - completed jobs have no current stage and show Completed;
+  - the card code always wins over a row fallback.
+
+BUG-019 (display side) - earnings must match settlement
+Cause: the manager card labelled gross margin as the manager's margin and then
+dumped the raw settlement object below it. The actual settlement payout was not
+the number shown as earnings.
+Files: app/shared/job-view.ts, app/pages/app/manager/jobs/[slug].vue,
+app/components/workbench/JobWorkspaceResources.vue,
+app/shared/types/index.ts.
+Fix: managerEarnings() reads settlement first (then pricing/canonical only as
+older-payload fallbacks) and never derives a payout. The manager card now shows:
+  Client total, Production cost, Gross margin, Printy fee, Your payout.
+"Your payout" is manager_payout from the settlement API (fallback broker_payout).
+The same words are used in the black in-card workspace, so the visible number
+matches the settlement response.
+Tests: tests/job-view.test.ts
+  - settlement manager_payout 137 wins over a conflicting pricing value;
+  - gross margin 228 and Printy fee 91 remain separate.
+Screenshot: manager before shows "Gross margin 228" only; after shows
+"Gross margin 228 / Printy fee 91 / Your payout 137".
+
+BUG-017 / BUG-031 / BUG-040 - tracking
+Cause: track.vue always called the public managed-job endpoint and always asked
+for a phone number, even for a signed-in buyer. It trusted the backend's
+current_stage even when the job was completed, so a completed job rendered
+"Quote accepted: Current" and "On track".
+Files: app/pages/track.vue, app/shared/job-view.ts.
+Fix:
+  - signed-in users call the authenticated /track/<code>/ endpoint; no email or
+    phone field is rendered;
+  - signed-out users still provide the job number plus the phone on the job and
+    use the public endpoint;
+  - the page pre-fills a code from ?code= and auto-loads it for signed-in users;
+  - buildTrackView() treats completed as terminal: status Completed, stage
+    Completed, no current stage, and all five stages marked Done.
+Tests: tests/job-view.test.ts
+  - signed-in lookup is authenticated and has no contact challenge;
+  - signed-out lookup sends the phone;
+  - completed tracking never renders a current quote-accepted stage.
+Screenshots: before shows the phone form and "quote_accepted / Current / On
+track"; after shows no phone field and "Completed" with every stage Done.
+
+BUG-008 / BUG-037 / BUG-038 - desk navigation, breadcrumbs, side nav, code
+Cause: the shell showed the last URL segment (the numeric id) as the trail,
+carried no side navigation, hid the find-a-job box on mobile and each page had
+to provide its own back link. A hard refresh could also redirect the document
+to sign-in before the client refresh token had run.
+Files: app/components/layout/WorkspaceShell.vue,
+app/shared/breadcrumbs.ts (reused), app/middleware/proto-role.ts,
+app/pages/app/buyer/orders/[slug].vue,
+app/pages/app/manager/jobs/[slug].vue,
+app/pages/app/printer/jobs/[slug].vue.
+Fix:
+  - every desk now renders one breadcrumb trail: desk / section / job code;
+  - desktop has a side navigation; mobile keeps the same links in the top rail;
+  - the find-a-job box is visible at every width, including mobile;
+  - detail pages set the leaf to the one job code;
+  - each job detail card ends with a Job code footer; list cards already render
+    the same code in their footer.
+  - proto-role no longer redirects an SSR document to /sign-in when access or
+    refresh cookies exist; the browser gets to refresh first, so a hard refresh
+    keeps /app/... on the buyer/printer desk.
+Verification: tests/job-view.test.ts covers the trail; the Playwright run reloads
+the buyer page at 390px and logs "buyer hard refresh keeps desk true".
+Screenshot: before buyer trail is "Buyer desk / 51"; after is
+"Buyer desk / Orders / QR-20261204-0051".
+
+ONE CARD PER JOB
+Files: app/pages/app/buyer/index.vue, app/pages/app/manager/jobs/index.vue,
+app/pages/app/printer/index.vue, three job detail pages.
+Fix: buyer rows are de-duplicated by code and a quote request is dropped once it
+has a managed job; manager and printer rows are de-duplicated by the shared code.
+Each role has one job detail card with the black next-step panel inside it. No
+page renders a second job summary card.
+Screenshot: all three after images show one Job card plus the black next-step
+panel inside that card.
+
+MOBILE 390px
+The Playwright pass sets 390x844 on buyer, manager, printer and track, checks
+documentElement.scrollWidth and body.scrollWidth against clientWidth, and logs
+OK for all four. Long job codes and owner names use min-w-0/break-all/truncate;
+the shell and page columns are min-w-0. No horizontal overflow was found.
+
+TESTS AND BUILD
+- npm test: 4 files / 34 tests passed (qa-frontend-tests.log).
+- npx nuxt typecheck: exit 0, no errors (qa-typecheck.log).
+- npm run build: exit 0 (qa-build.log).
+- Playwright screenshots run against mocked API responses:
+  qa-artifacts/frontend-consistency/before/
+  qa-artifacts/frontend-consistency/after/
+  Desktop: buyer, manager, printer, completed track.
+  Mobile: buyer, manager, printer, completed track at 390px.
+  Extra: after/buyer-job-after-hard-refresh.png.
+  The mock harness is qa-artifacts/frontend-consistency/qa-screenshots.mjs;
+  it is not part of the app runtime.
+
+NO DESIGN TOKEN CHANGES
+No CSS token, colour, type or spacing token was changed. The work reuses the
+existing card, owner chip, status pill and timeline components.

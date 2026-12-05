@@ -11,6 +11,7 @@ import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import type { JobAssignment } from '~/shared/types'
+import { buildJobView } from '~/shared/job-view'
 
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -18,7 +19,16 @@ useHead({ title: 'Jobs' })
 const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
 
-const items = computed(() => printerJobs.items)
+const items = computed(() => {
+  // One job is one card even if an old assignment row survives a reassignment.
+  const seen = new Set<string>()
+  return printerJobs.items.filter((item) => {
+    const key = buildJobView({ assignment: item as unknown as Record<string, unknown>, viewer: 'printer' }).code || `assignment-${item.id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+})
 const needs = computed(() => items.value.filter(item => String(item.status) !== 'completed' && item.printer_action?.kind && item.printer_action.kind !== 'none'))
 const inProduction = computed(() => items.value.filter(item => ['accepted', 'in_production', 'printing', 'finishing', 'ready'].includes(String(item.status).toLowerCase())))
 const dispatched = computed(() => items.value.filter(item => ['dispatched', 'delivered'].includes(String(item.status).toLowerCase())))
@@ -45,16 +55,20 @@ const groups = computed(() => [
   { name: 'Completed', items: completed.value },
 ])
 
+function viewOf(item: JobAssignment) {
+  return buildJobView({ assignment: item as unknown as Record<string, unknown>, viewer: 'printer' })
+}
+
 function late(item: JobAssignment): boolean {
-  return Boolean(item.timing?.is_late)
+  return viewOf(item).late
 }
 
 function code(item: JobAssignment): string {
-  return item.code || item.managed_reference || item.assignment_reference
+  return viewOf(item).code
 }
 
 function dueLabel(item: JobAssignment): string {
-  const due = item.timing?.due_date || item.due_at
+  const due = viewOf(item).dueAt
   if (!due) return 'Due date pending'
   const date = new Date(due)
   return Number.isNaN(date.getTime()) ? 'Due date pending' : `Due ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
@@ -112,10 +126,10 @@ onMounted(async () => {
             :title="item.title || 'Print job'"
             :code="code(item)"
             :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
-            :sub-state="item.production_stage_label || item.status"
-            :pill-kind="String(item.status).toLowerCase() === 'completed' ? 'gray' : late(item) ? 'red' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'amber' : 'role'"
-            :pill-icon="String(item.status).toLowerCase() === 'completed' ? 'check' : late(item) ? 'warn' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'clock' : 'gauge'"
-            :pill-label="late(item) ? 'Running late' : (item.printer_action?.label || item.production_stage_label || item.status)"
+            :sub-state="viewOf(item).statusLabel"
+            :pill-kind="viewOf(item).completed ? 'gray' : late(item) ? 'red' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'amber' : 'role'"
+            :pill-icon="viewOf(item).completed ? 'check' : late(item) ? 'warn' : item.printer_action?.kind && item.printer_action.kind !== 'none' ? 'clock' : 'gauge'"
+            :pill-label="viewOf(item).statusLabel"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
             :needs-action="Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none' && String(item.status) !== 'completed')"

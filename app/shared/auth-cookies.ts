@@ -16,6 +16,8 @@
  *    new pair, the browser is left holding a dead token.
  */
 
+import { setCookie as setResponseCookie } from 'h3'
+
 export type AuthCookieName = 'printy_access_token' | 'printy_refresh_token' | 'printy_remember_me' | 'printy_active_role'
 
 export interface AuthCookieBackend {
@@ -97,6 +99,20 @@ function serverBackend(): AuthCookieBackend | null {
     // Read the header straight off the request event: runWithContext() can
     // return a Promise on the server, so it is not usable for a sync read.
     ssrContext[SSR_BACKEND_KEY] = createRequestCookieBackend(requestCookieHeader(ssrContext.event), (name, value, maxAge) => {
+      const event = ssrContext.event as { node?: { res?: unknown } } | undefined
+      if (event?.node?.res) {
+        // Write synchronously. `useCookie` queues the header through the Nuxt
+        // context and a failed refresh inside a late SSR call could finish
+        // after the response was already flushed, leaving the browser with the
+        // old (blacklisted) refresh token. `setCookie` writes the header now.
+        setResponseCookie(event as never, name, value ?? '', {
+          path: '/',
+          sameSite: 'lax',
+          maxAge: value === null ? 0 : maxAge,
+        })
+        return
+      }
+      // Fallback for an event without a Node response object.
       // Fire-and-forget: useCookie() only queues the Set-Cookie for the response.
       void Promise.resolve(nuxtApp.runWithContext(() => {
         // useCookie on the server queues a Set-Cookie for the response.

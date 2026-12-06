@@ -63,6 +63,7 @@ const jwt = {
   refreshCalls: 0,
   meCalls: 0,
   failRefreshWith: 0,
+  onRefresh: null as null | (() => void),
   issue(role: Role) {
     const n = ++this.counter
     const pair = { access: `access-${role}-${n}`, refresh: `refresh-${role}-${n}` }
@@ -77,6 +78,7 @@ const jwt = {
     this.refreshCalls = 0
     this.meCalls = 0
     this.failRefreshWith = 0
+    this.onRefresh = null
   },
 }
 
@@ -95,6 +97,9 @@ apiMock.mockImplementation(async (url: string, options?: { body?: { refresh?: st
   if (url === '/auth/token/refresh/') {
     jwt.refreshCalls += 1
     if (jwt.failRefreshWith) throw httpError(jwt.failRefreshWith, 'Upstream unavailable')
+    const hook = jwt.onRefresh
+    jwt.onRefresh = null
+    if (hook) hook()
     const presented = options?.body?.refresh ?? ''
     const role = jwt.refresh.get(presented)
     if (!role) throw httpError(401, 'Token is blacklisted')
@@ -225,6 +230,22 @@ describe('session boot edge cases', () => {
     expect(auth.isAuthenticated).toBe(false)
     expect(jwt.refreshCalls).toBe(1)
     expect(browserCookie('printy_refresh_token') || null).toBeNull() // happy-dom keeps 'name=' after Max-Age=0
+  })
+
+  it('adopts the rotated pair when another tab refreshed first', async () => {
+    const old = expiredSession('buyer')
+    jwt.refresh.delete(old.refresh) // this tab presents a token another tab already used
+    const replacement = jwt.issue('buyer')
+    jwt.onRefresh = () => {
+      setBrowserCookie('printy_access_token', replacement.access)
+      setBrowserCookie('printy_refresh_token', replacement.refresh)
+    }
+    const auth = useAuthStore()
+
+    await auth.refreshSession()
+
+    expect(browserCookie('printy_access_token')).toBe(replacement.access)
+    expect(browserCookie('printy_refresh_token')).toBe(replacement.refresh)
   })
 
   it('keeps the tokens when the API is unreachable, so a later attempt can recover', async () => {

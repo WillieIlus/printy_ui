@@ -14,6 +14,10 @@ function cookieOptions(rememberMe: boolean) {
   }
 }
 
+function wait(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
 // Cookie I/O works during SSR too (request Cookie header in, Set-Cookie out);
 // the old document.cookie-only helper returned null on the server, which
 // logged users out on every hard refresh with an expired access token
@@ -250,7 +254,7 @@ export const useAuthStore = defineStore('auth', {
 
       // 2) No refresh token: nothing to retry with.
       if (!getRawCookie(this, 'printy_refresh_token')) {
-        if (meError && isAuthFailure(meError)) this.clearSession()
+        if (meError && isAuthFailure(meError) && import.meta.client) this.clearSession()
         return signedOut()
       }
 
@@ -258,7 +262,10 @@ export const useAuthStore = defineStore('auth', {
       try {
         await this.refreshSession()
       } catch (error) {
-        if (isAuthFailure(error)) this.clearSession()
+        // On the server, never delete the browser's cookies from one failed
+        // request. Another tab or parallel SSR request may already have
+        // rotated them; the client boot will retry with the new pair.
+        if (isAuthFailure(error) && import.meta.client) this.clearSession()
         return signedOut()
       }
 
@@ -266,7 +273,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         return await this.fetchMe({ skipAuthRefresh: true })
       } catch (error) {
-        if (isAuthFailure(error)) this.clearSession()
+        if (isAuthFailure(error) && import.meta.client) this.clearSession()
         return signedOut()
       }
     },
@@ -371,11 +378,27 @@ export const useAuthStore = defineStore('auth', {
           throw new Error('No refresh token found.')
         }
         const { publicApi } = apiOf(this)
-        const result = await publicApi<AuthTokens>(API.auth.refresh, {
-          method: 'POST',
-          body: { refresh },
-          auth: false,
-        })
+        let result: AuthTokens
+        try {
+          result = await publicApi<AuthTokens>(API.auth.refresh, {
+            method: 'POST',
+            body: { refresh },
+            auth: false,
+          })
+        } catch (error) {
+          // Refresh tokens rotate and the old one is blacklisted. If another
+          // tab (or another SSR request) rotated first, the shared cookie now
+          // holds the new pair. Adopt it instead of signing the user out.
+          for (const delay of [30, 120, 300]) {
+            await wait(delay)
+            const latestRefresh = getRawCookie(this, 'printy_refresh_token')
+            const latestAccess = getRawCookie(this, 'printy_access_token')
+            if (latestRefresh && latestRefresh !== refresh && latestAccess) {
+              return { access: latestAccess, refresh: latestRefresh }
+            }
+          }
+          throw error
+        }
         setTokens(this, { access: result.access, refresh: result.refresh || refresh }, getRememberMe(this))
         return result
       })().finally(() => {

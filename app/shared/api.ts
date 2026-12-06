@@ -358,9 +358,15 @@ const auth = await withContext(() => useAuthStore())
         }, nextToken, withContext)
       } catch {
         const wasAuthenticated = Boolean(auth.user)
-        auth.clearSession()
-        if (import.meta.client && wasAuthenticated) {
-          await withContext(() => navigateTo('/sign-in'))
+        // A failed refresh on the server is not proof that the browser's
+        // refresh token is dead: a parallel request may have rotated it. Let
+        // the browser decide on its next boot instead of emitting Set-Cookie
+        // deletions that sign the user out everywhere.
+        if (import.meta.client) {
+          auth.clearSession()
+          if (wasAuthenticated) {
+            await withContext(() => navigateTo('/sign-in'))
+          }
         }
         throw createError({
           statusCode: 401,

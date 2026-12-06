@@ -21,6 +21,7 @@ const email = ref('')
 const phone = ref('')
 const password = ref('')
 const showPassword = ref(false)
+const rememberMe = ref(true)
 const error = ref('')
 const busy = ref(false)
 
@@ -59,8 +60,8 @@ async function submit() {
   error.value = ''
   busy.value = true
   try {
-    if (mode.value === 'phone') await auth.signInWithPhone(phone.value.trim(), password.value)
-    else await auth.signIn(email.value.trim(), password.value)
+    if (mode.value === 'phone') await auth.signInWithPhone(phone.value.trim(), password.value, rememberMe.value)
+    else await auth.signIn(email.value.trim(), password.value, rememberMe.value)
     // Printer applicants who confirmed their email come back here without a
     // ?redirect= — send them straight to shop setup until their shop exists.
     const fallback = (!redirect.value && peekSignupRole() === 'printer' && auth.dashboardRole !== 'production')
@@ -121,6 +122,11 @@ async function submit() {
               @click="showPassword = !showPassword"
             >{{ showPassword ? 'Hide' : 'Show' }}</button>
           </span>
+        </label>
+
+        <label class="flex items-center gap-2 text-sm">
+          <input v-model="rememberMe" type="checkbox">
+          Keep me signed in on this device
         </label>
 
         <UiAlert v-if="error">{{ error }}</UiAlert>

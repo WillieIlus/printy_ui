@@ -75,6 +75,12 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
     await filterTo(wrapper, 'Needs you')
     expect(wrapper.text()).toContain('Accepted · pay to start')
   })
+
+  it('does not offer a buyer-to-printer shop switch in the buyer dashboard', async () => {
+    const wrapper = await mountDesk()
+    expect(wrapper.text()).not.toContain('Run a print shop?')
+    expect(wrapper.text()).not.toContain('Open my shop')
+  })
 })
 
 describe('server error text is human (BUG-029)', () => {

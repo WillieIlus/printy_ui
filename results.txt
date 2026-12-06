@@ -1067,3 +1067,20 @@ VERIFICATION
 NOTE for the live desk: a manager still needs Profile verification and
 "accepting new jobs"; public opt-in is only needed for the public homepage
 cards, not for auto-routed work.
+
+==============================================================================
+FOLLOW-UP - signup CTA and buyer/printer switch
+Branch: fix/remaining-qa-work
+
+- The public header (default layout) now shows a Sign up button beside Sign in
+  for signed-out visitors, so /sign-up is reachable without first opening the
+  sign-in page.
+- The buyer dashboard no longer offers the "Run a print shop? / Open my shop"
+  CTA. The implementation is kept behind SHOW_BUYER_SHOP_CTA=false so it can
+  be restored when the buyer->printer switch is approved.
+- Regression: tests/quote-ui-fixes.test.ts asserts the buyer dashboard does not
+  render "Run a print shop?" or "Open my shop".
+
+VERIFICATION
+- UI suite: 33 files / 368 tests passed.
+- Typecheck: exit 0. Build: exit 0.

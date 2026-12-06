@@ -39,7 +39,9 @@ interface OrderRow {
 const clientJobs = useClientJobsStore()
 const calculator = useCalculatorStore()
 const shop = useShopStore()
-// Only offer the "open a print shop" card after we know the account has none.
+/* Hidden until buyer-to-printer switching is approved. Keep the implementation
+ * here so the card can be restored by flipping this flag. */
+const SHOW_BUYER_SHOP_CTA = false
 const shopsLoaded = ref(false)
 const query = ref('')
 const filter = ref<Filter>('All')
@@ -203,7 +205,10 @@ async function load() {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([load(), shop.fetchShops()])
+  await load()
+  if (SHOW_BUYER_SHOP_CTA) {
+    await shop.fetchShops()
+  }
   shopsLoaded.value = true
 })
 </script>
@@ -217,7 +222,7 @@ onMounted(async () => {
     </div>
     <p class="mt-2 text-sm text-ink-2">Review your quotations and follow your orders in one place.</p>
 
-    <div v-if="shopsLoaded && !shop.hasShop" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-mint p-4">
+    <div v-if="SHOW_BUYER_SHOP_CTA && shopsLoaded && !shop.hasShop" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-mint p-4">
       <div>
         <p class="font-bold">Run a print shop?</p>
         <p class="text-sm text-ink-2">Open your shop, set your prices in one screen, and get found by managers — about two minutes.</p>

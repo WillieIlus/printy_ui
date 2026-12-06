@@ -1004,3 +1004,66 @@ VERIFICATION
 Screenshots from the arena Part B run are in qa/screenshots/batch3 and
 qa/screenshots/batch5. They cover production, QC, handover, completion,
 payouts and the Part A landing/auth/static pages at 1440 and 390.
+
+==============================================================================
+FOLLOW-UP - session persistence, buyer quote receipt, manager request routing
+Branch: fix/remaining-qa-work (from main 3b7cf94)
+
+1. SESSION STILL ENDED AFTER THE BROWSER SESSION
+Cause: the sign-in page never passed rememberMe, so every login stored the
+tokens as session-only cookies even though the store already supported a
+30-day cookie. The backend refresh token also expired after 14 days, shorter
+than the cookie it was paired with.
+Fix:
+  - sign-in now has "Keep me signed in on this device" (checked by default) and
+    passes it for email and phone login;
+  - REFRESH_TOKEN_DAYS is 30, matching the 30-day cookie;
+  - refreshSession() adopts a rotated cookie pair when another tab or a
+    parallel request refreshed first, instead of signing the user out;
+  - a failed refresh during SSR no longer deletes the browser cookies; the
+    client may still hold a valid rotated pair;
+  - SSR auth cookie writes now go through h3 setCookie synchronously, so a
+    late refresh cannot lose its Set-Cookie after the response is flushed.
+Files: app/pages/sign-in.vue, app/stores/auth.ts, app/shared/api.ts,
+app/shared/auth-cookies.ts, config/settings.py (api).
+Tests: tests/auth-boot.test.ts adds the rotated-pair recovery regression.
+UI suite: 33 files / 367 tests. Typecheck and build pass.
+
+2. BUYERS DID NOT SEE MANAGER-CREATED QUOTES
+Cause: /api/calculator/buyer-quotes/ selected only created_by=user or
+assigned_manager=user. A quote a manager creates on behalf of a client has
+created_by=manager and on_behalf_of=client, so it never reached the buyer's
+"My quotes" feed.
+Fix: the buyer feed now selects created_by=user OR on_behalf_of=user. The
+assigned_manager arm was also removed so a hybrid manager cannot see other
+clients' requests through the buyer feed.
+Files: api/workflow_views.py.
+Tests: api/test_receiving_flow_regressions.py
+  test_buyer_on_behalf_of_sees_the_quote_in_the_buyer_feed.
+
+3. MANAGERS DID NOT RECEIVE REQUESTS WHEN BUYERS LET PRINTY ASSIGN
+Cause: printy_auto was hard-wired to the Printy house account in both send
+views, so every "Let Printy assign" request went to the system manager. The
+UI copy promises an available verified manager.
+Fix: printy_auto now selects a real eligible manager first:
+  - verified, active, not suspended, accepting jobs, below capacity, able to
+    handle the product;
+  - least recently used first (last quote request/job assignment), then fewer
+    active jobs, then older account;
+  - the Printy house account is only the fallback when no manager qualifies.
+Files: accounts/services/manager_recommendation.py (auto_assign_manager),
+quotes/services_workflow.py, api/workflow_views.py.
+Tests: api/test_receiving_flow_regressions.py
+  test_let_printy_assign_routes_to_a_real_manager,
+  test_manager_appears_in_the_buyer_manager_picker,
+  test_manager_receives_the_request_the_buyer_sent_to_them,
+  test_buyer_receives_the_quote_the_manager_sent.
+
+VERIFICATION
+- UI suite: 33 files / 367 tests passed.
+- UI typecheck: exit 0. UI build: exit 0.
+- API full suite: 2019 tests, OK (1 skipped), qa-full-suite-receiving.log.
+
+NOTE for the live desk: a manager still needs Profile verification and
+"accepting new jobs"; public opt-in is only needed for the public homepage
+cards, not for auto-routed work.

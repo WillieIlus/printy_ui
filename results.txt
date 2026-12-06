@@ -1084,3 +1084,7 @@ Branch: fix/remaining-qa-work
 VERIFICATION
 - UI suite: 33 files / 368 tests passed.
 - Typecheck: exit 0. Build: exit 0.
+
+Addendum: the public header now has a regression in tests/site-links.test.ts
+asserting both Sign in (/sign-in) and Sign up (/sign-up) links for signed-out
+visitors. UI suite is now 33 files / 369 tests.

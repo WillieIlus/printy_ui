@@ -46,6 +46,14 @@ describe('public links', () => {
     expect(link!.attributes('href')).toBe('/#how-it-works')
   })
 
+  it('the public header offers both sign in and sign up to signed-out visitors', async () => {
+    const DefaultLayout = (await import('~/layouts/default.vue')).default
+    const wrapper = await mountSuspended(DefaultLayout, { slots: { default: '<div />' } })
+    const links = wrapper.findAll('a')
+    expect(links.find(link => link.text() === 'Sign in')?.attributes('href')).toBe('/sign-in')
+    expect(links.find(link => link.text() === 'Sign up')?.attributes('href')).toBe('/sign-up')
+  })
+
   it('every footer link lands on a real page', async () => {
     const wrapper = await mountSuspended(SiteFooter)
     const hrefs = wrapper.findAll('a').map(anchor => anchor.attributes('href') ?? '')

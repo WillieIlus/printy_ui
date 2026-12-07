@@ -295,7 +295,12 @@ function chooseShop(shop: ManagerPricingShop) {
 }
 
 async function prepareQuote() {
-  if (!id.value || !selectedShopId.value || !manager.shopOptions?.pricing_snapshot || preparing.value) return
+  if (!id.value) return
+  if (!selectedShopId.value || !manager.shopOptions?.pricing_snapshot) {
+    actionError.value = 'Choose a printer and calculate the price before preparing the quote.'
+    return
+  }
+  if (preparing.value) return
   const key = calcKey.value
   preparing.value = true
   actionError.value = ''
@@ -352,7 +357,14 @@ async function sendQuote() {
       : ''
     revising.value = false
     preparedFor.value = ''
-    await Promise.all([manager.fetchQuote(id.value), manager.fetchQuotes()])
+    try {
+      await Promise.all([manager.fetchQuote(id.value), manager.fetchQuotes()])
+    } catch {
+      // The send already succeeded. A list refresh failure must not turn the
+      // success message into a false "could not send" error.
+    }
+  } catch (error) {
+    actionError.value = getApiErrorMessage(error, "We couldn't send the quote. Try again.")
   } finally {
     sending.value = false
   }
@@ -621,6 +633,8 @@ onMounted(async () => {
             <DesignButton v-if="canDecline && !revising" tone="ghost" size="sm" @click="showDecline = !showDecline">Decline request</DesignButton>
           </div>
           <p v-if="!sendGate.allowed && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendGate.reason }}</p>
+          <p v-if="actionError" role="alert" class="mt-2 rounded-xl border border-red/30 bg-red-soft px-3 py-2 text-sm font-semibold text-red" data-testid="send-feedback">{{ actionError }}</p>
+          <p v-else-if="sentNote" role="status" class="mt-2 rounded-xl border border-delivered/30 bg-delivered-soft px-3 py-2 text-sm font-semibold text-delivered" data-testid="send-feedback">{{ sentNote }}</p>
           <div v-if="showDecline" class="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-paper-2 p-3">
             <input v-model="declineReason" placeholder="Reason for declining" class="h-10 rounded-lg border border-line bg-card px-3 text-sm outline-none focus:border-role">
             <div><DesignButton tone="danger" size="sm" :disabled="declining || !declineReason.trim()" @click="declineQuote">{{ declining ? 'Declining…' : 'Confirm decline' }}</DesignButton></div>

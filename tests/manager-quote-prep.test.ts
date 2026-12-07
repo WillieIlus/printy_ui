@@ -166,6 +166,35 @@ describe('send to client (item 7, BUG-021 UI side)', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('This quote was already sent. Nothing was sent twice.')
   })
+
+  it('shows a failed send next to the send button, not far above it', async () => {
+    const { wrapper, manager } = await mountWith(unsentRow)
+    ;(manager.sendToClient as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+      manager.error = 'Prepare and price the quote before sending it to the client.'
+      return null
+    })
+    await wrapper.find('[data-testid="prepare-quote"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="send-quote"]').trigger('click')
+    await flushPromises()
+
+    const feedback = wrapper.find('[data-testid="send-feedback"]')
+    expect(feedback.exists()).toBe(true)
+    expect(feedback.text()).toContain('Prepare and price the quote before sending it to the client.')
+  })
+
+  it('keeps the success message when the post-send refresh fails', async () => {
+    const { wrapper, manager } = await mountWith(unsentRow)
+    await wrapper.find('[data-testid="prepare-quote"]').trigger('click')
+    await flushPromises()
+    ;(manager.fetchQuote as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('network'))
+    await wrapper.find('[data-testid="send-quote"]').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Quote sent to the client.')
+    expect(wrapper.text()).not.toContain("We couldn't send the quote")
+  })
 })
 
 describe('locked sent quote and revise (item 7)', () => {

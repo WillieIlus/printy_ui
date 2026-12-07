@@ -1118,3 +1118,12 @@ Tests:
 VERIFICATION
 - UI suite: 33 files / 371 tests passed. Typecheck/build exit 0.
 - API full suite: 2020 tests, OK (1 skipped).
+
+==============================================================================
+FOLLOW-UP - buyer request when no manager is available
+Branch: fix/remaining-qa-work
+
+- The buyer confirmation now says when the request is queued with Printy because
+  no real manager is free: "Your request is queued and we will match one within
+  about 30 minutes. You'll be notified when that happens."
+- The normal manager/price line is hidden in that state.

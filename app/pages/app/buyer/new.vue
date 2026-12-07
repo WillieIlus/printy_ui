@@ -25,7 +25,7 @@ const artwork = ref<File | null>(null)
 const withManager = ref(false)
 const error = ref('')
 const busy = ref(false)
-const created = ref<{ code: string; id: number | null; manager: string } | null>(null)
+const created = ref<{ code: string; id: number | null; manager: string; waitingManager: boolean } | null>(null)
 const pendingManager = computed(() => store.pendingManagerSelection())
 
 const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && !store.quantityError && delivery.value.trim().length > 0 && !busy.value)
@@ -105,10 +105,12 @@ async function submit() {
       artworkWithManager: withManager.value && !artworkRef,
     })
     const first = Array.isArray(result.quoteRequests) ? result.quoteRequests[0] ?? null : null
+    const assigned = first?.assigned_manager ?? null
     created.value = {
       code: first?.code || first?.request_reference || 'Quote requested',
       id: first?.id ?? null,
-      manager: manager.value?.display_name || first?.assigned_manager?.display_name || 'Your manager',
+      manager: manager.value?.display_name || assigned?.display_name || 'Your manager',
+      waitingManager: Boolean(assigned?.is_printy_fallback),
     }
   } catch (caught) {
     error.value = getApiErrorMessage(caught, 'We could not send your quote request. Try again.')
@@ -145,7 +147,10 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
 
     <UiCard v-if="created">
       <h2 class="text-xl font-bold">Quotation requested.</h2>
-      <p class="my-3 text-sm text-ink-2">{{ created.manager }} will send one clear price for your review.</p>
+      <p v-if="created.waitingManager" class="my-3 rounded-xl bg-mint p-3 text-sm">
+        No manager is free right now. Your request is queued and we will match one within about 30 minutes. You'll be notified when that happens.
+      </p>
+      <p v-else class="my-3 text-sm text-ink-2">{{ created.manager }} will send one clear price for your review.</p>
       <p class="text-sm font-bold tabular-nums">{{ created.code }}</p>
       <div class="mt-4 flex flex-wrap gap-2">
         <UiButton v-if="created.id" :to="`/app/buyer/orders/${created.id}?type=request`">Open this quote</UiButton>

@@ -1088,3 +1088,33 @@ VERIFICATION
 Addendum: the public header now has a regression in tests/site-links.test.ts
 asserting both Sign in (/sign-in) and Sign up (/sign-up) links for signed-out
 visitors. UI suite is now 33 files / 369 tests.
+
+==============================================================================
+FOLLOW-UP - manager send feedback and client quote delivery
+Branch: fix/remaining-qa-work
+
+The quote 52 send attempts on the live API returned 400 because the request had
+NO prepared Quote row. The backend response was correct but the page rendered
+the error alert near the top of a long page, so the manager saw "nothing
+happened". The client could not receive a quote that was never prepared.
+
+Fix:
+- Send failures now render directly beside the Send to client button
+  (data-testid="send-feedback"), not only near the top of the page.
+- sendQuote now catches unexpected exceptions and shows the server message.
+- A post-send refresh failure no longer turns a successful send into a false
+  "could not send" error.
+- Preparing without a printer/pricing snapshot now says what is missing.
+- The backend no longer uses the vague "production base quote" wording. It
+  returns code QUOTE_NOT_PREPARED and "Prepare and price the quote before
+  sending it to the client."
+
+Tests:
+- UI: tests/manager-quote-prep.test.ts covers inline send failure and a
+  successful send whose refresh fails.
+- API: api/test_partner_quote_send_to_client.py covers the clear 400 before
+  the quote is prepared.
+
+VERIFICATION
+- UI suite: 33 files / 371 tests passed. Typecheck/build exit 0.
+- API full suite: 2020 tests, OK (1 skipped).

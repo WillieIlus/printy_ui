@@ -37,6 +37,16 @@ describe('manager invite helpers', () => {
     expect(text).toContain('https://printy.ke/join/manager')
   })
 
+  it('leads with "We give you clients", never "bring your own"', async () => {
+    expect(MANAGER_SHARE_MESSAGE).toContain('We give you clients')
+    expect(MANAGER_SHARE_MESSAGE.toLowerCase()).not.toContain('bring')
+
+    const Join = (await import('~/pages/join/manager.vue')).default
+    const page = await mountSuspended(Join, { route: '/join/manager' })
+    expect(page.text()).toContain('We give you clients.')
+    expect(page.text()).not.toContain('Bring your own clients')
+  })
+
   it('accepts a real email and rejects junk', () => {
     expect(isValidEmail('amina@example.com')).toBe(true)
     expect(isValidEmail(' amina+print@example.co.ke ')).toBe(true)

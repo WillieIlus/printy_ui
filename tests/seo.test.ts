@@ -68,8 +68,8 @@ describe('page head', () => {
   })
 
   it('the manager invite uses its own preview image', () => {
-    const head = pageSeoHead({ title: 'Become a Printy manager', image: '/branding/social/printy-manager-invite.png' }, '/join/manager', SITE)
-    expect(head.meta).toContainEqual({ property: 'og:image', content: 'https://printy.ke/branding/social/printy-manager-invite.png' })
+    const head = pageSeoHead({ title: 'Become a Printy manager', image: '/branding/social/printy-manager-invite-v2.png' }, '/join/manager', SITE)
+    expect(head.meta).toContainEqual({ property: 'og:image', content: 'https://printy.ke/branding/social/printy-manager-invite-v2.png' })
     expect(head.meta).toContainEqual({ property: 'og:image:width', content: '1200' })
     expect(head.meta).toContainEqual({ property: 'og:image:height', content: '630' })
   })

@@ -14,7 +14,7 @@ definePageMeta({ layout: 'default' })
 
 usePageSeo({
   title: 'Become a Printy manager',
-  description: 'Bring in print jobs, quote clients, coordinate production and get paid. Join Printy free with your email.',
+  description: 'We give you clients. Send one clear quote, coordinate production and get paid. Join Printy free with your email.',
   image: BRAND_ASSETS.managerInvitePreview,
 })
 
@@ -32,7 +32,7 @@ function continueWithEmail() {
 
 const steps = [
   { icon: Inbox, title: 'Join with email', body: 'Create a free account and confirm your email. No card, no app.' },
-  { icon: Send, title: 'Quote the job', body: 'Buyers and your own clients come to you. You send one clear price.' },
+  { icon: Send, title: 'Quote the job', body: 'We send buyers and clients to you. You send one clear price.' },
   { icon: Users, title: 'Run production', body: 'Dispatch to a verified print shop and keep the job moving.' },
   { icon: Wallet, title: 'Get paid', body: 'Payment sits in escrow until delivery, then settles to you.' },
 ] as const
@@ -40,7 +40,7 @@ const steps = [
 const perks = [
   { icon: BadgeCheck, title: 'Verified print shops', body: 'You assign production to printers whose prices and quality have been checked.' },
   { icon: ShieldCheck, title: 'Escrow on every order', body: 'The buyer pays up front and Printy holds it. Your work is not unpaid work.' },
-  { icon: Users, title: 'Bring your own clients', body: 'Add clients by phone or WhatsApp - they can follow a job even without an email.' },
+  { icon: Users, title: 'Clients come to you', body: 'We send print jobs your way. Add clients by phone or WhatsApp too - they can follow a job even without an email.' },
 ] as const
 </script>
 
@@ -52,7 +52,7 @@ const perks = [
           <BadgeCheck class="h-4 w-4" aria-hidden="true" /> For print managers
         </span>
         <h1 class="mt-5 text-balance text-[clamp(38px,5.6vw,60px)] font-bold leading-[1.02] tracking-[-0.03em]">
-          Bring in print jobs.
+          We give you clients.
           <span class="text-role">Send one clear quote.</span>
           Get paid.
         </h1>

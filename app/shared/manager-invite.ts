@@ -11,7 +11,7 @@ export const MANAGER_JOIN_PATH = '/join/manager'
 
 /** Short, human message that accompanies the link when it is forwarded. */
 export const MANAGER_SHARE_MESSAGE =
-  'Printy is onboarding print managers. Bring in print jobs, send one clear quote, coordinate production and get paid. Sign up free with your email:'
+  'Printy is onboarding print managers. We give you clients. You send one clear quote, coordinate production and get paid. Sign up free with your email:'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

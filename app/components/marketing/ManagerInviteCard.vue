@@ -77,7 +77,7 @@ async function share() {
 
       <p class="relative mt-8 text-[11px] font-bold uppercase tracking-[0.18em] text-paper/55">Printy managers</p>
       <p class="relative mt-1 text-3xl font-bold leading-[1.04] tracking-tight sm:text-[2rem]">
-        Turn print jobs<br>into income.
+        We give you clients.<br>You send the quote.
       </p>
       <p class="relative mt-3 max-w-xs text-sm leading-relaxed text-paper/70">
         Quote, coordinate production, get paid. Free to join with your email.

@@ -1,13 +1,19 @@
+import { PUBLIC_SEO_ROUTES } from '../../app/shared/seo'
+
 interface SeoRoute {
   loc: string
-  lastmod: string
+  changefreq: string
+  priority: number
 }
 
-export default defineEventHandler(async (): Promise<SeoRoute[]> => {
-  const today = new Date().toISOString().slice(0, 10)
-
-  return [
-    { loc: '/', lastmod: today },
-    { loc: '/about', lastmod: today },
-  ]
+/**
+ * Machine-readable view of the same list /sitemap.xml is built from.
+ * Kept for tooling that wants the routes without parsing XML.
+ */
+export default defineEventHandler((): SeoRoute[] => {
+  return PUBLIC_SEO_ROUTES.map(route => ({
+    loc: route.path,
+    changefreq: route.changefreq,
+    priority: route.priority,
+  }))
 })

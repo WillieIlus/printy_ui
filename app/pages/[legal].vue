@@ -18,9 +18,15 @@ if (!['terms', 'privacy', 'help', 'legal'].includes(kind.value)) {
 }
 
 const title = computed(() => kind.value === 'terms' ? 'Terms of service' : kind.value === 'privacy' ? 'Privacy notice' : kind.value === 'legal' ? 'Legal and help' : 'Help')
+const description = computed(() => {
+  if (kind.value === 'terms') return 'The rules for buying print, managing jobs and producing print on Printy.'
+  if (kind.value === 'privacy') return 'What personal data Printy keeps, why, and the rights you have.'
+  if (kind.value === 'help') return 'Answers about quotes, payment, escrow, speeds and tracking on Printy.'
+  return 'Printy legal pages: terms of service, privacy notice and help.'
+})
 const sections = computed<LegalSection[]>(() => kind.value === 'privacy' ? PRIVACY_SECTIONS : kind.value === 'terms' ? TERMS_SECTIONS : [])
 
-useHead({ title })
+usePageSeo({ title, description })
 
 function blocks(section: LegalSection): LegalBlock[] {
   return section.blocks

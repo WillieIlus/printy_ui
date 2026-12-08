@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import { getRouteRules } from '#app'
 
 // Public routes prerendered in nuxt.config.ts routeRules.
-const PRERENDERED = ['/', '/track', '/terms', '/privacy', '/help', '/auth/forgot-password', '/auth/reset-password', '/auth/confirm-email', '/auth/change-password']
+const PRERENDERED = ['/', '/track', '/terms', '/privacy', '/help', '/join/manager', '/auth/forgot-password', '/auth/reset-password', '/auth/confirm-email', '/auth/change-password']
 
 function payloadPath(route: string) {
   return route === '/' ? '/_payload.json' : `${route}/_payload.json`

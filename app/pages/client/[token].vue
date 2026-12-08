@@ -21,7 +21,11 @@ import type {
 import { formatKSh } from '~/utils/money'
 
 definePageMeta({ layout: false })
-useHead({ title: 'Your job' })
+usePageSeo({
+  title: 'Your job',
+  description: 'View your Printy job, approve artwork and pay securely.',
+  noindex: true,
+})
 
 const route = useRoute()
 const { publicApi } = useApi()

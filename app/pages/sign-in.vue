@@ -10,7 +10,7 @@ import { peekSignupRole } from '~/shared/signup'
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
-useHead({ title: 'Sign In' })
+usePageSeo({ title: 'Sign In', description: 'Sign in to your Printy account.', noindex: true })
 
 type Mode = 'email' | 'phone'
 

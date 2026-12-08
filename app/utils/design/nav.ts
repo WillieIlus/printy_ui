@@ -165,7 +165,7 @@ export const HOW_IT_WORKS_HREF = '/#how-it-works'
 
 export const DESIGN_MARKETING_NAV: DesignNavItem[] = [
   { label: 'How it works', href: HOW_IT_WORKS_HREF },
-  { label: 'For managers', href: '/sign-up?role=manager' },
+  { label: 'For managers', href: '/join/manager' },
   { label: 'For print shops', href: '/sign-up?role=printer' },
   { label: 'Track a job', href: '/track' },
 ]

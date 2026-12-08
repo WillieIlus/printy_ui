@@ -14,7 +14,10 @@ import { useAuthStore } from '~/stores/auth'
 import { useCalculatorStore } from '~/stores/calculator'
 
 definePageMeta({ layout: 'default', middleware: 'buyer-entry' })
-useHead({ title: "Where's my job? Never call again." })
+usePageSeo({
+  title: "Where's my job? Never call again.",
+  description: 'Estimate your print job, compare live prices from verified print managers, pay securely and follow every stage from artwork to delivery on Printy.',
+})
 
 const stages = [
   { name: 'Quote', desc: 'You describe the job. Your manager sends one clear price.', role: 'Manager' },

@@ -17,7 +17,11 @@ import {
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
-useHead({ title: 'Sign Up' })
+usePageSeo({
+  title: 'Sign Up',
+  description: 'Create a Printy account as a buyer, print manager or print shop.',
+  noindex: true,
+})
 
 type SignupRole = SignUpRole
 
@@ -29,9 +33,12 @@ const requestedRole = typeof route.query.role === 'string' ? route.query.role : 
 const startsAtDetails = requestedRole === 'printer' || requestedRole === 'manager'
 const step = ref<1 | 2 | 3>(startsAtDetails ? 2 : 1)
 const role = ref<SignupRole>(startsAtDetails ? (requestedRole as SignupRole) : 'buyer')
+// The manager invite link (/join/manager) hands over the email already typed,
+// so the form opens with one less field to fill.
+const requestedEmail = typeof route.query.email === 'string' ? route.query.email : ''
 const name = ref('')
 const organisation = ref('')
-const email = ref('')
+const email = ref(requestedEmail)
 const phone = ref('')
 const password = ref('')
 const agree = ref(false)
@@ -164,6 +171,9 @@ onBeforeUnmount(() => {
         <p v-if="role === 'printer'" class="mt-2 rounded-xl bg-mint p-3 text-sm">
           Nice — right after this you'll open your shop and set your prices. About two minutes total.
         </p>
+        <p v-else-if="role === 'manager'" class="mt-2 rounded-xl bg-mint p-3 text-sm">
+          Manager sign-up: your name, email and a password. We'll send one activation link to your inbox.
+        </p>
         <form class="mt-4 space-y-3" @submit.prevent="submit">
           <AuthField label="What should we call you?" :error="fieldErrors.name">
             <input v-model="name" :class="authInputClass" autocomplete="name" placeholder="Amina" autofocus @input="fieldErrors.name = ''">
@@ -174,7 +184,7 @@ onBeforeUnmount(() => {
           <AuthField label="Email" helper="You'll tap a link here to confirm — check for typos" :error="fieldErrors.email">
             <input v-model="email" type="email" :class="authInputClass" autocomplete="email" placeholder="you@example.com" @input="fieldErrors.email = ''">
           </AuthField>
-          <AuthField label="Phone (optional)" helper="So managers can reach you" :error="fieldErrors.phone">
+          <AuthField v-if="role !== 'manager'" label="Phone (optional)" helper="So managers can reach you" :error="fieldErrors.phone">
             <input v-model="phone" type="tel" :class="authInputClass" autocomplete="tel" placeholder="07XX XXX XXX" @input="fieldErrors.phone = ''">
           </AuthField>
           <AuthField label="Password" :helper="passwordHint" :error="fieldErrors.password">

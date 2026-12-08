@@ -9,7 +9,11 @@ import { buildTrackView, trackingLookup } from '~/shared/job-view'
 import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: 'default' })
-useHead({ title: 'Track a job' })
+usePageSeo({
+  title: 'Track a job',
+  description: 'Follow a Printy job by job code: stages, timestamps and who has the next action.',
+  noindex: true,
+})
 
 const route = useRoute()
 const auth = useAuthStore()

@@ -46,6 +46,8 @@ export const BRAND_ASSETS = {
   wordmarkPng: '/branding/png/printy-wordmark.png',
   /** 1200x630 Open Graph / Twitter card. */
   socialPreview: '/branding/social/printy-social-preview.png',
+  /** 1200x630 Open Graph card for the manager recruitment link (/join/manager). */
+  managerInvitePreview: '/branding/social/printy-manager-invite.png',
 } as const
 
 export type BrandAsset = keyof typeof BRAND_ASSETS

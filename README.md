@@ -87,6 +87,7 @@ API base.
 | `/` | Marketing homepage and public calculator entry. |
 | `/about`, `/contact`, `/how-it-works` | Marketing and support pages. |
 | `/for-managers`, `/for-shops` | Role-specific landing pages. |
+| `/join/manager` | Manager recruitment link: email-first sign-up plus the shareable invite card. |
 | `/legal` | Terms and privacy. |
 | `/track`, `/track/[token]` | Signed-out or token-based job tracking. |
 | `/client/[token]` | Phone-first client link: view quote/job, OTP, artwork, acknowledge, pay. |

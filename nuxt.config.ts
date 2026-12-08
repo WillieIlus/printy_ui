@@ -67,20 +67,9 @@ export default defineNuxtConfig({
         { property: 'og:site_name', content: 'Printy' },
         { property: 'og:type', content: 'website' },
         { property: 'og:locale', content: 'en_KE' },
-        { property: 'og:title', content: 'Printy' },
-        {
-          property: 'og:description',
-          content: 'Estimate, quote, pay, and track print jobs through Printy.',
-        },
-        { property: 'og:url', content: `${siteUrl}/` },
         { property: 'og:image', content: previewImage },
         { property: 'og:image:alt', content: 'Printy' },
         { name: 'twitter:card', content: 'summary_large_image' },
-        { name: 'twitter:title', content: 'Printy' },
-        {
-          name: 'twitter:description',
-          content: 'Estimate, quote, pay, and track print jobs through Printy.',
-        },
         { name: 'twitter:image', content: previewImage },
       ],
       link: [
@@ -96,7 +85,6 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: `/icons/apple-touch-icon-167.png?${brandQuery}`, sizes: '167x167' },
         { rel: 'apple-touch-icon', href: `/icons/apple-touch-icon-152.png?${brandQuery}`, sizes: '152x152' },
         { rel: 'manifest', href: `/manifest.webmanifest?${brandQuery}` },
-        { rel: 'canonical', href: `${siteUrl}/` },
         { rel: 'preconnect', href: apiUrl },
         { rel: 'dns-prefetch', href: apiUrl },
       ],
@@ -180,6 +168,9 @@ export default defineNuxtConfig({
     '/privacy': { prerender: true },
     '/help': { prerender: true },
     '/legal': { prerender: true },
+    // Manager recruitment link: static pitch plus the share card, meant to be
+    // indexed and unfurled by WhatsApp and the other socials.
+    '/join/manager': { prerender: true },
     '/auth/forgot-password': { prerender: true },
     '/auth/reset-password': { prerender: true },
     '/auth/confirm-email': { prerender: true },
@@ -192,6 +183,8 @@ export default defineNuxtConfig({
     '/sign-in': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/sign-up': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/app/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    // One-client token links (phone-first client portal) are private.
+    '/client/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/auth/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     // Development only: same-origin proxy to Django so local requests never
     // cross browser origins (no CORS) and never fall back to a hardcoded

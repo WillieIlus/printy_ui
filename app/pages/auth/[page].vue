@@ -8,7 +8,11 @@ import { useAuthStore } from '~/stores/auth'
 import { currentSearch, readLinkParam } from '~/shared/link-params'
 
 definePageMeta({ layout: 'default' })
-useHead({ title: 'Account' })
+usePageSeo({
+  title: 'Account',
+  description: 'Reset your password or confirm your Printy email.',
+  noindex: true,
+})
 
 const route = useRoute()
 const auth = useAuthStore()

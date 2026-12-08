@@ -40,6 +40,14 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-05-16',
   devtools: { enabled: false },
   modules: ['@pinia/nuxt'],
+  nitro: {
+    prerender: {
+      // The production host serves .output/public as a static site, so Nitro
+      // server routes never run there. Prerender /sitemap.xml at build time so
+      // server/routes/sitemap.xml.get.ts is emitted as a real static file.
+      routes: ['/sitemap.xml'],
+    },
+  },
   css: ['./app/assets/css/aglet.css', './app/assets/css/main.css', './app/assets/css/detail-font.css'],
   ignore: ['_archive/**', 'new-design/**'],
   vite: {

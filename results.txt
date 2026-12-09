@@ -1310,3 +1310,27 @@ STEP 3 PROOF
   same privacy guarantees.
 - Full API suite: 2114 tests, OK (2 skipped).
 - Full UI suite: 414 tests passed; typecheck 0; production build 0.
+
+DEPLOYED
+- API main 26ad59a on the droplet; migrations 0012-0014 applied; gunicorn active.
+- UI main cdd8a8a; live build 3af9c477-ee97-4622-9cb7-fa71572d1935.
+- GET https://api.printy.ke/api/q/<invalid>/ returns the generic JSON 404.
+
+WHERE TO TAP
+1. Sign in as a manager, open /app/manager. Tap "New quote" (top right) and
+   price the job under "02 - Detailed calculator". The panel below the price
+   shows "Printer price (only you see this)", Breakdown and Your margin.
+2. Change "Your margin" (% or KES). "Client price" and "You earn" update from
+   the server preview.
+3. Tap "Send to client", fill Client name, Phone or email and Ready by, then
+   tap "Create quote and send link".
+4. On the success card use "Copy link", "Open WhatsApp" (opens wa.me with the
+   message and link prefilled) and, for an email client, "Send by email".
+   Printy sends the email on its own as well.
+5. Open the /q/<token> link in a private window: you see the manager name with
+   the Verified badge, the spec, the total and the ready-by time - no printer
+   price, markup, breakdown or contact. Tap "Accept and pay securely", sign in
+   or create the account with the same phone/email, then pay with M-Pesa.
+6. The manager confirms the artwork on /app/manager/quotes/<id> ("I already
+   hold the artwork"), then the client's Pay panel unlocks. The quote board at
+   /app/manager/quotes lists the sent calculator quotes with Resend/Edit/View.

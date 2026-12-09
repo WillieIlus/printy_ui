@@ -1398,3 +1398,7 @@ EXACT TAPS (live site, as a manager)
 5. Tap "Create quote and send". On the result use "Open WhatsApp" or "Copy link".
 6. Open Quotes (/app/manager/quotes) to see the sent quote; open Clients (/app/manager/clients) to see the client.
 7. Open the /q link in a private window to see exactly what the client sees.
+
+Deployed: UI main 74f2684 (live build 6645cbe1-e58e-4760-b63f-f233d11afca9);
+API main 48ec8fc on the droplet (gunicorn active, no migrations).
+Live checks: GET /api/q/<invalid>/ -> 404; POST speed-option unauthenticated -> 401.

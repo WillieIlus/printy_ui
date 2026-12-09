@@ -6,6 +6,8 @@ import UiCard from '~/components/UiCard.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
+import ManagerQuoteSendPanel from '~/components/manager/ManagerQuoteSendPanel.vue'
+import DesignChip from '~/components/design/Chip.vue'
 import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
 import { formatKSh } from '~/utils/money'
@@ -30,6 +32,16 @@ const openJobs = computed(() => manager.jobs.filter(job =>
   !['completed', 'delivered', 'cancelled'].includes(String(job.status || '').toLowerCase()),
 ))
 
+const moneyRange = ref<'7d' | '30d' | 'all'>('30d')
+const moneyTotals = computed(() => (manager.moneySummary?.totals ?? {}) as Record<string, string | number>)
+const moneyBySource = computed(() => (manager.moneySummary?.by_source ?? {}) as Record<string, Record<string, string | number>>)
+const moneyCards = computed(() => [
+  { label: 'Released', value: moneyTotals.value.earnings_released },
+  { label: 'Held in escrow', value: moneyTotals.value.earnings_held_in_escrow },
+  { label: 'Fees paid', value: moneyTotals.value.fees_paid },
+])
+watch(moneyRange, range => { void manager.fetchMoneySummary(range) })
+
 const stats = computed(() => [
   { label: 'Waiting quotes', value: String(waiting.value.length), hint: 'Requests to price' },
   { label: 'Jobs in progress', value: String(openJobs.value.length), hint: 'Paid or assigned work' },
@@ -48,6 +60,7 @@ watch(() => calculator.spec, () => {
 }, { deep: true })
 
 onMounted(async () => {
+  void manager.fetchMoneySummary(moneyRange.value)
   await Promise.all([
     manager.fetchQuotes(),
     manager.fetchJobs(),
@@ -83,9 +96,14 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
 
 <template>
   <div>
-    <p class="eyebrow">Manager desk</p>
-    <h1 class="mt-1 text-3xl font-bold">Calculator</h1>
-    <p class="mt-1 text-sm text-ink-2">Price the work, then pick up the requests waiting on you.</p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="eyebrow">Manager desk</p>
+        <h1 class="mt-1 text-3xl font-bold">Calculator</h1>
+        <p class="mt-1 text-sm text-ink-2">Price the work, then pick up the requests waiting on you.</p>
+      </div>
+      <UiButton to="#manager-calculator" data-testid="new-quote-home">New quote</UiButton>
+    </div>
 
     <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <UiCard v-for="stat in stats" :key="stat.label">
@@ -95,9 +113,40 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       </UiCard>
     </div>
 
+    <section aria-label="Earnings" class="mt-6" data-testid="earnings-section">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="eyebrow">Earnings</p>
+        <div class="flex gap-2" role="group" aria-label="Earnings range">
+          <DesignChip :selected="moneyRange === '7d'" @click="moneyRange = '7d'">7 days</DesignChip>
+          <DesignChip :selected="moneyRange === '30d'" @click="moneyRange = '30d'">30 days</DesignChip>
+          <DesignChip :selected="moneyRange === 'all'" @click="moneyRange = 'all'">All time</DesignChip>
+        </div>
+      </div>
+      <div v-if="manager.moneySummaryLoading && !manager.moneySummary" class="mt-3 grid gap-3 sm:grid-cols-3" data-testid="earnings-loading">
+        <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
+      </div>
+      <div v-else-if="manager.moneySummaryError" class="mt-3 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red" role="alert" data-testid="earnings-error">
+        <p>{{ manager.moneySummaryError }}</p>
+        <UiButton class="mt-2" @click="manager.fetchMoneySummary(moneyRange)">Try again</UiButton>
+      </div>
+      <template v-else>
+        <div class="mt-3 grid gap-3 sm:grid-cols-3">
+          <UiCard v-for="card in moneyCards" :key="card.label">
+            <p class="eyebrow">{{ card.label }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : '—' }}</p>
+          </UiCard>
+        </div>
+        <p v-if="!Number(moneyTotals.job_count)" class="mt-3 text-sm text-ink-2" data-testid="earnings-empty">No earnings in this period yet.</p>
+        <p v-else class="mt-3 text-sm text-ink-2" data-testid="earnings-split">
+          Own clients: {{ moneyBySource.own_client?.job_count ?? 0 }} job(s) ·
+          Printy-sourced: {{ moneyBySource.printy_sourced?.job_count ?? 0 }} job(s) · Test jobs excluded
+        </p>
+      </template>
+    </section>
+
     <!-- Batch 4 item 6: grid-cols-1 + min-w-0 so long content cannot widen the page at 390 px. -->
     <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div class="min-w-0">
+      <div class="min-w-0 scroll-mt-24" id="manager-calculator">
         <p class="eyebrow">02 · Detailed calculator</p>
         <UiCard class="dot-grid mt-3">
           <div v-if="!calculator.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
@@ -107,6 +156,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             <CalculatorFields />
             <div class="mt-6"><PricePanel /></div>
             <div class="mt-6"><SpeedOptions /></div>
+            <ManagerQuoteSendPanel />
           </template>
           <div class="mt-6 flex flex-wrap items-center gap-3">
             <UiButton to="/app/manager/quotes">Open the quote board <ArrowRight class="h-4 w-4" aria-hidden="true" /></UiButton>
@@ -146,7 +196,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             <span class="flex items-start justify-between gap-3">
               <span class="min-w-0">
                 <span class="block truncate font-semibold">{{ jobTitle(job) }}</span>
-                <span class="block text-xs text-ink-2">{{ job.client_name || 'Client' }}</span>
+                <span class="block text-xs text-ink-2">{{ job.client_name || 'Client' }}<span v-if="job.is_test_job"> · Test</span></span>
               </span>
               <span class="shrink-0 text-xs tabular-nums text-ink-2">{{ jobAmount(job) }}</span>
             </span>

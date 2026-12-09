@@ -1415,6 +1415,7 @@ export interface ManagerJobRow extends ServerListMeta {
   assigned_shop_id?: number | null
   assigned_shop_name?: string
   payout_hold?: boolean
+  is_test_job?: boolean
   is_late?: boolean
   lateness_minutes?: number
   dispatched_at?: string | null

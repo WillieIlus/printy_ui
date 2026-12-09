@@ -23,6 +23,8 @@ export const API = {
   },
   jobs: {
     publicManagedTrack: (token: string) => `/public/managed-jobs/track/${token}/`,
+    /* Public quote page (/q/[token]) — contact-free projection by share token. */
+    quoteToken: (token: string) => `/q/${encodeURIComponent(token)}/`,
     /* Law 10.1/7.7 — the single track page, resolved by job code. */
     track: (code: string) => `/track/${encodeURIComponent(code)}/`,
   },
@@ -190,6 +192,18 @@ export const API = {
     declineQuote: (id: number | string) => `/dashboard/partner/quotes/${id}/decline/`,
     attachClient: (id: number | string) => `/dashboard/partner/quotes/${id}/attach-client/`,
     create: '/partner/quotes/create/',
+    /* Manager calculator quotes (law 45-48): price -> add client -> send. */
+    calculatorQuotes: '/manager-quotes/',
+    calculatorQuote: (id: number | string) => `/manager-quotes/${id}/`,
+    calculatorQuoteSend: (id: number | string) => `/manager-quotes/${id}/send/`,
+    calculatorQuoteResend: (id: number | string) => `/manager-quotes/${id}/resend/`,
+    calculatorQuoteRevise: (id: number | string) => `/manager-quotes/${id}/revise/`,
+    calculatorQuoteAccept: (token: string) => `/q/${encodeURIComponent(token)}/accept/`,
+    /* Manager money (law 49-51): own numbers only. */
+    moneySummary: '/manager-money/summary/',
+    moneyPreview: '/manager-money/preview/',
+    moneyJob: (id: number | string) => `/manager-money/jobs/${id}/`,
+    moneyQuote: (id: number | string) => `/manager-money/quotes/${id}/`,
     quotePreview: '/partner/quotes/preview/',
     productionMatches: '/partner/production-matches/',
     marketRates: '/dashboard/partner/market-rates/',

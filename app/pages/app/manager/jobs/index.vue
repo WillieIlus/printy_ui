@@ -10,6 +10,7 @@ import { formatKSh } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
 import { jobDisplayTitle, orderBySection, type SpecSummaryLike } from '~/shared/job-progress'
 import { jobStatusView } from '~/shared/job-status'
+import { jobPayoutChip } from '~/shared/manager-quote'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
@@ -65,8 +66,17 @@ function rowTitle(job: ManagerJobRow): string {
 function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
   if (groupOf(job) === 'completed') return { kind: 'gray', icon: 'check' }
   if (late(job)) return { kind: 'red', icon: 'warn' }
+  const payout = jobPayoutChip(job)
+  if (payout) return payout
   if (needsAction(job)) return { kind: 'amber', icon: 'clock' }
   return { kind: 'role', icon: 'gauge' }
+}
+
+function pillLabel(job: ManagerJobRow): string {
+  if (late(job) && groupOf(job) !== 'completed') {
+    return `Running late · ${jobStatusView('manager', job).ownerLabel}`
+  }
+  return jobPayoutChip(job)?.label ?? jobStatusView('manager', job).ownerLabel
 }
 
 function dueLabel(job: ManagerJobRow): string {
@@ -77,8 +87,15 @@ function dueLabel(job: ManagerJobRow): string {
 }
 
 function amount(job: ManagerJobRow): string {
-  const total = job.pricing?.client_total
-  return typeof total === 'string' && total ? formatKSh(total) : '—'
+  const total = Number(job.pricing?.client_total)
+  const base = Number.isFinite(total) && total ? formatKSh(total) : '—'
+  const production = Number(job.pricing?.production_cost)
+  const fee = Number(job.pricing?.printy_fee ?? 0)
+  if (Number.isFinite(total) && total && Number.isFinite(production) && production) {
+    const earnings = total - production - (Number.isFinite(fee) ? fee : 0)
+    return `${base} · You earn ${formatKSh(earnings)}`
+  }
+  return base
 }
 
 const searched = computed(() => {
@@ -139,11 +156,11 @@ onMounted(() => { manager.fetchJobs() })
             :href="`/app/manager/jobs/${job.id}`"
             :title="rowTitle(job)"
             :code="jobStatusView('manager', job).code"
-            :counterpart="`Client ${job.client_name || '—'}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
+            :counterpart="`Client ${job.client_name || '—'}${job.is_test_job ? ' · Test' : ''}${job.assigned_shop_name ? ` · ${job.assigned_shop_name}` : ''}`"
             :sub-state="jobStatusView('manager', job).label"
             :pill-kind="pillFor(job).kind"
             :pill-icon="pillFor(job).icon"
-            :pill-label="late(job) && groupOf(job) !== 'completed' ? `Running late · ${jobStatusView('manager', job).ownerLabel}` : jobStatusView('manager', job).ownerLabel"
+            :pill-label="pillLabel(job)"
             :due-label="dueLabel(job)"
             :amount="amount(job)"
             :needs-action="needsAction(job)"

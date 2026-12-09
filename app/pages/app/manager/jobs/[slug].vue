@@ -90,6 +90,28 @@ async function loadEarnings(jobId: number) {
   }
 }
 
+// Law 49-51: manager-only money breakdown from the stored split.
+const moneyPayload = ref<Record<string, string | number | boolean | null> | null>(null)
+const PAYOUT_LABELS: Record<string, string> = {
+  quoted: 'Quoted',
+  awaiting_payment: 'Awaiting payment',
+  held_in_escrow: 'Held in escrow',
+  released: 'Released',
+  refunded: 'Refunded',
+  cancelled: 'Cancelled',
+}
+async function loadMoney(jobId: number) {
+  try {
+    moneyPayload.value = await api<Record<string, string | number | boolean | null>>(API.partner.moneyJob(jobId))
+  } catch {
+    moneyPayload.value = null
+  }
+}
+function moneyText(key: string): string {
+  const value = moneyPayload.value?.[key]
+  return value === null || value === undefined || value === '' ? '' : String(value)
+}
+
 function readPrice(key: string): string {
   const pricing = job.value?.pricing
   if (!pricing) return ''
@@ -123,7 +145,7 @@ async function load() {
   try {
     const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
     card.value = envelope && Array.isArray(envelope.jobs) ? envelope : null
-    await Promise.all([manager.fetchJob(id.value), loadEarnings(id.value)])
+    await Promise.all([manager.fetchJob(id.value), loadEarnings(id.value), loadMoney(id.value)])
     if (!manager.productionShops.length) await manager.fetchProductionShops()
     if (manager.productionShops.length) selectedShop.value = manager.productionShops[0]?.id ?? null
     if (!card.value && !job.value) actionError.value = "We couldn't load this job card."
@@ -327,6 +349,12 @@ onMounted(load)
             <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
             <p v-if="earnings" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your earnings</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.value) }}</span></p>
             <p v-if="earnings?.printyFee" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.printyFee) }}</span></p>
+            <template v-if="moneyPayload">
+              <p v-if="moneyText('printer_price')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printer price</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('printer_price')) }}</span></p>
+              <p v-if="moneyText('markup')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your markup</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('markup')) }}</span></p>
+              <p v-if="moneyText('printy_fee') || moneyPayload.fee_waived === true" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee{{ moneyPayload.fee_waived ? ' (waived)' : '' }}</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('printy_fee') || '0') }}</span></p>
+              <p v-if="moneyText('payout_status')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payout status</span><span class="font-semibold">{{ PAYOUT_LABELS[moneyText('payout_status')] || moneyText('payout_status') }}</span></p>
+            </template>
             <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ fullyCompleted ? 'Paid · released on completion' : job?.payment_confirmed ? 'Paid · held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>
           </div>
         </section>

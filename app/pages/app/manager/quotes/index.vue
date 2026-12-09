@@ -2,13 +2,16 @@
 import { humanProductLabel } from '~/shared/calculator-config'
 import { computed, onMounted, ref } from 'vue'
 import { Search } from 'lucide-vue-next'
+import DesignButton from '~/components/design/Button.vue'
+import DesignCard from '~/components/design/Card.vue'
 import DesignChip from '~/components/design/Chip.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
+import DesignStatusPill from '~/components/design/StatusPill.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh } from '~/utils/money'
-import { quoteBoardGroup } from '~/shared/manager-quote'
+import { calculatorQuoteChip, quoteBoardGroup } from '~/shared/manager-quote'
 import type { ManagerQuoteRow } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
@@ -20,6 +23,55 @@ type Filter = (typeof FILTERS)[number]
 const manager = useManagerStore()
 const query = ref('')
 const filter = ref<Filter>('All')
+
+interface CalcQuoteRow {
+  id: number
+  status: string
+  client_name?: string
+  client_price?: string | number
+  printer_price?: string | number
+  printy_fee?: string | number
+  quote_request_id?: number | null
+  ready_by?: string | null
+  spec_snapshot?: Record<string, unknown>
+}
+const calcRows = computed(() => manager.calculatorQuotes as unknown as CalcQuoteRow[])
+const resendingId = ref<number | null>(null)
+const rowNotes = ref<Record<number, string>>({})
+
+function calcEarnings(row: CalcQuoteRow): string {
+  const client = Number(row.client_price)
+  const printer = Number(row.printer_price)
+  const fee = Number(row.printy_fee ?? 0)
+  if (!Number.isFinite(client) || !Number.isFinite(printer) || !client || !printer) return ''
+  return ` · You earn ${formatKSh(client - printer - (Number.isFinite(fee) ? fee : 0))}`
+}
+
+function calcTitle(row: CalcQuoteRow): string {
+  const spec = row.spec_snapshot ?? {}
+  const product = humanProductLabel(String(spec.product_type ?? 'Print job'))
+  const quantity = spec.quantity ? `${Number(spec.quantity).toLocaleString('en-KE')} pcs` : ''
+  return quantity ? `${quantity} ${product}` : product
+}
+
+async function resendCalc(row: CalcQuoteRow) {
+  if (resendingId.value) return
+  resendingId.value = row.id
+  rowNotes.value = { ...rowNotes.value, [row.id]: '' }
+  try {
+    await manager.resendCalculatorQuote(row.id)
+    rowNotes.value = { ...rowNotes.value, [row.id]: 'Sent again.' }
+  } catch {
+    rowNotes.value = { ...rowNotes.value, [row.id]: 'Could not resend. Try again.' }
+  } finally {
+    resendingId.value = null
+  }
+}
+
+async function editCalc(row: CalcQuoteRow) {
+  manager.editingCalculatorQuote = row as unknown as Record<string, unknown>
+  await navigateTo('/app/manager#manager-calculator')
+}
 
 function groupOf(row: ManagerQuoteRow): 'unresponded' | 'sent' | 'replied' | 'done' {
   return quoteBoardGroup(row)
@@ -69,13 +121,18 @@ function dueLabel(row: ManagerQuoteRow): string {
   return Number.isNaN(date.getTime()) ? 'Updated' : `Updated ${date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`
 }
 
-onMounted(() => { manager.fetchQuotes() })
+onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes() })
 </script>
 
 <template>
   <div>
-    <DesignSectionLabel>Manager desk</DesignSectionLabel>
-    <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Quotes</h1>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <DesignSectionLabel>Manager desk</DesignSectionLabel>
+        <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">Quotes</h1>
+      </div>
+      <DesignButton tone="primary" href="/app/manager#manager-calculator" data-testid="new-quote-quotes">New quote</DesignButton>
+    </div>
 
     <div class="mt-6 flex items-center gap-2 rounded-xl border border-line bg-card px-3 focus-within:border-role">
       <Search class="h-4 w-4 text-ink-3" aria-hidden="true" />
@@ -85,6 +142,38 @@ onMounted(() => { manager.fetchQuotes() })
     <div class="mt-4 flex gap-2 overflow-x-auto pb-1">
       <DesignChip v-for="option in FILTERS" :key="option" :selected="filter === option" @click="filter = option">{{ option }}</DesignChip>
     </div>
+
+    <section aria-label="Calculator quotes" class="mt-6">
+      <DesignSectionLabel>Sent from calculator · {{ calcRows.length }}</DesignSectionLabel>
+      <div v-if="manager.calculatorQuotesLoading && !calcRows.length" class="mt-3 flex flex-col gap-3" data-testid="calc-loading">
+        <div v-for="i in 2" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
+      </div>
+      <div v-else-if="manager.calculatorQuotesError" class="mt-3 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red" role="alert" data-testid="calc-error">
+        <p>{{ manager.calculatorQuotesError }}</p>
+        <DesignButton tone="outline" size="sm" class="mt-2" @click="manager.fetchCalculatorQuotes()">Try again</DesignButton>
+      </div>
+      <DesignEmptyNote v-else-if="!calcRows.length" class="mt-3">No calculator quotes yet. Use New quote to price and send one.</DesignEmptyNote>
+      <div v-else class="mt-3 flex flex-col gap-3">
+        <DesignCard v-for="row in calcRows" :key="row.id" class="p-4" data-testid="calc-quote-row">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold">{{ calcTitle(row) }}</p>
+              <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> · Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
+            </div>
+            <div class="flex flex-col items-end gap-1">
+              <DesignStatusPill :kind="calculatorQuoteChip(row.status).kind" :icon="calculatorQuoteChip(row.status).icon">{{ calculatorQuoteChip(row.status).label }}</DesignStatusPill>
+              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKSh(row.client_price) : '—' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
+            </div>
+          </div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <DesignButton v-if="row.quote_request_id" :href="`/app/manager/quotes/${row.quote_request_id}`" tone="outline" size="sm">View</DesignButton>
+            <DesignButton v-if="['sent', 'viewed'].includes(row.status)" tone="outline" size="sm" :disabled="resendingId === row.id" data-testid="calc-resend" @click="resendCalc(row)">{{ resendingId === row.id ? 'Resending…' : 'Resend' }}</DesignButton>
+            <DesignButton v-if="['sent', 'viewed', 'expired'].includes(row.status)" tone="primary" size="sm" data-testid="calc-edit" @click="editCalc(row)">Edit</DesignButton>
+          </div>
+          <p v-if="rowNotes[row.id]" class="mt-2 text-xs font-semibold text-ink-2" role="status">{{ rowNotes[row.id] }}</p>
+        </DesignCard>
+      </div>
+    </section>
 
     <p v-if="manager.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ manager.error }}</p>
     <div v-if="manager.loading && !manager.quotes.length" class="mt-6 flex flex-col gap-3">

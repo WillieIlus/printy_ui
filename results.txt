@@ -1127,3 +1127,186 @@ Branch: fix/remaining-qa-work
   no real manager is free: "Your request is queued and we will match one within
   about 30 minutes. You'll be notified when that happens."
 - The normal manager/price line is hidden in that state.
+
+==============================================================================
+PUBLIC QUOTE PAGE /q/[token] (2026-12-09)
+
+- Backend: GET /api/q/<token>/ (PublicQuoteTokenView) resolves a share token
+  to a contact-free projection: manager name + verified flag, spec items,
+  price, ready-by, expiry, and state ok|expired|updated|accepted|invalid
+  (generic 404). UTM/referrer on arrival are stored first-touch on the
+  QuoteRequest (fill-blank). No-store caching.
+- Frontend: app/pages/q/[token].vue (mobile-first, layout-free) with trust
+  lines, expiry countdown, sign-in/sign-up hand-off via ?redirect=, then the
+  existing accept (responses store) + QuotePayPanel M-Pesa escrow flow;
+  lands on /track/<job_code> after payment. Updated state links to the new
+  version token keeping traffic params.
+- SEO/privacy: usePageSeo noindex generic title (no price/name/token) plus
+  X-Robots-Tag route rule for /q/** in nuxt.config.ts. Sign-up step now
+  preserves ?redirect= into its sign-in link.
+- Tests: api/test_public_quote_token.py (8) states/privacy/UTM; frontend
+  tests/q-quote.test.ts (10) helpers + page states. Full UI suite 36 files /
+  403 tests passed; production build passes. Built page shell is 7,398 bytes
+  with generic title + noindex header/meta - fast on slow mobile.
+
+==============================================================================
+MANAGER CALCULATOR QUOTES: CALCULATE, ADD CLIENT, SEND (2026-12-09)
+
+- Backend: ManagerCalculatorQuote + audit log (quotes, migration 0014).
+  Server prices from the calculator spec (production matching) or an
+  explicit shop/pricing snapshot; printer price, markup (% or fixed),
+  Printy fee and client price are stored separately on the record and on
+  the QuoteFinancialSplit. Fee decision follows law 4-9 (origin client /
+  manager-created client waived, frozen at send). 256-bit token stored
+  SHA-256 hashed; public /api/q/<token>/ returns only manager display
+  name + verified flag, spec, final price, ready-by, status, expiry.
+  7-day expiry (QUOTE_SHARE_EXPIRY_DAYS), versioning (old link answers
+  updated + new token), idempotent acceptance linking the client to the
+  manager (job tagged manager_sourced), daily send cap
+  (MANAGER_QUOTE_DAILY_SEND_LIMIT, 429) and public rate limiting.
+  Email goes through EmailOutbox when an email is given; create/send
+  responses carry link + ready-made WhatsApp share message.
+- Frontend: ManagerQuoteSendPanel on the desk calculator (name, phone or
+  email normalized to Kenyan format, future ready-by picker, note,
+  %/KES markup; success shows "Your price, no Printy fee" when waived,
+  copy-link and WhatsApp buttons; validation/limit/error states).
+  /q page handles calculator-kind acceptance and the paid state.
+- Tests: api/test_manager_calculator_quotes.py (15) leak/maths/expiry/
+  versioning/idempotency/dedupe/wrong-manager/limit; frontend
+  manager-calculator-send + q-quote tests. UI suite 37 files / 412 tests
+  passed, typecheck clean, production build passes.
+
+==============================================================================
+MANAGER DESK CALCULATOR QUOTES UI (2026-12-09)
+
+- Desk home + Quotes tab: clear New quote buttons opening the calculator.
+- Calculator result (manager-only): live production-match printer price
+  with collapsible breakdown, %/KES markup control and live client price;
+  labelled "Your client sees only the final price." Loading/error/empty
+  states; sending stays disabled until a printer prices the job.
+- Send step: name, phone or email (Kenyan-normalized), future ready-by,
+  optional note, and a preview of exactly what the client sees. After
+  sending: Copy link, Open WhatsApp (wa.me prefilled), Send by email
+  (Printy sends via EmailOutbox resend). Success shows "Your price,
+  no Printy fee" when the fee is waived.
+- Quotes tab: Sent-from-calculator section (backend GET /manager-quotes/)
+  with status chips (sent/viewed/accepted/paid/expired/superseded/draft),
+  Resend and Edit (prefills calculator; banner: "This creates a new
+  version") submitting through the revise endpoint. Loading/error/empty
+  states. Existing grouped quote list unchanged.
+- Tests: backend list-isolation test; frontend send-panel + /q tests.
+  UI suite 37 files / 412 tests passed; typecheck clean; build passes.
+
+==============================================================================
+MANAGER DESK EARNINGS UI (2026-12-09)
+
+- Calculator result (manager-only): server money preview
+  (POST /api/manager-money/preview/, single existing fee function)
+  drives printer price, markup, Printy fee (0 shown as "Your own
+  client, no fee" when waived), client price and bold "You earn",
+  updating live with markup/spec/contact; breakdown collapsible and
+  the line "Your client sees only the final price" kept. No fee
+  percentages invented in the UI - every figure comes from the API.
+- Jobs list rows: client price with "You earn" (from API pricing
+  fields), payout chip (awaiting payment / held in escrow / released,
+  from existing statuses), and "Test" marking for sandbox jobs
+  (is_test_job on the row; excluded from earnings totals by default).
+- Desk home Earnings section: Released / Held in escrow / Fees paid
+  cards, 7d/30d/all switcher, own-client vs Printy-sourced split,
+  loading/error/empty states.
+- Tests: backend money preview endpoint test; frontend chip helpers.
+  UI suite 414 tests passed; typecheck clean; build passes. Backend
+  api/ suite 423 passed.
+
+==============================================================================
+MANAGER MONEY: EARNINGS, PAYOUT STATUS, SUMMARY (2026-12-09)
+
+- Phase A (fee rules unchanged): the single fee function is
+  calculate_financial_split (pricing/services/platform_fee_policy.py);
+  amounts live on the stored QuoteFinancialSplit (production_cost,
+  manager_markup, printy_fee, client_total, fee_waived frozen at quote
+  time). Waived (0) only for the client's origin manager; marketplace
+  clients pay the residual fee. No test/sandbox flag existed on jobs -
+  detection now uses workflow-metadata test_job/sandbox markers.
+- Backend: pricing/services/manager_money.py exposes per-quote/per-job
+  printer price, markup, client price, Printy fee and manager earnings
+  (= client - printer - fee, Decimal) plus stored manager_payout, gated
+  to the owning broker-manager only (404 for everyone else). Payout
+  status derived from existing job/payment statuses (quoted, awaiting
+  payment, held in escrow, released, refunded, cancelled).
+  GET /api/manager-money/summary/?range=7d|30d|all&include_test=1:
+  earnings released/held, fees paid (released only), job count, split
+  own-client vs Printy-sourced; test jobs excluded by default.
+- Admin: /admin/jobs/managedjob/money-summary/ per-manager totals
+  (range + include-test filters); QuoteFinancialSplit admin read-only.
+- Frontend: manager job detail Price section shows printer price,
+  markup, Printy fee (incl. waived) and payout status for own jobs.
+- Tests: api/test_manager_money.py (10) maths (own/Printy-sourced,
+  zero markup, refund), statuses, ranges, test exclusion, authz leaks,
+  admin. Full UI suite and typecheck/build green.
+
+
+==============================================================================
+MAIN GOAL: manager sends a calculator quote to their own client - end to end
+Branch: fix/remaining-qa-work
+
+STEP 1 AUDIT (as found before this change)
+1. New quote -> calculator, printer price manager-only ....... DONE (WIP)
+   Frontend: app/pages/app/manager/index.vue ("New quote" -> #manager-calculator,
+   renders CalculatorFields/PricePanel/SpeedOptions/ManagerQuoteSendPanel);
+   app/components/manager/ManagerQuoteSendPanel.vue (printer price + breakdown).
+   Backend: api/manager_money_views.py (ManagerMoneyPreviewView),
+   quotes/manager_calculator_quotes.py (_resolve_shop_and_pricing,
+   _extract_printer_price).
+
+2. Markup -> client price = printer price + markup ........... DONE
+   Frontend: ManagerQuoteSendPanel.vue (percent/KES margin, money breakdown).
+   Backend: api/manager_money_views.py + pricing calculate_financial_split;
+   quotes/manager_calculator_quotes.py create.
+
+3. Send to client with name + phone/email + ready-by ....... DONE
+   Frontend: ManagerQuoteSendPanel.vue send form.
+   Backend: api/manager_quote_views.py (POST /api/manager-quotes/),
+   quotes/manager_calculator_quotes.py create_manager_calculator_quote.
+
+4. Email by Printy + Open WhatsApp + Copy link .............. PARTIAL -> FIXED
+   WhatsApp (wa.me with prefilled message) and Copy link existed.
+   Email only created an EmailOutbox row; nothing sent it, and there is no
+   process_email_outbox timer on the droplet. Fixed: _send_quote_email now
+   auto-sends on commit through _auto_send_email_outbox_entry, so Printy's
+   Brevo SMTP delivers it.
+
+5. Client views anonymously, accepts and pays via escrow .... PARTIAL -> FIXED
+   Public projection and anonymous view worked. Accept worked. But /q/[token]
+   always fetched anonymously, even when signed in, so the server never
+   returned payment_id and the pay panel never rendered. Fixed: the page now
+   loads with the session when authenticated. Verified accept -> manager
+   confirms artwork held -> existing STK push -> M-Pesa callback -> paid.
+
+6. No printer price, markup, breakdown or contact ........... DONE
+   quotes/manager_calculator_quotes.py public_payload; api/views.py
+   PublicQuoteTokenView. Regression tests assert the forbidden keys/values are
+   absent before and after payment.
+
+WHY THE SEND STEP WAS MISSING ON THE LIVE MANAGER SCREEN
+app/components/manager/ManagerQuoteSendPanel.vue and the manager/index.vue
+wiring were untracked/uncommitted; main 628394c did not contain them.
+
+STEP 2 CHANGES (only the two gaps above plus green-suite fixes)
+- quotes/manager_calculator_quotes.py: auto-send the quote email on commit.
+- app/pages/q/[token].vue: authenticated load so the open payment is returned.
+- api/manager_quote_views.py: public throttle now uses TrustedIdentMixin.
+- docs/CANONICAL_MODELS.md: list the three new quote models.
+- tests: api/test_manager_quote_flow_e2e.py; updated tests/q-quote.test.ts.
+
+STEP 3 PROOF
+- api.test_manager_quote_flow_e2e passes and walks points 1-6 in one test:
+  price 1,234 + 50% markup = 617 -> client price 1,851; email really SENT
+  (EmailOutbox SENT + locmem outbox) with the /q link and no printer price;
+  share_message has the WhatsApp link and no contact/printer price; anonymous
+  public view returns manager + Verified, spec, 1,851, ready-by and no private
+  keys; client accepts; signed-in view returns payment_id; manager confirms
+  artwork held; STK push + M-Pesa callback pays; final view is paid with the
+  same privacy guarantees.
+- Full API suite: 2114 tests, OK (2 skipped).
+- Full UI suite: 414 tests passed; typecheck 0; production build 0.

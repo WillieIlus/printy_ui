@@ -63,7 +63,12 @@ function chooseRole(next: SignupRole) {
   step.value = 2
 }
 
-const signInHref = computed(() => signInHrefFor(role.value))
+const requestedRedirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') && !route.query.redirect.startsWith('//')
+  ? route.query.redirect
+  : ''
+const signInHref = computed(() => requestedRedirect
+  ? `/sign-in?redirect=${encodeURIComponent(requestedRedirect)}`
+  : signInHrefFor(role.value))
 const passwordHint = computed(() => {
   if (!password.value) return 'At least 8 characters'
   const missing = 8 - password.value.length

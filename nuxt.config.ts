@@ -193,6 +193,8 @@ export default defineNuxtConfig({
     '/app/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     // One-client token links (phone-first client portal) are private.
     '/client/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    // Public quote links carry a private token + price; never indexed.
+    '/q/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/auth/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     // Development only: same-origin proxy to Django so local requests never
     // cross browser origins (no CORS) and never fall back to a hardcoded

@@ -67,6 +67,13 @@ export const useManagerStore = defineStore('manager', {
     activeJobCanonical: null as CanonicalJobResult | null,
     overridePreview: null as JobOverrideResult | null,
     clients: [] as PartnerClientRow[],
+    calculatorQuotes: [] as Array<Record<string, unknown>>,
+    calculatorQuotesLoading: false,
+    calculatorQuotesError: '' as string,
+    moneySummary: null as Record<string, unknown> | null,
+    moneySummaryLoading: false,
+    moneySummaryError: '' as string,
+    editingCalculatorQuote: null as Record<string, unknown> | null,
     productionShops: [] as PartnerProductionShopRow[],
     loading: false,
     detailLoading: false,
@@ -182,6 +189,85 @@ export const useManagerStore = defineStore('manager', {
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't prepare the quote.")
         return null
+      } finally {
+        this.saving = false
+      }
+    },
+    /** Law 45-48: price in the calculator, add the client, send one quote. */
+    async createCalculatorQuote(body: Record<string, unknown>) {
+      const { api } = useApi()
+      this.saving = true
+      this.error = ''
+      try {
+        const result = await api<Record<string, unknown>>(API.partner.calculatorQuotes, {
+          method: 'POST',
+          body,
+        })
+        trackFunnel(FUNNEL_EVENTS.QUOTE_SENT, { quote_id: Number(result?.id || 0) })
+        return result
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "We couldn't send that quote.")
+        throw error
+      } finally {
+        this.saving = false
+      }
+    },
+    /** Law 45-48: the manager's own calculator quotes, newest first. */
+    async fetchCalculatorQuotes() {
+      const { api } = useApi()
+      this.calculatorQuotesLoading = true
+      this.calculatorQuotesError = ''
+      try {
+        const payload = await api<{ results?: Array<Record<string, unknown>> }>(API.partner.calculatorQuotes)
+        this.calculatorQuotes = normalizeApiList(payload) as Array<Record<string, unknown>>
+        return this.calculatorQuotes
+      } catch (error) {
+        this.calculatorQuotesError = getApiErrorMessage(error, "We couldn't load your calculator quotes.")
+        return []
+      } finally {
+        this.calculatorQuotesLoading = false
+      }
+    },
+    /** Law 49-51: earnings totals for the signed-in manager (range 7d/30d/all). */
+    async fetchMoneySummary(range = '30d') {
+      const { api } = useApi()
+      this.moneySummaryLoading = true
+      this.moneySummaryError = ''
+      try {
+        this.moneySummary = await api<Record<string, unknown>>(API.partner.moneySummary, {
+          query: { range },
+        })
+        return this.moneySummary
+      } catch (error) {
+        this.moneySummaryError = getApiErrorMessage(error, "We couldn't load your earnings.")
+        return null
+      } finally {
+        this.moneySummaryLoading = false
+      }
+    },
+    /** Live calculator money preview (single server fee function). */
+    async fetchMoneyPreview(body: Record<string, unknown>) {
+      const { api } = useApi()
+      return await api<Record<string, unknown>>(API.partner.moneyPreview, { method: 'POST', body })
+    },
+    /** Manager-only printer pricing for a calculator spec (production matches). */
+    async fetchProductionMatches(body: Record<string, unknown>) {
+      const { api } = useApi()
+      return await api<Record<string, unknown>>(API.partner.productionMatches, { method: 'POST', body })
+    },
+    async resendCalculatorQuote(id: number) {
+      const { api } = useApi()
+      return await api<Record<string, unknown>>(API.partner.calculatorQuoteResend(id), { method: 'POST', body: {} })
+    },
+    async reviseCalculatorQuote(id: number, body: Record<string, unknown>) {
+      const { api } = useApi()
+      this.saving = true
+      this.error = ''
+      try {
+        return await api<Record<string, unknown>>(API.partner.calculatorQuoteRevise(id), { method: 'POST', body })
+      } catch (error) {
+        this.error = getApiErrorMessage(error, "We couldn't create the new version.")
+        throw error
       } finally {
         this.saving = false
       }

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
-import { ArrowRight } from 'lucide-vue-next'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import ManagerQuoteSendPanel from '~/components/manager/ManagerQuoteSendPanel.vue'
+import SendToClientSheet from '~/components/manager/SendToClientSheet.vue'
 import DesignChip from '~/components/design/Chip.vue'
 import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -159,7 +159,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             <ManagerQuoteSendPanel />
           </template>
           <div class="mt-6 flex flex-wrap items-center gap-3">
-            <UiButton to="/app/manager/quotes">Open the quote board <ArrowRight class="h-4 w-4" aria-hidden="true" /></UiButton>
+            <SendToClientSheet />
             <span class="text-xs text-ink-2">{{ productLabel }} · {{ spec?.quantity ?? 0 }} pieces</span>
           </div>
         </UiCard>

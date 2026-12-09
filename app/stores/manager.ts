@@ -250,6 +250,11 @@ export const useManagerStore = defineStore('manager', {
       const { api } = useApi()
       return await api<Record<string, unknown>>(API.partner.moneyPreview, { method: 'POST', body })
     },
+    /** Send-to-client sheet: the speed card price, printer cost and ready-by for one speed. */
+    async fetchSpeedOption(body: Record<string, unknown>) {
+      const { api } = useApi()
+      return await api<Record<string, unknown>>(API.partner.calculatorSpeedOption, { method: 'POST', body })
+    },
     /** Manager-only printer pricing for a calculator spec (production matches). */
     async fetchProductionMatches(body: Record<string, unknown>) {
       const { api } = useApi()

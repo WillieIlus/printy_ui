@@ -1334,3 +1334,67 @@ WHERE TO TAP
 6. The manager confirms the artwork on /app/manager/quotes/<id> ("I already
    hold the artwork"), then the client's Pay panel unlocks. The quote board at
    /app/manager/quotes lists the sent calculator quotes with Resend/Edit/View.
+
+
+==============================================================================
+ONE TASK: Manager Desk Calculator - "Open the quote board" -> "Send to your client"
+Branch: main (UI) / fix/remaining-backend-qa (API)
+
+STEP 1 (read-only, before changes)
+- Exact text "Open the quote board" was rendered only in
+  app/pages/app/manager/index.vue (line 162), as
+  <UiButton to="/app/manager/quotes">. The duplicate under pushtogithub/ is a
+  separate copy, not app code. The quote board route itself was left untouched.
+- Reused existing code: ManagerCalculatorQuote + quotes/manager_calculator_quotes.py
+  (hashed token, seven-day expiry, public projection, EmailOutbox auto-send),
+  api/manager_quote_views.py, create_partner_quote + QuoteFinancialSplit,
+  build_speed_options/apply_speed_selection, CalculatorConfigPreviewSerializer +
+  build_public_calculator_preview (the speed-card totals), _resolve_client /
+  create_client_invite / find_account_by_phone, fee_waived_for_pair, and the
+  /q/[token] page.
+
+STEP 2 (built)
+1. Removed the calculator "Open the quote board" button; added primary
+   "Send to your client" in the same place. New bottom sheet on mobile
+   (centered dialog on larger screens): app/components/manager/SendToClientSheet.vue.
+2. Fields: client name (required), client email (required if no phone), client
+   phone (optional, Kenyan-normalized), markup (% or KSh, default 0), ready-by
+   prefilled from the printer's ready time for the chosen speed and editable,
+   optional note.
+3. Live line "Your client pays: KSh X" = selected speed-card price + markup.
+   The panel never shows printer price, markup or manager contact to the client.
+4. Backend: POST /api/manager-quotes/speed-option/ returns the server speed-card
+   price and printer ready-by; POST /api/manager-quotes/ now accepts speed_tier
+   and expected_price. The quote is priced from the speed card, the printer gets
+   its speed-adjusted cost, the split runs through the existing fee function,
+   Printy emails the secure /q link via EmailOutbox, and success shows
+   "Open WhatsApp" (wa.me prefilled) and "Copy link". Manager-added clients are
+   fee-waived (printy_fee 0.00), per law 46/49.
+5. The client appears in the Clients tab and the quote in the Quotes tab.
+
+STEP 3 (proven - browser end-to-end, e2e/manager-send-to-client.mjs)
+Real Chromium against the local API (printy_e2e) and Nuxt dev server:
+- signed in as a verified manager; old button absent; picked Faster (KSh 8,435);
+  tapped "Send to your client"; ready-by prefilled 2026-12-14T12:00;
+  10% markup -> "Your client pays: KSh 9,279";
+- success showed the secure link, the total, the email note, Open WhatsApp and Copy link;
+- EmailOutbox row existed, status sent, body had the link, final price and expiry,
+  and no printer price / markup / fee; the mail backend received it;
+- printer cost 4820.06 + stored markup 4458.94 = client price 9279.00;
+  fee_waived true, printy_fee 0.00;
+- quote visible in Quotes tab with client + total; client visible in Clients tab;
+- anonymous /q link showed only KSh 9,279, "Sanaa Print Desk" + Verified, spec and
+  ready-by, with "Accept and pay securely"; no printer price, markup, fee or contacts.
+Result: 32/32 checks passed.
+
+Suites: UI 424 passed (38 files), typecheck 0, production build 0.
+API full suite: 2125 tests OK (2 skipped). Related API suites: 100 tests OK.
+
+EXACT TAPS (live site, as a manager)
+1. Sign in -> Manager Desk -> Calculator (/app/manager).
+2. Pick a job spec, then tap Faster or Fastest under "Pick how fast".
+3. Tap "Send to your client" (where "Open the quote board" used to be).
+4. Fill Client name, Client email (or Client phone), set Your markup, adjust Ready by, add a note if you want.
+5. Tap "Create quote and send". On the result use "Open WhatsApp" or "Copy link".
+6. Open Quotes (/app/manager/quotes) to see the sent quote; open Clients (/app/manager/clients) to see the client.
+7. Open the /q link in a private window to see exactly what the client sees.

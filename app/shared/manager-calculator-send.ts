@@ -52,3 +52,54 @@ export function whatsappShareUrl(phoneNormalized: string, message: string): stri
   const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/'
   return `${base}?text=${encodeURIComponent(message)}`
 }
+
+/* ── Send-to-your-client sheet: speed price + markup ─────────────────────── */
+
+/**
+ * Markup on the speed card price, in whole KES. A percentage is taken of the
+ * speed price, rounded half up exactly as the server rounds it, so the live
+ * line in the sheet and the saved quote agree.
+ */
+export function sheetMarkupAmount(speedPrice: number, mode: 'percent' | 'fixed', value: number): number {
+  if (!Number.isFinite(speedPrice) || !Number.isFinite(value) || value < 0) return 0
+  if (mode === 'fixed') return Math.round(value)
+  return Math.round(Number(((speedPrice * value) / 100).toFixed(6)))
+}
+
+/** What the client pays: the speed card price plus the markup, in whole KES. */
+export function sheetClientTotal(speedPrice: number, markupAmount: number): number {
+  return Math.round(speedPrice) + Math.round(markupAmount)
+}
+
+export interface SheetDetails {
+  name: string
+  email: string
+  phone: string
+  readyBy: string
+  markupValue: string
+  markupMode: 'percent' | 'fixed'
+}
+
+/** Field errors for the send sheet, keyed by field. Empty when it can be sent. */
+export function validateSheetDetails(details: SheetDetails, now: Date = new Date()): Record<string, string> {
+  const errors: Record<string, string> = {}
+  if (!details.name.trim()) errors.name = 'Enter the client\'s name.'
+  const email = details.email.trim()
+  const phone = details.phone.trim()
+  if (phone && !normalizeKenyanPhone(phone)) {
+    errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.'
+  }
+  if (email && !EMAIL_RE.test(email)) {
+    errors.email = 'That email doesn\'t look right — check for typos.'
+  }
+  if (!phone && !email) {
+    errors.email = 'Enter the client\'s email, or a phone number.'
+  }
+  const readyError = validateReadyBy(details.readyBy, now)
+  if (readyError) errors.readyBy = readyError
+  const markup = Number(details.markupValue || 0)
+  if (!Number.isFinite(markup) || markup < 0) {
+    errors.markup = details.markupMode === 'percent' ? 'Enter your margin as a percentage.' : 'Enter your margin in KSh.'
+  }
+  return errors
+}

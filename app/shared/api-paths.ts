@@ -194,6 +194,7 @@ export const API = {
     create: '/partner/quotes/create/',
     /* Manager calculator quotes (law 45-48): price -> add client -> send. */
     calculatorQuotes: '/manager-quotes/',
+    calculatorSpeedOption: '/manager-quotes/speed-option/',
     calculatorQuote: (id: number | string) => `/manager-quotes/${id}/`,
     calculatorQuoteSend: (id: number | string) => `/manager-quotes/${id}/send/`,
     calculatorQuoteResend: (id: number | string) => `/manager-quotes/${id}/resend/`,

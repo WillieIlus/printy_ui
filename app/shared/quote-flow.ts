@@ -39,9 +39,9 @@ export function artworkFileError(file: { name?: string | null; size?: number | n
   const name = safeTrim(file.name).toLowerCase()
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''
   if (!ext || !(ARTWORK_EXTENSIONS as readonly string[]).includes(ext)) {
-    return `That file type is not supported. Choose a ${ARTWORK_HINT.replace(', up to 50 MB', '')} file.`
+    return "That file type isn't supported. Use PDF, AI, EPS, PNG or JPG."
   }
-  if (Number(file.size) > ARTWORK_MAX_BYTES) return 'File must be 50 MB or less.'
+  if (Number(file.size) > ARTWORK_MAX_BYTES) return 'File is too large. Maximum is 50 MB.'
   return ''
 }
 

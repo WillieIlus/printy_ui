@@ -100,7 +100,7 @@ describe('request form — artwork options (BUG-023, BUG-024)', () => {
     const wrapper = await mountForm()
     await pick(wrapper, '[data-testid="artwork-file"], input[type="file"]', docx())
     await flushPromises()
-    expect(wrapper.text()).toContain('That file type is not supported')
+    expect(wrapper.text()).toContain("That file type isn't supported")
     expect(calls('/calculator/artwork-upload/')).toHaveLength(0)
   })
 
@@ -140,8 +140,8 @@ describe('quote page — artwork step before accepting (BUG-005/023/024)', () =>
     const wrapper = await mountQuote()
     expect(wrapper.find('[data-testid="artwork-status"]').text()).toBe('Artwork needed')
     await pick(wrapper, '[data-testid="quote-artwork-file"]', docx())
-    expect(wrapper.text()).toContain('That file type is not supported')
-    expect(wrapper.find('[data-testid="quote-artwork-upload"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain("That file type isn't supported")
+    expect(wrapper.find('[data-testid="quote-artwork-upload"]').exists()).toBe(false)
   })
 
   it('uploads a PDF to the request', async () => {
@@ -155,7 +155,7 @@ describe('quote page — artwork step before accepting (BUG-005/023/024)', () =>
     const body = (upload[0]![1] as { body: FormData }).body
     expect(body).toBeInstanceOf(FormData)
     expect((body.get('file') as File).name).toBe('cards-front.pdf')
-    expect(wrapper.find('[data-testid="artwork-status"]').text()).toBe('With your manager')
+    expect(wrapper.find('[data-testid="artwork-status"]').text()).toBe('Artwork added')
   })
 
   it('can say the manager already has it', async () => {
@@ -163,6 +163,86 @@ describe('quote page — artwork step before accepting (BUG-005/023/024)', () =>
     await wrapper.find('[data-testid="quote-artwork-claim"]').trigger('click')
     await flushPromises()
     expect(calls('/quote-requests/3/artwork/')[0]![1]).toMatchObject({ method: 'POST', body: { state: 'with_manager' } })
+  })
+
+  it('drop zone: empty state invites drag/browse with the size hint and claim below', async () => {
+    const wrapper = await mountQuote()
+    const zone = wrapper.find('[data-testid="artwork-dropzone"]')
+    expect(zone.exists()).toBe(true)
+    expect(zone.text()).toContain('Drag your artwork here')
+    expect(zone.text()).toContain('or click to browse')
+    expect(zone.text()).toContain('PDF, AI, EPS, PNG or JPG')
+    expect(wrapper.find('[data-testid="quote-artwork-claim"]').exists()).toBe(true)
+    // The native-looking input is hidden; the zone is the control.
+    expect(wrapper.find('[data-testid="quote-artwork-file"]').classes()).toContain('sr-only')
+  })
+
+  it('drop zone: dropping files uses the first and notes the rest', async () => {
+    const wrapper = await mountQuote()
+    const zone = wrapper.find('[data-testid="artwork-dropzone"]')
+    await zone.trigger('drop', { dataTransfer: { files: [pdf(), new File(['x'], 'second.pdf', { type: 'application/pdf' })] } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="artwork-file-name"]').text()).toBe('cards-front.pdf')
+    expect(wrapper.text()).toContain('Only the first file was used.')
+    expect(wrapper.find('[data-testid="quote-artwork-upload"]').exists()).toBe(true)
+  })
+
+  it('drop zone: drag-over changes the copy and window drops cannot open the file', async () => {
+    const wrapper = await mountQuote()
+    const zone = wrapper.find('[data-testid="artwork-dropzone"]')
+    await zone.trigger('dragover')
+    expect(zone.text()).toContain('Drop to upload')
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true })
+    expect(window.dispatchEvent(dropEvent)).toBe(false)
+  })
+
+  it('drop zone: Enter on the zone opens the picker', async () => {
+    const wrapper = await mountQuote()
+    const input = wrapper.find('[data-testid="quote-artwork-file"]').element as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
+    await wrapper.find('[data-testid="artwork-dropzone"]').trigger('keydown', { key: 'Enter' })
+    expect(clickSpy).toHaveBeenCalled()
+  })
+
+  it('too-large file shows the exact size message and keeps the zone', async () => {
+    const wrapper = await mountQuote()
+    const big = new File(['x'], 'huge.pdf', { type: 'application/pdf' })
+    Object.defineProperty(big, 'size', { value: 51 * 1024 * 1024 })
+    await pick(wrapper, '[data-testid="quote-artwork-file"]', big)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="artwork-file-error"]').text()).toBe('File is too large. Maximum is 50 MB.')
+    expect(wrapper.find('[data-testid="artwork-dropzone"]').exists()).toBe(true)
+  })
+
+  it('uploading shows progress and Cancel aborts', async () => {
+    apiMock.mockImplementation(async (url: string, options?: { onUploadProgress?: (p: number) => void; signal?: AbortSignal }) => {
+      if (url === '/quote-requests/3/attachments/') {
+        options?.onUploadProgress?.(40)
+        return await new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+        })
+      }
+      if (url === '/client/requests/3/') return request
+      if (url === '/client/responses/') return inbox
+      return {}
+    })
+    const wrapper = await mountQuote()
+    await pick(wrapper, '[data-testid="quote-artwork-file"]', pdf())
+    await wrapper.find('[data-testid="quote-artwork-upload"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="artwork-progress-wrap"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('40%')
+    await wrapper.find('[data-testid="artwork-cancel"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Upload cancelled.')
+  })
+
+  it('uploaded state shows the file with Replace only before acceptance', async () => {
+    request = buyerRequest({ artwork: artwork('uploaded', BLOCK_AWAITING) })
+    const wrapper = await mountQuote()
+    expect(wrapper.find('[data-testid="artwork-uploaded"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="artwork-status"]').text()).toBe('Artwork added')
+    expect(wrapper.find('[data-testid="artwork-replace-file"]').exists()).toBe(true)
   })
 
   it('explains in plain words when payment waits on the manager', async () => {

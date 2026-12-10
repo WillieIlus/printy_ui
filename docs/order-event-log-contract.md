@@ -2,7 +2,7 @@
 
 ## Repository boundary
 
-This checkout is the Nuxt 4 frontend. The configured production API is a separate Django/DRF service (`NUXT_PUBLIC_API_BASE_URL`, default `https://api.printy.ke`); there are no backend apps, ORM models, migration directory, action views, or backend test suite in this repository. Consequently this frontend change does **not** claim to create durable event records or to implement the API below. The API paths and UI are ready for the matching backend change, but production receipts remain unavailable until that service adds it.
+This checkout is the Nuxt 4 frontend. The configured production API is a separate Django/DRF service (`NUXT_PUBLIC_API_BASE_URL`, default `https://api.printy.ke`); there are no backend apps, ORM models, migration directory, action views, or backend test suite in this repository. The matching backend change now exists in the `printy_api` repository (PR #18): append-only `jobs.OrderEvent` / `jobs.OrderEventReceipt` models, migration `jobs/0011`, the four endpoints below, and hooks on the quote, artwork, payment, production and dispatch actions. Deploy that API with or before this UI so receipts resolve end to end.
 
 ## Persistence and transaction requirements for the API service
 
@@ -50,7 +50,7 @@ Event response shape expected by `app/shared/order-events.ts`:
 }
 ```
 
-## Required service-side tests before enabling the UI
+## Service-side tests (implemented in `printy_api` PR #18)
 
 1. Create a handoff and assert event plus one row per intended recipient commit atomically.
 2. Sender sees one grey tick before recipient fetch; a recipient GET sets `delivered_at` and sender then sees two grey ticks; opening the order invokes mark-seen, and sender then sees blue ticks.

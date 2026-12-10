@@ -6,6 +6,7 @@ import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
 import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
 import PayoutStatusCard from '~/components/job/PayoutStatusCard.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
@@ -380,6 +381,8 @@ onMounted(load)
             <p v-else class="text-ink-2">No events yet.</p>
           </div>
         </section>
+
+        <OrderActivityTimeline v-if="managedJobId" class="mt-3" :order-id="managedJobId" />
 
         <section v-if="!completed && !delivered" class="rounded-2xl border border-line p-5">
           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Something wrong?</p>

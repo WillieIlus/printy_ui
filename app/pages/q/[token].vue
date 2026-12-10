@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { BadgeCheck, Clock3, Loader2, ShieldCheck } from 'lucide-vue-next'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import QuotePayPanel from '~/components/buyer/QuotePayPanel.vue'
@@ -14,6 +14,7 @@ import { API } from '~/shared/api-paths'
 import {
   TRAFFIC_STORAGE_KEY,
   countdownLabel,
+  countdownUrgency,
   mergeTrafficSource,
   parseTrafficQuery,
   qSignInHref,
@@ -48,11 +49,12 @@ const loadError = ref('')
 const accepting = ref(false)
 const acceptError = ref('')
 const traffic = ref<TrafficSource>({})
-const nowMs = ref(Date.now())
-let countdownTimer: ReturnType<typeof setInterval> | null = null
+const nowMs = useState<number>('printy-minute-clock', () => Date.now())
 
 const state = computed(() => payload.value?.state ?? 'invalid')
 const expiryLabel = computed(() => countdownLabel(payload.value?.expires_at, nowMs.value))
+const expiryUrgency = computed(() => countdownUrgency(payload.value?.expires_at, nowMs.value))
+const expiryKind = computed<'red' | 'amber' | 'gray'>(() => expiryUrgency.value === 'red' || expiryUrgency.value === 'expired' ? 'red' : expiryUrgency.value === 'amber' ? 'amber' : 'gray')
 const readyLabel = computed(() => {
   if (payload.value?.ready_label) return payload.value.ready_label
   const readyAt = payload.value?.ready_at
@@ -162,10 +164,6 @@ function itemTitle(item: NonNullable<QQuotePayload['items']>[number]): string {
 onMounted(() => {
   traffic.value = captureTraffic()
   void load()
-  countdownTimer = setInterval(() => { nowMs.value = Date.now() }, 30_000)
-})
-onBeforeUnmount(() => {
-  if (countdownTimer) clearInterval(countdownTimer)
 })
 </script>
 
@@ -217,7 +215,7 @@ onBeforeUnmount(() => {
                 </p>
                 <p v-else class="mt-2 text-lg font-bold">Your print quote</p>
               </div>
-              <DesignStatusPill v-if="expiryLabel && state === 'ok'" kind="amber" icon="clock" data-testid="q-expiry">
+              <DesignStatusPill v-if="expiryLabel" :kind="expiryKind" icon="clock" data-testid="q-expiry">
                 <Clock3 class="h-3.5 w-3.5" aria-hidden="true" /> {{ expiryLabel }}
               </DesignStatusPill>
             </div>

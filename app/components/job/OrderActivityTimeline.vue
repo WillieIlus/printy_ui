@@ -94,7 +94,7 @@ onMounted(() => {
   if (!root.value) return
   if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(onVisible, { threshold: 0.1 })
-    observer.observe(root.value)
+    observer.observe(root.value as unknown as Parameters<IntersectionObserver['observe']>[0])
     return
   }
   const rect = root.value.getBoundingClientRect()

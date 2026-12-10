@@ -116,6 +116,8 @@ export const API = {
     responses: (id: number | string) => `/quote-requests/${id}/responses/`,
     attachments: (id: number | string) => `/quote-requests/${id}/attachments/`,
     artwork: (id: number | string) => `/quote-requests/${id}/artwork/`,
+    timeline: (id: number | string) => `/quote-requests/${id}/timeline/`,
+    markSeen: (id: number | string) => `/quote-requests/${id}/timeline/mark-seen/`,
   },
   quoteCards: {
     card: (legacyType: string, id: number | string) => `/quote-cards/${legacyType}/${id}/`,
@@ -127,6 +129,9 @@ export const API = {
     messages: (id: number | string) => `/managed-jobs/${id}/messages/`,    messageRead: (id: number | string, messageId: number | string) => `/managed-jobs/${id}/messages/${messageId}/read/`,
     files: (id: number | string) => `/managed-jobs/${id}/files/`,
     events: (id: number | string) => `/managed-jobs/${id}/events/`,
+    /** Append-only handoff event timeline (backend event log contract). */
+    timeline: (id: number | string) => `/managed-jobs/${id}/timeline/`,
+    markSeen: (id: number | string) => `/managed-jobs/${id}/timeline/mark-seen/`,
     settlement: (id: number | string) => `/managed-jobs/${id}/settlement/`,
     reorder: (id: number | string) => `/managed-jobs/${id}/reorder/`,
     markDelivered: (id: number | string) => `/managed-jobs/${id}/delivery/mark-delivered/`,

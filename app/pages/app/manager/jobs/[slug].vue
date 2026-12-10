@@ -6,6 +6,7 @@ import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
 import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
@@ -387,6 +388,8 @@ onMounted(load)
             <p v-else class="text-ink-2">No events yet.</p>
           </div>
         </section>
+
+        <OrderActivityTimeline v-if="id" class="mt-3" :order-id="id" />
 
         <PayoutStatusCard v-if="id" inset :job-id="id" :completed="fullyCompleted" :split="settlementSplit" />
       </div>

@@ -82,9 +82,9 @@ describe('countdown and auth links', () => {
 
   it('labels days, hours and minutes, and expiry', () => {
     expect(countdownLabel('2026-12-12T09:00:00Z', now)).toBe('Expires in 2 days')
-    expect(countdownLabel('2026-12-10T14:00:00Z', now)).toBe('Expires in 5 hours')
-    expect(countdownLabel('2026-12-10T09:12:00Z', now)).toBe('Expires in 12 minutes')
-    expect(countdownLabel('2026-12-10T08:00:00Z', now)).toBe('This quote has expired')
+    expect(countdownLabel('2026-12-10T14:00:00Z', now)).toBe('Expires in 5h 0m')
+    expect(countdownLabel('2026-12-10T09:12:00Z', now)).toBe('Expires in 0h 12m')
+    expect(countdownLabel('2026-12-10T08:00:00Z', now)).toBe('Expired')
     expect(countdownLabel(null, now)).toBeNull()
   })
 

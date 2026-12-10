@@ -5,6 +5,7 @@ import UiAlert from '~/components/UiAlert.vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
+import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
 import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
 import { jobStatusView, trackHref } from '~/shared/job-status'
@@ -392,8 +393,9 @@ onMounted(load)
 
         <QuoteWorkflow class="mt-5" :request="request" :response="response" @updated="refresh" />
 
+        <OrderActivityTimeline v-if="id" class="mt-4" :order-id="id" kind="quote" />
         <div class="ticket-divider my-4" />
-        <p class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-ink-2">Updated {{ dateLabel(request.updated_at) }}</span><span class="font-semibold tabular-nums tracking-wide" data-testid="job-code-footer">{{ request.code || request.request_reference }}</span></p>
+        <p class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-semibold tabular-nums tracking-wide" data-testid="job-code-footer">{{ request.code || request.request_reference }}</span></p>
       </UiCard>
     </template>
 
@@ -564,8 +566,6 @@ onMounted(load)
             <div><p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Printer</p><p class="mt-1 font-semibold">{{ jobCard?.shop?.name || 'Managed by your manager' }}</p></div>
           </div>
         </section>
-
-        <!-- Activity -->
         <section class="mt-3 rounded-2xl border border-line bg-card">
           <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Activity" @click="toggle('Activity')">
             <span><span class="font-bold">Activity</span><span class="ml-2 text-sm text-ink-2">{{ jobCard?.thread?.length || 0 }} events</span></span>
@@ -582,6 +582,8 @@ onMounted(load)
             <p v-else class="text-ink-2">No events yet.</p>
           </div>
         </section>
+
+        <OrderActivityTimeline v-if="id" class="mt-3" :order-id="id" />
 
         <!-- Problem -->
         <section class="mt-3 rounded-2xl border border-line bg-card">

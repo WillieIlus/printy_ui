@@ -95,20 +95,30 @@ export function trafficQueryParams(source: TrafficSource): Record<string, string
   return params
 }
 
-/** "Expires in 2 days" / "Expires in 5 hours" / "This quote has expired". */
+/** Quote expiry is a real deadline supplied by the API. */
 export function countdownLabel(expiresAt: string | null | undefined, now: number): string | null {
   if (!expiresAt) return null
   const target = Date.parse(expiresAt)
-  if (Number.isNaN(target)) return null
+  if (!Number.isFinite(target)) return null
   const diffMs = target - now
-  if (diffMs <= 0) return 'This quote has expired'
+  if (diffMs <= 0) return 'Expired'
   const minutes = Math.floor(diffMs / 60_000)
-  if (minutes < 1) return 'Expires very soon'
-  if (minutes < 60) return `Expires in ${minutes} minute${minutes === 1 ? '' : 's'}`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Expires in ${hours} hour${hours === 1 ? '' : 's'}`
-  const days = Math.floor(hours / 24)
-  return `Expires in ${days} day${days === 1 ? '' : 's'}`
+  const days = Math.floor(minutes / (24 * 60))
+  const hours = Math.floor((minutes % (24 * 60)) / 60)
+  const mins = minutes % 60
+  if (days) return `Expires in ${days} day${days === 1 ? '' : 's'}`
+  return `Expires in ${hours}h ${mins}m`
+}
+
+export function countdownUrgency(expiresAt: string | null | undefined, now: number): 'normal' | 'amber' | 'red' | 'expired' | null {
+  if (!expiresAt) return null
+  const target = Date.parse(expiresAt)
+  if (!Number.isFinite(target)) return null
+  const remaining = target - now
+  if (remaining <= 0) return 'expired'
+  if (remaining < 30 * 60_000) return 'red'
+  if (remaining < 2 * 60 * 60_000) return 'amber'
+  return 'normal'
 }
 
 /** Where "Accept and pay securely" sends a signed-out visitor. */

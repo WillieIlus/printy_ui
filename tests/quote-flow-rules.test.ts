@@ -71,9 +71,9 @@ describe('artworkFileError', () => {
     expect((await load()).artworkFileError({ name, size: 1000 })).toBe('')
   })
   it.each(['a.docx', 'b.exe', 'c.psd', 'noext'])('refuses %s', async (name) => {
-    expect((await load()).artworkFileError({ name, size: 1000 })).toContain('not supported')
+    expect((await load()).artworkFileError({ name, size: 1000 })).toBe("That file type isn't supported. Use PDF, AI, EPS, PNG or JPG.")
   })
   it('refuses files over 50 MB', async () => {
-    expect((await load()).artworkFileError({ name: 'a.pdf', size: 50 * 1024 * 1024 + 1 })).toBe('File must be 50 MB or less.')
+    expect((await load()).artworkFileError({ name: 'a.pdf', size: 50 * 1024 * 1024 + 1 })).toBe('File is too large. Maximum is 50 MB.')
   })
 })

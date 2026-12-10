@@ -14,6 +14,10 @@ export interface ApiRequestOptions {
   auth?: boolean
   skipAuthRefresh?: boolean
   _retried?: boolean
+  /** AbortSignal for fetch/XHR uploads (cancelling an artwork upload). */
+  signal?: AbortSignal
+  /** 0-100 upload progress for FormData bodies (XHR path). */
+  onUploadProgress?: (percent: number) => void
 }
 
 export interface ApiClient {
@@ -297,6 +301,43 @@ export function normalizeApiList<T>(payload: ApiListResponse<T> | T[] | null | u
   return []
 }
 
+function xhrUpload<T>(
+  url: string,
+  options: ApiRequestOptions,
+  headers: Record<string, string>,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(options.method || 'GET', url)
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || !event.total) return
+      options.onUploadProgress?.(Math.round((event.loaded / event.total) * 100))
+    }
+    xhr.onload = () => {
+      let data: unknown = {}
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : {}
+      } catch { /* non-JSON body: error path below reads status only */ }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T)
+      } else {
+        reject(Object.assign(new Error('Upload failed'), { statusCode: xhr.status, data }))
+      }
+    }
+    xhr.onerror = () => reject(Object.assign(new Error('Upload failed'), { statusCode: 0, data: undefined }))
+    xhr.onabort = () => reject(Object.assign(new Error('Upload aborted'), { name: 'AbortError', statusCode: 0 }))
+    if (options.signal) {
+      if (options.signal.aborted) {
+        xhr.abort()
+        return
+      }
+      options.signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    }
+    xhr.send(options.body as unknown as XMLHttpRequestBodyInit)
+  })
+}
+
 async function apiRequest<T>(
   apiBase: string,
   path: string,
@@ -322,6 +363,18 @@ throw createError({
     const activeRole = token && options.auth !== false && withContext
       ? await withContext(() => useAuthStore().activeRole)
       : null
+    const requestHeaders: Record<string, string> = {
+      ...(options.headers || {}),
+      ...(token && options.auth !== false ? { Authorization: `Bearer ${token}` } : {}),
+      ...(activeRole ? { 'X-Printy-Active-Role': activeRole } : {}),
+    }
+    if (options.onUploadProgress && typeof FormData !== 'undefined' && options.body instanceof FormData) {
+      const queryString = options.query
+        ? `?${new URLSearchParams(Object.entries(options.query).map(([k, v]) => [k, String(v)]))}`
+        : ''
+      const uploadUrl = `${resolvedApiBase.replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}${queryString}`
+      return await xhrUpload<T>(uploadUrl, options, requestHeaders)
+    }
     return await $fetch<T>(path, {
       baseURL: resolvedApiBase,
       method: options.method || 'GET',

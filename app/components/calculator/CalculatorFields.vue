@@ -8,14 +8,11 @@ import DesignChip from '~/components/design/Chip.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import { checkQuantityInput, MAX_CALCULATOR_QUANTITY } from '~/shared/quantity'
 
-const props = withDefaults(defineProps<{ publicOnly?: boolean }>(), { publicOnly: false })
-
 const store = useCalculatorStore()
 const product = computed(() => store.spec ? configProduct(store.config, store.spec.product_type) : null)
-const products = computed(() => {
-  const all = store.config?.products ?? []
-  return props.publicOnly ? all.filter(item => isPublicCalculatorProduct(item.key)) : all
-})
+const products = computed(() =>
+  (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key)),
+)
 const sizes = computed(() => product.value?.sizes ?? product.value?.size_options ?? [])
 const tiers = computed(() => calculatorTierChoices(product.value, store.config))
 const activeTier = computed(() => selectedCalculatorTier(tiers.value, store.spec))

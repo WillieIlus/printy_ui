@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
       </div>
       <DesignCard crop class="dot-grid mt-8 rounded-3xl p-6 md:p-8">
         <div class="grid gap-8 lg:grid-cols-2">
-          <CalculatorFields public-only />
+          <CalculatorFields />
           <div class="flex flex-col gap-6">
             <PricePanel />
             <!-- QA BUG-033: the speed tiers, with "Usually ready in …". -->

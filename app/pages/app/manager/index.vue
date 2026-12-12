@@ -12,7 +12,7 @@ import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
 import { formatKSh } from '~/utils/money'
 import { jobStatusView } from '~/shared/job-status'
-import { configProductLabel } from '~/shared/calculator-config'
+import { configProductLabel, isPublicCalculatorProduct } from '~/shared/calculator-config'
 import { jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
 import { managerOwnsNextStep } from '~/shared/next-step'
 import type { ManagerJobRow } from '~/shared/types'
@@ -72,8 +72,11 @@ async function loadCalculator() {
   try {
     await calculator.loadConfig()
     const restored = calculator.restore()
-    const first = calculator.config?.products?.[0]
-    if (!restored && first) calculator.setProduct(first.key)
+    const available = (calculator.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key))
+    const first = available[0]
+    if (!restored || !available.some(item => item.key === restored.product_type)) {
+      if (first) calculator.setProduct(first.key)
+    }
     await calculator.refreshPreview()
   } catch { /* store exposes the error */ }
 }

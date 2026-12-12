@@ -8,6 +8,7 @@ import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import { getApiErrorMessage } from '~/shared/api'
+import { isPublicCalculatorProduct } from '~/shared/calculator-config'
 import { ARTWORK_ACCEPT, ARTWORK_HINT, artworkFileError } from '~/shared/quote-flow'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useIntakeStore } from '~/stores/intake'
@@ -63,8 +64,11 @@ onMounted(async () => {
   try {
     await store.loadConfig()
     const restored = store.restore()
-    const first = store.config?.products?.[0]
-    if (!restored && first) store.setProduct(first.key)
+    const available = (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key))
+    const first = available[0]
+    if (!restored || !available.some(item => item.key === restored.product_type)) {
+      if (first) store.setProduct(first.key)
+    }
     await store.refreshPreview()
     await loadManagers()
   } catch (caught) {

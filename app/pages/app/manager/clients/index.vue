@@ -105,7 +105,7 @@ onMounted(() => { manager.fetchClients() })
             <p class="mt-1 text-xs text-ink-2">{{ client.status || client.company || 'Client' }}</p>
           </div>
           <DesignStatusPill :kind="client.is_offline ? 'amber' : 'gray'">
-            {{ client.is_offline ? 'Added by you · no Printy fee' : 'Printy client' }}
+            {{ client.is_offline ? 'Added by you · no Printy service fee' : 'Printy client' }}
           </DesignStatusPill>
         </div>
       </NuxtLink>

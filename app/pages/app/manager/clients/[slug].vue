@@ -123,7 +123,7 @@ onMounted(async () => {
           </div>
           <div>
             <dt class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Source</dt>
-            <dd class="mt-1"><DesignStatusPill :kind="client.is_offline ? 'amber' : 'gray'">{{ client.is_offline ? 'Added by you · no Printy fee' : 'Printy client' }}</DesignStatusPill></dd>
+            <dd class="mt-1"><DesignStatusPill :kind="client.is_offline ? 'amber' : 'gray'">{{ client.is_offline ? 'Added by you · no Printy service fee' : 'Printy client' }}</DesignStatusPill></dd>
           </div>
           <div>
             <dt class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Status</dt>

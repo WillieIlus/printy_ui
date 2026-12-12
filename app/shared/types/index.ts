@@ -373,7 +373,7 @@ export interface QuoteRequestSummary {
 
 export type BuyerQuoteItem =
   | ({ item_type: 'draft'; draft: CalculatorDraft } & ServerListMeta)
-  | ({ item_type: 'quote_request'; quote_request: QuoteRequestSummary } & ServerListMeta)
+  | ({ item_type: 'quote_request'; quote_request: QuoteRequestSummary; next_step?: NextStep } & ServerListMeta)
 
 /* ── quote inbox messages (client + shop) ── */
 
@@ -1043,6 +1043,7 @@ export interface ManagerQuoteRow extends ServerListMeta {
   /* Law 10.1 — the immutable code and its code-only tracking link. */
   code?: string | null
   tracking_url?: string | null
+  next_step?: NextStep
 }
 
 export interface ManagerQuotePrefill {

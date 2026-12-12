@@ -137,7 +137,7 @@ async function saveMargin() {
       error.value = manager.error
       return
     }
-    saved.value = 'Default margin saved.'
+    saved.value = 'Default earnings saved.'
   } finally {
     saving.value = false
   }
@@ -196,15 +196,15 @@ onMounted(load)
       </details>
 
       <details class="rounded-2xl border border-line bg-card">
-        <summary class="cursor-pointer px-5 py-4 font-bold">Default margin</summary>
+        <summary class="cursor-pointer px-5 py-4 font-bold">Default earnings</summary>
         <div class="border-t border-line px-5 py-4">
           <div class="flex flex-wrap items-center gap-3">
-            <input v-model="marginPct" type="range" min="0" max="60" aria-label="Default margin" class="w-56">
+            <input v-model="marginPct" type="range" min="5" max="100" aria-label="Default earnings" class="w-56">
             <span class="font-bold tabular-nums">{{ marginPct }}%</span>
           </div>
-          <p class="mt-2 text-sm">On a {{ formatKSh(1475) }} printer price you earn {{ formatKSh(Math.round(1475 * Number(marginPct) / 100)) }}</p>
+          <p class="mt-2 text-sm">On a {{ formatKSh(1475) }} printer's cost you earn {{ formatKSh(Math.round(1475 * Number(marginPct) / 100)) }}</p>
           <p class="text-xs text-ink-2">You can change it on each quote.</p>
-          <div class="mt-3"><DesignButton tone="primary" size="sm" :disabled="saving" @click="saveMargin">Save margin</DesignButton></div>
+          <div class="mt-3"><DesignButton tone="primary" size="sm" :disabled="saving" @click="saveMargin">Save earnings</DesignButton></div>
         </div>
       </details>
 
@@ -222,7 +222,7 @@ onMounted(load)
         <summary class="cursor-pointer px-5 py-4 font-bold">Payout details</summary>
         <div class="border-t border-line px-5 py-4 text-sm text-ink-2">
           <!-- TODO: payout phone/account fields are not part of the manager profile bundle yet. -->
-          <p>Payout details are managed securely by Printy. Contact support to change the M-Pesa number that receives your margin.</p>
+          <p>Payout details are managed securely by Printy. Contact support to change the M-Pesa number that receives your earnings.</p>
         </div>
       </details>
 
@@ -231,7 +231,7 @@ onMounted(load)
         <div class="border-t border-line px-5 py-4">
           <div v-if="manager.marketRates.length" class="overflow-x-auto">
             <table class="w-full text-sm">
-              <thead><tr class="text-left text-ink-2"><th class="py-2">Product</th><th>Market production cost</th><th>Suggested markup</th></tr></thead>
+              <thead><tr class="text-left text-ink-2"><th class="py-2">Product</th><th>Market printer's cost</th><th>Suggested earnings</th></tr></thead>
               <tbody>
                 <tr v-for="(rate, index) in manager.marketRates" :key="index" class="border-t border-line">
                   <td class="py-2">{{ rate.product_label || rate.product_type || 'Print job' }}</td>

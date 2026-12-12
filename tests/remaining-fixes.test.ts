@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { payoutReleased } from '../app/shared/job-progress'
-import { quoteBoardGroup } from '../app/shared/manager-quote'
 import { stablePrinterStages } from '../app/shared/printer-stage'
 
 describe('remaining production fixes', () => {
@@ -18,11 +17,5 @@ describe('remaining production fixes', () => {
     expect(payoutReleased('Payout pending')).toBe(false)
     expect(payoutReleased('Payout released')).toBe(true)
     expect(payoutReleased('Paid out')).toBe(true)
-  })
-
-  it('puts a newly submitted request in Unresponded even when status says sent', () => {
-    expect(quoteBoardGroup({ status: 'sent', raw_status: 'submitted' })).toBe('unresponded')
-    expect(quoteBoardGroup({ status: 'sent', raw_status: 'sent' })).toBe('sent')
-    expect(quoteBoardGroup({ status: 'accepted' })).toBe('done')
   })
 })

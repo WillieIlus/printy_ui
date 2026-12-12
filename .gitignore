@@ -49,3 +49,11 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Large local design/git archives
+new-design.zip
+new-design/
+pushtogithub.zip
+pushtogithub/
+*.bundle
+

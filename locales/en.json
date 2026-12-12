@@ -370,6 +370,31 @@
   "track": {
     "notFound": "We couldn't find that job. Check that the job number and the phone number match your order exactly, or email support@printy.ke with your job code."
   },
+  "manager": {
+    "quoteOpenError": "We can't open this quote. Go back to Quotes and ask the client to send it again.",
+    "quoteTimingConfirmed": "Timing confirmed with your quote",
+    "yourEarnings": "Your earnings",
+    "printerCost": "Printer's cost",
+    "printyServiceFee": "Printy service fee (from your earnings)",
+    "replacedByNewerQuote": "Replaced by a newer quote"
+  },
+  "nextStep": {
+    "needsYou": "Needs you",
+    "waiting": "Waiting",
+    "onBuyer": "on buyer",
+    "onManager": "on manager",
+    "onPrinter": "on printer",
+    "onPrinty": "on Printy",
+    "done": "Done",
+    "completed": "Completed",
+    "payToStart": "Pay to start",
+    "reviewQuote": "Review the quote",
+    "prepareQuote": "Prepare and send the quote",
+    "sendQuote": "Send the quote",
+    "waitingOnClient": "Waiting on the client",
+    "waitingOnPayment": "Waiting on payment",
+    "noAction": "No action needed"
+  },
   "designCalculator": {
     "eyebrow": "Instant estimate",
     "title": "Price your print run",

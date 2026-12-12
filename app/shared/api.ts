@@ -126,6 +126,7 @@ export function getApiErrorDetail(error: unknown) {
       const message = stringifyErrorValue(payload.message)
       if (message) return message
       const fieldMessages = Object.entries(payload)
+        .filter(([key, nested]) => !(key === 'code' && typeof nested === 'string' && /^[A-Z][A-Z_]+$/.test(nested)))
         .map(([key, nested]) => {
           const nestedMessage = stringifyErrorValue(nested)
           return nestedMessage ? humanizeFieldMessage(key, nestedMessage) : null

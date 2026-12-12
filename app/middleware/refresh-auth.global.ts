@@ -10,5 +10,5 @@ export default defineNuxtRouteMiddleware(async () => {
   const auth = useAuthStore()
   // initialize() is single-flight, so this joins (not races) the auth-init
   // plugin and proto-role when they boot at the same time.
-  await auth.initialize(true)
+  await auth.initialize()
 })

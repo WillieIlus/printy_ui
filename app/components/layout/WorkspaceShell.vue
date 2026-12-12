@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import { useAuthStore } from '~/stores/auth'
-import { useNotificationsStore } from '~/stores/notifications'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { activeRoleLabel, activeWorkspaceLabel } from '~/shared/vocabulary'
 import { dashboardRouteForRole, isRoleAccessible } from '~/shared/workspace'
@@ -26,7 +25,6 @@ const props = withDefaults(defineProps<{
 
 const route = useRoute()
 const auth = useAuthStore()
-const notifications = useNotificationsStore()
 const printerJobs = usePrinterJobsStore()
 
 const code = ref('')
@@ -73,7 +71,6 @@ function signOut() {
 }
 
 onMounted(() => {
-  notifications.fetch()
   // QA BUG-038: only a printer account may read the shop queue. A buyer or
   // manager opening /app/printer/shop (to open a shop) got a 403 from
   // GET /shop/assignments/ and a console error.

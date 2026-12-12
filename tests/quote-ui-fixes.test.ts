@@ -25,6 +25,22 @@ let quoteItems: unknown[]
 let jobs: unknown[]
 let job: Record<string, unknown>
 
+function quoteStep(overrides: Record<string, unknown> = {}) {
+  return {
+    owner_role: 'buyer',
+    is_mine: true,
+    next_action: {
+      key: 'review_quote',
+      label: 'Review the quote',
+      target: '/app/buyer/orders/2?type=request',
+    },
+    due_at: null,
+    waiting_since: '2026-12-04T09:00:00Z',
+    overdue_level: 'none',
+    ...overrides,
+  }
+}
+
 beforeEach(() => {
   quoteItems = []
   jobs = []
@@ -52,16 +68,25 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
   }
 
   it('lists a received quote under "Needs you" with a review pill', async () => {
-    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest() }]
+    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest(), next_step: quoteStep() }]
     const wrapper = await mountDesk()
     await filterTo(wrapper, 'Needs you')
     expect(wrapper.text()).toContain('QR-20261204-0003')
-    expect(wrapper.text()).toContain('Quote ready · review')
+    expect(wrapper.text()).toContain('Review the quote')
+    expect(wrapper.text()).toContain('Needs you')
     expect(wrapper.text()).not.toContain('No jobs here yet')
   })
 
   it('keeps a request still waiting for a price out of "Needs you"', async () => {
-    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest({ status: 'sent', raw_status: 'submitted', latest_response: null }) }]
+    quoteItems = [{
+      item_type: 'quote_request',
+      quote_request: buyerRequest({ status: 'sent', raw_status: 'submitted', latest_response: null }),
+      next_step: quoteStep({
+        owner_role: 'manager',
+        is_mine: false,
+        next_action: { key: 'prepare_quote', label: 'Prepare and send the quote', target: null },
+      }),
+    }]
     const wrapper = await mountDesk()
     await filterTo(wrapper, 'Needs you')
     expect(wrapper.text()).not.toContain('QR-20261204-0003')
@@ -70,10 +95,16 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
   })
 
   it('an accepted, unpaid quote asks the buyer to pay', async () => {
-    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest({ status: 'accepted', latest_response: latestResponse({ status: 'accepted' }), artwork: { state: 'uploaded', files: [], approved: true, payment_block_reason: null } }) }]
+    quoteItems = [{
+      item_type: 'quote_request',
+      quote_request: buyerRequest({ status: 'accepted', latest_response: latestResponse({ status: 'accepted' }), artwork: { state: 'uploaded', files: [], approved: true, payment_block_reason: null } }),
+      next_step: quoteStep({
+        next_action: { key: 'pay_quote', label: 'Pay to start', target: '/app/buyer/orders/2?type=request' },
+      }),
+    }]
     const wrapper = await mountDesk()
     await filterTo(wrapper, 'Needs you')
-    expect(wrapper.text()).toContain('Accepted · pay to start')
+    expect(wrapper.text()).toContain('Pay to start')
   })
 
   it('does not offer a buyer-to-printer shop switch in the buyer dashboard', async () => {

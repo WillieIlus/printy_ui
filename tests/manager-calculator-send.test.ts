@@ -87,7 +87,7 @@ describe('payout and status chips', () => {
     expect(calculatorQuoteChip('accepted').label).toBe('Accepted')
     expect(calculatorQuoteChip('paid').label).toBe('Paid')
     expect(calculatorQuoteChip('expired').label).toBe('Expired')
-    expect(calculatorQuoteChip('superseded').label).toBe('Superseded')
+    expect(calculatorQuoteChip('superseded').label).toBe('Replaced by a newer quote')
   })
 })
 
@@ -148,7 +148,7 @@ describe('send panel', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="send-success"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('no Printy fee')
+    expect(wrapper.text()).toContain('no Printy service fee')
     expect(wrapper.text()).toContain('1,851')
     const whatsapp = wrapper.find('[data-testid="whatsapp-share"]')
     expect(whatsapp.attributes('href')).toContain('wa.me/254712345678')

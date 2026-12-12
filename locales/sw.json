@@ -371,6 +371,31 @@
   "track": {
     "notFound": "Hatukuweza kupata kazi hiyo. Hakikisha namba ya kazi na namba ya simu zinalingana na oda yako, au tuma barua pepe kwa support@printy.ke ukiwa na namba yako ya kazi."
   },
+  "manager": {
+    "quoteOpenError": "Hatuwezi kufungua nukuu hii. Rudi kwenye Nukuu na umwombe mteja aitume tena.",
+    "quoteTimingConfirmed": "Muda utathibitishwa kwenye nukuu yako",
+    "yourEarnings": "Mapato yako",
+    "printerCost": "Gharama ya mchapishaji",
+    "printyServiceFee": "Ada ya huduma ya Printy (kutoka mapato yako)",
+    "replacedByNewerQuote": "Imebadilishwa na nukuu mpya"
+  },
+  "nextStep": {
+    "needsYou": "Inahitaji wewe",
+    "waiting": "Inasubiri",
+    "onBuyer": "kwa mteja",
+    "onManager": "kwa meneja",
+    "onPrinter": "kwa mchapishaji",
+    "onPrinty": "kwa Printy",
+    "done": "Imekamilika",
+    "completed": "Imekamilika",
+    "payToStart": "Lipa ili kuanza",
+    "reviewQuote": "Pitia nukuu",
+    "prepareQuote": "Tayarisha na tuma nukuu",
+    "sendQuote": "Tuma nukuu",
+    "waitingOnClient": "Inasubiri mteja",
+    "waitingOnPayment": "Inasubiri malipo",
+    "noAction": "Hakuna hatua inayohitajika"
+  },
   "designCalculator": {
     "eyebrow": "Makadirio ya papo hapo",
     "title": "Panga bei ya uchapishaji wako",

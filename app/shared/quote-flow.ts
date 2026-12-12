@@ -281,28 +281,6 @@ export function deliverySnapshot(address: string): Record<string, string> {
 
 /* ── buyer orders list (QA BUG-014) ─────────────────────────────────── */
 
-export interface QuoteRowPlacement {
-  group: 'needs' | 'progress' | 'quotes'
-  needsAction: boolean
-  pill: string
-}
-
-/** Where a quote request sits on the buyer desk. */
-export function quoteRowPlacement(request: BuyerRequestLike | null | undefined): QuoteRowPlacement {
-  const stage = buyerQuoteStage(request)
-  const block = safeTrim(request?.artwork?.payment_block_reason)
-  if (stage === 'review' || stage === 'price_updated') {
-    return { group: 'needs', needsAction: true, pill: 'Quote ready · review' }
-  }
-  if (stage === 'accepted') {
-    if (block === ARTWORK_BLOCK_AWAITING_MANAGER) return { group: 'progress', needsAction: false, pill: 'Manager checking artwork' }
-    return { group: 'needs', needsAction: true, pill: block ? 'Artwork needed' : 'Accepted · pay to start' }
-  }
-  if (stage === 'paid') return { group: 'progress', needsAction: false, pill: 'Paid' }
-  if (stage === 'expired') return { group: 'quotes', needsAction: false, pill: 'Expired' }
-  return { group: 'quotes', needsAction: false, pill: '' }
-}
-
 /* ── manager quote prep (item 7) ────────────────────────────────────── */
 
 type Money = string | number | null | undefined

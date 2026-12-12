@@ -14,6 +14,7 @@ import { formatKSh } from '~/utils/money'
 import { jobStatusView } from '~/shared/job-status'
 import { configProductLabel } from '~/shared/calculator-config'
 import { jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
+import { managerOwnsNextStep } from '~/shared/next-step'
 import type { ManagerJobRow } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
@@ -22,10 +23,9 @@ useHead({ title: 'Calculator' })
 const manager = useManagerStore()
 const calculator = useCalculatorStore()
 
-const TERMINAL = new Set(['sent', 'accepted', 'paid', 'completed', 'closed', 'rejected', 'cancelled', 'declined'])
-
+/** One definition for "waiting on manager": the quote projection owns it. */
 const waiting = computed(() => manager.quotes
-  .filter(row => !TERMINAL.has(String(row.raw_status || row.status || '').toLowerCase()))
+  .filter(row => managerOwnsNextStep(row.next_step))
   .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)))
 
 const openJobs = computed(() => manager.jobs.filter(job =>
@@ -46,7 +46,7 @@ const stats = computed(() => [
   { label: 'Waiting quotes', value: String(waiting.value.length), hint: 'Requests to price' },
   { label: 'Jobs in progress', value: String(openJobs.value.length), hint: 'Paid or assigned work' },
   { label: 'Clients', value: String(manager.clients.length), hint: 'Your client list' },
-  { label: 'Default margin', value: `${Math.round(manager.defaultMarkupRate * 100)}%`, hint: 'Applied to new quotes' },
+  { label: 'Default earnings', value: `${Math.round(manager.defaultMarkupRate * 100)}%`, hint: 'Applied to new quotes' },
 ])
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -59,14 +59,16 @@ watch(() => calculator.spec, () => {
   if (calculator.configStatus === 'ready') queueRefresh()
 }, { deep: true })
 
-onMounted(async () => {
+onMounted(() => {
   void manager.fetchMoneySummary(moneyRange.value)
-  await Promise.all([
-    manager.fetchQuotes(),
-    manager.fetchJobs(),
-    manager.fetchClients(),
-    manager.fetchProfile(),
-  ])
+  void manager.fetchQuotes()
+  void manager.fetchJobs()
+  void manager.fetchClients()
+  void manager.fetchProfile()
+  void loadCalculator()
+})
+
+async function loadCalculator() {
   try {
     await calculator.loadConfig()
     const restored = calculator.restore()
@@ -74,7 +76,7 @@ onMounted(async () => {
     if (!restored && first) calculator.setProduct(first.key)
     await calculator.refreshPreview()
   } catch { /* store exposes the error */ }
-})
+}
 
 const spec = computed(() => calculator.spec)
 const productLabel = computed(() => {

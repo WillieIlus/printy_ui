@@ -87,4 +87,3 @@ export function jobPayoutChip(job: {
   return null
 }
 
-/** QA N4: a newly submitted request belongs in Unresponded, not Replied. */

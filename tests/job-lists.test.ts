@@ -108,7 +108,7 @@ describe('manager jobs list', () => {
     useManagerStore().$reset()
     const rows = [
       managerJob({ id: 1, code: 'QR-1', status: 'completed', section: 'completed', section_label: 'Completed and paid', muted: true, needs_attention: false }),
-      managerJob({ id: 2, code: 'QR-2', status: 'payment_confirmed', section: 'paid', needs_attention: true, title: BOILERPLATE_TITLE }),
+      managerJob({ id: 2, code: 'QR-2', status: 'payment_confirmed', section: 'paid', needs_attention: true, title: BOILERPLATE_TITLE, next_step: { owner_role: 'manager', is_mine: true, next_action: { key: 'dispatch_job', label: 'Assign a production printer', target: '/app/manager/jobs/2' }, due_at: null, waiting_since: '2026-12-10T09:00:00Z', overdue_level: 'none' } }),
     ]
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string) => (url.startsWith('/dashboard/partner/jobs/') ? rows : []))

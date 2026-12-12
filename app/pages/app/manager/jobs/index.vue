@@ -34,7 +34,7 @@ function late(job: ManagerJobRow): boolean {
 }
 
 function needsAction(job: ManagerJobRow): boolean {
-  return Boolean(job.next_step?.is_mine || job.needs_attention)
+  return Boolean(job.next_step?.is_mine)
 }
 
 function nextStepLabel(job: ManagerJobRow): string {

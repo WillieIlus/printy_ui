@@ -86,4 +86,3 @@ export function jobPayoutChip(job: {
   }
   return null
 }
-

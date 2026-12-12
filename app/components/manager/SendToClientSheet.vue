@@ -253,7 +253,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Speed</p>
               <p class="mt-1 font-bold">
                 {{ speedLabel }}
-                <span class="font-normal text-ink-2">· {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} before your markup</span>
+                <span class="font-normal text-ink-2">· {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} before your earnings</span>
               </p>
               <p v-if="termsLoading" class="mt-1 text-xs text-ink-2">Checking this speed…</p>
               <p v-else-if="termsError" role="alert" class="mt-1 text-xs font-semibold text-red" data-testid="send-sheet-terms-error">{{ termsError }}</p>
@@ -279,7 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             </div>
 
             <div>
-              <span :class="labelClass">Your markup</span>
+              <span :class="labelClass">Your earnings</span>
               <div class="flex flex-wrap items-center gap-2">
                 <DesignChip :selected="markupMode === 'percent'" @click="markupMode = 'percent'">% of speed price</DesignChip>
                 <DesignChip :selected="markupMode === 'fixed'" @click="markupMode = 'fixed'">KSh amount</DesignChip>
@@ -292,7 +292,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                   min="0"
                   step="any"
                   :class="`${inputClass} w-32`"
-                  :aria-label="markupMode === 'percent' ? 'Markup percent' : 'Markup in KSh'"
+                  :aria-label="markupMode === 'percent' ? 'Earnings percent' : 'Earnings in KSh'"
                   data-testid="send-sheet-markup"
                 >
                 <span class="text-sm font-bold">{{ markupMode === 'percent' ? '%' : 'KSh' }}</span>
@@ -316,7 +316,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 Your client pays: {{ clientTotal !== null ? formatKShTotal(clientTotal) : '—' }}
               </p>
               <p class="mt-1 text-xs text-ink-2">
-                Speed price {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} + your markup {{ formatKSh(markupAmount) }}. No Printy fee on clients you add.
+                Speed price {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} + your earnings {{ formatKSh(markupAmount) }}. No Printy service fee on clients you add.
               </p>
             </div>
 

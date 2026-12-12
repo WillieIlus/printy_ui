@@ -34,10 +34,6 @@ export function hasQuoteBeenSent(row: QuoteRowLike | null | undefined): boolean 
 }
 
 
-const QUOTE_BOARD_UNRESPONDED = new Set(['requested', 'preparing', 'prepared', 'new', 'pending', 'submitted'])
-const QUOTE_BOARD_SENT = new Set(['sent'])
-const QUOTE_BOARD_DONE = new Set(['rejected', 'cancelled', 'closed', 'accepted', 'completed', 'declined'])
-
 export type CalculatorQuoteStatus = 'draft' | 'sent' | 'viewed' | 'accepted' | 'paid' | 'expired' | 'superseded'
 
 const CALC_CHIP: Record<string, { label: string; kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' }> = {
@@ -47,7 +43,7 @@ const CALC_CHIP: Record<string, { label: string; kind: 'ontrack' | 'amber' | 're
   accepted: { label: 'Accepted', kind: 'ontrack', icon: 'check' },
   paid: { label: 'Paid', kind: 'delivered', icon: 'check' },
   expired: { label: 'Expired', kind: 'red', icon: 'warn' },
-  superseded: { label: 'Superseded', kind: 'gray', icon: 'check' },
+  superseded: { label: 'Replaced by a newer quote', kind: 'gray', icon: 'check' },
 }
 
 /** Status chip for a manager calculator quote row (law 45-48 lifecycle). */
@@ -92,10 +88,3 @@ export function jobPayoutChip(job: {
 }
 
 /** QA N4: a newly submitted request belongs in Unresponded, not Replied. */
-export function quoteBoardGroup(row: { raw_status?: string | null; status?: string | null }): 'unresponded' | 'sent' | 'replied' | 'done' {
-  const key = safeTrim(row.raw_status || row.status).toLowerCase()
-  if (QUOTE_BOARD_UNRESPONDED.has(key) || !key) return 'unresponded'
-  if (QUOTE_BOARD_SENT.has(key)) return 'sent'
-  if (QUOTE_BOARD_DONE.has(key)) return 'done'
-  return 'replied'
-}

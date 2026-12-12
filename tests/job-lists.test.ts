@@ -42,8 +42,35 @@ describe('printer desk list', () => {
     usePrinterJobsStore().$reset()
     const rows = [
       completedAssignment({ id: 1, code: 'QR-1' }),
-      assignment({ id: 2, code: 'QR-2', section: 'in_progress', needs_attention: false }, 'printing'),
-      assignment({ id: 3, code: 'QR-3', section: 'paid', section_label: 'Paid', needs_attention: true }, 'artwork_check'),
+      assignment({
+        id: 2,
+        code: 'QR-2',
+        section: 'in_progress',
+        needs_attention: false,
+        next_step: {
+          owner_role: 'manager',
+          is_mine: false,
+          next_action: { key: 'advance_production', label: 'Waiting on the manager', target: null },
+          due_at: null,
+          waiting_since: '2026-12-10T09:00:00Z',
+          overdue_level: 'none',
+        },
+      }, 'printing'),
+      assignment({
+        id: 3,
+        code: 'QR-3',
+        section: 'paid',
+        section_label: 'Paid',
+        needs_attention: true,
+        next_step: {
+          owner_role: 'printer',
+          is_mine: true,
+          next_action: { key: 'advance_production', label: 'Artwork checked', target: '/app/printer/jobs/3' },
+          due_at: null,
+          waiting_since: '2026-12-10T09:00:00Z',
+          overdue_level: 'none',
+        },
+      }, 'artwork_check'),
     ]
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string) => (url === '/shop/assignments/' ? rows : []))

@@ -37,6 +37,14 @@ const preparing = ref(false)
 const sending = ref(false)
 const declining = ref(false)
 const actionError = ref('')
+const OPEN_QUOTE_ERROR = "We can't open this quote. Go back to Quotes and ask the client to send it again."
+
+function friendlyQuoteError(message: string, fallback: string): string {
+  if (!message || /FORBIDDEN|No QuoteRequest matches|matches the given query/i.test(message)) {
+    return OPEN_QUOTE_ERROR
+  }
+  return message || fallback
+}
 const actionNote = ref('')
 const sentNote = ref('')
 const claimUrl = ref('')
@@ -204,7 +212,7 @@ async function loadOptions() {
   try {
     const result = await manager.fetchShopOptions(id.value, specsBody())
     if (!result) {
-      actionError.value = manager.error
+      actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
       return
     }
     const priced = result.results?.find(shop => shop.eligible !== false)
@@ -229,7 +237,7 @@ async function calculate() {
       shop_id: selectedShopId.value,
       markup_pct: markupPct.value,
     })
-    if (!result) actionError.value = manager.error
+    if (!result) actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
     else {
       pricedFor.value = key
       await loadSpeedOptions()
@@ -311,7 +319,7 @@ async function prepareQuote() {
       markup_pct: markupPct.value,
     })
     if (!result) {
-      actionError.value = manager.error
+      actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
       return
     }
     preparedFor.value = key
@@ -342,7 +350,7 @@ async function sendQuote() {
     }
     const result = await manager.sendToClient(id.value, body)
     if (!result) {
-      actionError.value = manager.error
+      actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
       return
     }
     sentNote.value = result.already_sent
@@ -392,7 +400,7 @@ async function declineQuote() {
   try {
     const result = await manager.declineQuote(id.value, declineReason.value.trim())
     if (!result) {
-      actionError.value = manager.error
+      actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
       return
     }
     showDecline.value = false
@@ -450,14 +458,20 @@ onMounted(async () => {
   }
   loading.value = true
   try {
-    await manager.fetchQuotes()
-    await manager.fetchProfile()
+    await Promise.all([
+      manager.fetchProfile(),
+      manager.fetchQuote(id.value),
+      manager.fetchPrefill(id.value),
+    ])
     markupPct.value = String(Math.round(manager.defaultMarkupRate * 100))
-    const row = manager.quotes.find(item => item.id === id.value)
-    if (row) manager.activeQuote = row
-    await Promise.all([manager.fetchQuote(id.value), manager.fetchPrefill(id.value)])
+    if (!manager.activeQuote) {
+      actionError.value = OPEN_QUOTE_ERROR
+      return
+    }
     void loadJobDelivery()
     await loadOptions()
+  } catch (caught) {
+    actionError.value = friendlyQuoteError(getApiErrorMessage(caught, ''), OPEN_QUOTE_ERROR)
   } finally {
     loading.value = false
   }
@@ -488,7 +502,7 @@ onMounted(async () => {
           <DesignStatusPill kind="role" icon="gauge">{{ quote.status_label || quote.status }}</DesignStatusPill>
         </div>
         <p v-if="feeWaived" class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-brand-deep">
-          <BadgeCheck class="h-3.5 w-3.5" aria-hidden="true" /> 0% Printy fee: your own client
+          <BadgeCheck class="h-3.5 w-3.5" aria-hidden="true" /> 0% Printy service fee: your own client
         </p>
         <div v-if="prefillRows.length" class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <div v-for="row in prefillRows" :key="row.label">
@@ -580,7 +594,7 @@ onMounted(async () => {
 
         <DesignCard v-if="breakdown" class="p-5">
           <DesignSectionLabel>Printer timelines</DesignSectionLabel>
-          <p class="mt-1 text-sm text-ink-2">These timelines are sent with the quote. Your margin is applied to every price so the client can choose one.</p>
+          <p class="mt-1 text-sm text-ink-2">These timelines are sent with the quote. Your earnings are added to every price so the client can choose one.</p>
           <p v-if="speedError" class="mt-3 text-sm text-red">{{ speedError }}</p>
           <p v-else-if="speedLoading" class="mt-3 text-sm text-ink-2">Loading speed options…</p>
           <div v-else-if="speedOptions.length" class="mt-4 grid gap-2 sm:grid-cols-3">
@@ -593,10 +607,10 @@ onMounted(async () => {
               @click="selectedSpeed = option.key"
             >
               <p class="font-bold">{{ option.label }}</p>
-              <p class="mt-1 text-sm text-ink-2">{{ option.turnaround_hours ? `${option.turnaround_hours} hours` : option.ready_label }}</p>
-              <p class="mt-2 text-xs text-ink-2">Printer {{ formatKSh(option.price) }}</p>
+              <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || 'Timing confirmed with your quote' }}</p>
+              <p class="mt-2 text-xs text-ink-2">Printer's cost {{ formatKSh(option.price) }}</p>
               <p class="mt-1 text-lg font-bold tabular-nums">{{ speedClientPrice(option) }}</p>
-              <p class="text-[11px] text-ink-3">Client price at {{ markupPct }}% margin</p>
+              <p class="text-[11px] text-ink-3">Client price includes your earnings ({{ markupPct }}%)</p>
             </button>
           </div>
           <p v-else class="mt-3 text-sm text-ink-2">No speed tiers are available for this printer.</p>
@@ -604,20 +618,20 @@ onMounted(async () => {
 
         <DesignCard class="p-5">
           <DesignSectionLabel>Prepare quote</DesignSectionLabel>
-          <p class="mt-1 text-sm text-ink-2">{{ selectedShop ? `Producing at ${selectedShop.name}.` : 'Pick a printer above.' }} Set your margin; the price updates by itself.</p>
+          <p class="mt-1 text-sm text-ink-2">{{ selectedShop ? `Producing at ${selectedShop.name}.` : 'Pick a printer above.' }} Set your earnings; the price updates by itself.</p>
           <div class="mt-4 flex flex-wrap items-center gap-3">
-            <label for="manager-margin" class="text-sm font-semibold">Your margin</label>
-            <input id="manager-margin" v-model="markupPct" type="range" min="0" max="100" class="w-56" data-testid="margin-slider">
-            <input :value="markupPct" type="number" min="0" max="100" inputmode="numeric" @input="markupPct = ($event.target as HTMLInputElement).value" aria-label="Your margin in percent" class="h-9 w-20 rounded-lg border border-line bg-card px-2 text-sm tabular-nums outline-none focus:border-role" data-testid="margin-input">
+            <label for="manager-margin" class="text-sm font-semibold">Your earnings</label>
+            <input id="manager-margin" v-model="markupPct" type="range" min="5" max="100" class="w-56" data-testid="margin-slider">
+            <input :value="markupPct" type="number" min="5" max="100" inputmode="numeric" @input="markupPct = ($event.target as HTMLInputElement).value" aria-label="Your earnings in percent" class="h-9 w-20 rounded-lg border border-line bg-card px-2 text-sm tabular-nums outline-none focus:border-role" data-testid="margin-input">
             <span class="text-sm font-bold">%</span>
             <span v-if="calculating" class="inline-flex items-center gap-1 text-xs text-ink-2"><Loader2 class="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating…</span>
           </div>
           <dl v-if="breakdown" class="mt-4 grid gap-2 rounded-2xl border border-line bg-paper-2/40 p-4 text-sm" :class="!calculated && 'opacity-60'" data-testid="quote-math">
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Production (printer)</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your margin ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
             <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ math.total != null ? formatKShTotal(math.total) : '—' }}</dd></div>
             <div v-if="math.perPiece != null" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKShPerPiece(math.perPiece) }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printy fee {{ math.feeWaived ? '(waived: your client)' : '(from your margin)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printy service fee {{ math.feeWaived ? '(waived: your client)' : '(from your earnings)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
             <div class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
           </dl>
           <div class="mt-4 flex flex-wrap gap-2">
@@ -650,8 +664,8 @@ onMounted(async () => {
         </div>
         <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
           <div class="flex justify-between gap-3"><dt class="text-ink-2">Client pays</dt><dd class="font-bold tabular-nums" data-testid="sent-total">{{ sentResponse?.total != null ? formatKShTotal(sentResponse.total) : (quote.client_total ? formatKShTotal(quote.client_total) : '—') }}</dd></div>
-          <div v-if="quote.production_cost" class="flex justify-between gap-3"><dt class="text-ink-2">Production</dt><dd class="tabular-nums">{{ formatKSh(quote.production_cost) }}</dd></div>
-          <div v-if="quote.gross_margin" class="flex justify-between gap-3"><dt class="text-ink-2">Your margin</dt><dd class="tabular-nums">{{ formatKSh(quote.gross_margin) }}{{ quote.margin_percent ? ` (${Math.round(Number(quote.margin_percent))}%)` : '' }}</dd></div>
+          <div v-if="quote.production_cost" class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="tabular-nums">{{ formatKSh(quote.production_cost) }}</dd></div>
+          <div v-if="quote.gross_margin" class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings</dt><dd class="tabular-nums">{{ formatKSh(quote.gross_margin) }}{{ quote.margin_percent ? ` (${Math.round(Number(quote.margin_percent))}%)` : '' }}</dd></div>
           <div v-if="sentResponse?.sent_at" class="flex justify-between gap-3"><dt class="text-ink-2">Sent</dt><dd>{{ new Date(sentResponse.sent_at).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) }}</dd></div>
           <div v-if="sentResponse?.speed?.label || sentResponse?.human_ready_text" class="flex justify-between gap-3"><dt class="text-ink-2">Timeline</dt><dd>{{ sentResponse?.speed?.label || sentResponse?.human_ready_text }}</dd></div>
         </dl>

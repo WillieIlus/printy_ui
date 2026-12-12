@@ -322,7 +322,7 @@ onMounted(load)
           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your earnings on this job</p>
           <template v-if="earnings">
             <p class="mt-1 text-2xl font-bold tabular-nums" data-testid="manager-earnings-value">{{ formatKSh(earnings.value) }}</p>
-            <p class="text-xs text-ink-2">{{ earnings.status }}<template v-if="earnings.printyFee"> · after the Printy fee of {{ formatKSh(earnings.printyFee) }}</template></p>
+            <p class="text-xs text-ink-2">{{ earnings.status }}<template v-if="earnings.printyFee"> · after the Printy service fee of {{ formatKSh(earnings.printyFee) }}</template></p>
           </template>
           <p v-else class="mt-1 text-sm text-ink-2">Not available yet.</p>
         </section>
@@ -347,13 +347,13 @@ onMounted(load)
           </button>
           <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm" data-testid="manager-price">
             <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKShTotal(readPrice('client_total')) : '—' }}</span></p>
-            <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
+            <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printer's cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
             <p v-if="earnings" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your earnings</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.value) }}</span></p>
-            <p v-if="earnings?.printyFee" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.printyFee) }}</span></p>
+            <p v-if="earnings?.printyFee" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy service fee</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.printyFee) }}</span></p>
             <template v-if="moneyPayload">
               <p v-if="moneyText('printer_price')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printer price</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('printer_price')) }}</span></p>
-              <p v-if="moneyText('markup')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your markup</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('markup')) }}</span></p>
-              <p v-if="moneyText('printy_fee') || moneyPayload.fee_waived === true" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee{{ moneyPayload.fee_waived ? ' (waived)' : '' }}</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('printy_fee') || '0') }}</span></p>
+              <p v-if="moneyText('markup')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your earnings</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('markup')) }}</span></p>
+              <p v-if="moneyText('printy_fee') || moneyPayload.fee_waived === true" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy service fee{{ moneyPayload.fee_waived ? ' (waived)' : '' }}</span><span class="font-semibold tabular-nums">{{ formatKSh(moneyText('printy_fee') || '0') }}</span></p>
               <p v-if="moneyText('payout_status')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payout status</span><span class="font-semibold">{{ PAYOUT_LABELS[moneyText('payout_status')] || moneyText('payout_status') }}</span></p>
             </template>
             <p class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Payment</span><span class="font-semibold">{{ fullyCompleted ? 'Paid · released on completion' : job?.payment_confirmed ? 'Paid · held in escrow' : (job?.payment_status || 'Not paid') }}</span></p>

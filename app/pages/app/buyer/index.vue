@@ -7,9 +7,8 @@ import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKShTotal } from '~/utils/money'
-import { quoteRowPlacement } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
-import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
+import type { BuyerQuoteItem, ClientJobRecord, NextStep } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
 useHead({ title: 'Your orders' })
@@ -34,6 +33,7 @@ interface OrderRow {
   /** Law 7.5 section from the server (quotes count as "new"). */
   section: string
   muted: boolean
+  nextStep?: NextStep | null
 }
 
 const clientJobs = useClientJobsStore()
@@ -61,19 +61,18 @@ function humanize(value: string): string {
 
 function jobCompleted(job: ClientJobRecord): boolean {
   if (job.muted || job.section === 'completed') return true
+  if (job.next_step?.completed) return true
   const status = String(job.status || '').toLowerCase()
-  return status === 'completed' || status === 'delivered' || Boolean(job.next_step?.completed)
+  return status === 'completed' || status === 'delivered'
 }
 
 function jobLate(job: ClientJobRecord): boolean {
-  return Boolean(job.timing?.is_late || job.next_step?.overdue_level === 'late')
+  return job.next_step?.overdue_level === 'late' || Boolean(job.timing?.is_late)
 }
 
 function jobNeedsAction(job: ClientJobRecord): boolean {
   if (jobCompleted(job)) return false
-  if (job.needs_attention === true) return true
-  if (job.next_step) return Boolean(job.next_step.is_mine || job.next_step.owner_role === 'buyer')
-  return false
+  return Boolean(job.next_step?.is_mine)
 }
 
 function jobCounterpart(job: ClientJobRecord): string {
@@ -114,9 +113,10 @@ const requestTitles = computed(() => {
 })
 
 function toJobRow(job: ClientJobRecord): OrderRow {
-  // Batch 4 item 1: status, owner and code from the one shared helper.
+  // Status/code formatting stays local; owner, next action and overdue come
+  // from the server's next_step projection.
   const view = jobStatusView('buyer', job)
-  const completed = jobCompleted(job) || view.completed
+  const completed = jobCompleted(job)
   const late = jobLate(job)
   const needsAction = jobNeedsAction(job)
   return {
@@ -126,7 +126,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     code: view.code,
     counterpart: jobCounterpart(job),
     subState: view.label,
-    pillLabel: late && !completed ? `Running late · ${view.ownerLabel}` : (needsAction ? 'Waiting on you' : view.ownerLabel),
+    pillLabel: job.next_step?.next_action?.label || view.label,
     dueLabel: jobDue(job),
     amount: jobAmount(job),
     needsAction,
@@ -135,6 +135,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
     section: String(job.section || (completed ? 'completed' : 'in_progress')),
     muted: completed,
+    nextStep: job.next_step ?? null,
   }
 }
 
@@ -146,8 +147,9 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   const total = response?.total ?? null
   const code = request.code || request.request_reference
   const spec = request.spec_summary?.[0]
-  // QA BUG-014: a quote waiting on the buyer belongs under "Needs you".
-  const placement = quoteRowPlacement(request)
+  const step = item.next_step ?? null
+  const completed = Boolean(item.muted) || step?.owner_role === 'none'
+  const needsAction = !completed && Boolean(step?.is_mine)
   return {
     key: `request-${request.id}`,
     href: `/app/buyer/orders/${request.id}?type=request`,
@@ -155,15 +157,16 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     code,
     counterpart: manager ? `Manager ${manager}` : 'Your print manager',
     subState: request.status_label || humanize(request.status),
-    pillLabel: placement.pill || request.status_label || humanize(request.status),
+    pillLabel: step?.next_action?.label || item.section_label || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
     amount: total !== null && total !== undefined ? formatKShTotal(total) : '—',
-    needsAction: placement.needsAction,
-    completed: false,
-    late: false,
-    group: placement.group,
-    section: 'new',
-    muted: false,
+    needsAction,
+    completed,
+    late: step?.overdue_level === 'late',
+    group: completed ? 'completed' : needsAction ? 'needs' : step?.owner_role === 'manager' ? 'quotes' : 'progress',
+    section: String(item.section || 'new'),
+    muted: completed,
+    nextStep: step,
   }
 }
 
@@ -257,6 +260,7 @@ onMounted(async () => {
         :needs-action="row.needsAction"
         :completed="row.completed"
         :late="row.late"
+        :next-step="row.nextStep"
       />
       <p v-if="!filtered.length" class="rounded-2xl border border-line p-5">No jobs here yet.</p>
     </div>

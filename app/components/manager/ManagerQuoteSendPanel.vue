@@ -121,7 +121,7 @@ onMounted(() => { void fetchMatches() })
 onBeforeUnmount(() => { if (matchesTimer) clearTimeout(matchesTimer) })
 
 /* ── Send form ──────────────────────────────────────────────────────────── */
-const priceHeading = computed(() => result.value?.fee_waived ? 'Your price, no Printy fee' : 'Your price')
+const priceHeading = computed(() => result.value?.fee_waived ? 'Your price, no Printy service fee' : 'Your price')
 const inputClass = 'h-11 w-full rounded-xl border border-line bg-card px-3 text-base outline-none focus:border-role'
 const editing = computed(() => manager.editingCalculatorQuote)
 const spec = computed(() => calculator.spec)
@@ -141,7 +141,7 @@ function validate(): boolean {
   const readyError = validateReadyBy(readyBy.value)
   if (readyError) errors.readyBy = readyError
   const markup = Number(markupValue.value)
-  if (!Number.isFinite(markup) || markup < 0) errors.markup = mode.value === 'percent' ? 'Enter your margin percentage.' : 'Enter your margin in KES.'
+  if (!Number.isFinite(markup) || markup < 0) errors.markup = mode.value === 'percent' ? 'Enter your earnings percentage.' : 'Enter your earnings in KES.'
   fieldErrors.value = errors
   return Object.keys(errors).length === 0
 }
@@ -252,7 +252,7 @@ watch(editing, (record) => {
     <template v-if="!result">
       <!-- Manager-only pricing result -->
       <div data-testid="printer-price-block">
-        <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Printer price (only you see this)</p>
+        <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Printer's cost (only you see this)</p>
         <p v-if="matchesLoading" class="mt-2 text-sm text-ink-2" data-testid="matches-loading">Checking printer prices…</p>
         <div v-else-if="matchesError" class="mt-2" data-testid="matches-error">
           <p role="alert" class="text-sm font-semibold text-red">{{ matchesError }}</p>
@@ -281,21 +281,21 @@ watch(editing, (record) => {
           </dl>
 
           <div class="mt-4">
-            <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your margin</span>
+            <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your earnings</span>
             <div class="flex flex-wrap items-center gap-2">
-              <DesignChip :selected="mode === 'percent'" @click="mode = 'percent'">% margin</DesignChip>
+              <DesignChip :selected="mode === 'percent'" @click="mode = 'percent'">% earnings</DesignChip>
               <DesignChip :selected="mode === 'fixed'" @click="mode = 'fixed'">KES amount</DesignChip>
-              <input v-model="markupValue" type="number" inputmode="decimal" min="0" :class="`${inputClass} w-28`" :aria-label="mode === 'percent' ? 'Margin percent' : 'Margin in KES'" data-testid="send-markup">
+              <input v-model="markupValue" type="number" inputmode="decimal" min="0" :class="`${inputClass} w-28`" :aria-label="mode === 'percent' ? 'Earnings percent' : 'Earnings in KES'" data-testid="send-markup">
               <span class="text-sm font-bold">{{ mode === 'percent' ? '%' : 'KES' }}</span>
             </div>
             <span v-if="fieldErrors.markup" class="mt-1 block text-xs font-semibold text-red">{{ fieldErrors.markup }}</span>
           </div>
 
           <dl class="mt-4 flex flex-col gap-1 text-sm" data-testid="money-breakdown">
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printer price</dt><dd class="font-semibold tabular-nums">{{ formatKSh(printerPrice ?? 0) }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your markup</dt><dd class="font-semibold tabular-nums">{{ markupAmount != null ? formatKSh(markupAmount) : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="font-semibold tabular-nums">{{ formatKSh(printerPrice ?? 0) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings</dt><dd class="font-semibold tabular-nums">{{ markupAmount != null ? formatKSh(markupAmount) : '—' }}</dd></div>
             <div class="flex justify-between gap-3">
-              <dt class="text-ink-2">Printy fee</dt>
+              <dt class="text-ink-2">Printy service fee (from your earnings)</dt>
               <dd class="font-semibold tabular-nums" data-testid="printy-fee">
                 <template v-if="moneyPreview.fee_waived">0 · Your own client, no fee</template>
                 <template v-else>{{ formatKSh(moneyPreview.printy_fee ?? 0) }}</template>
@@ -305,7 +305,7 @@ watch(editing, (record) => {
             <div class="flex justify-between gap-3 text-base font-bold text-role-deep"><dt>You earn</dt><dd class="tabular-nums" data-testid="you-earn">{{ moneyPreview.manager_earnings != null ? formatKSh(moneyPreview.manager_earnings) : '—' }}</dd></div>
           </dl>
           <p class="mt-2 text-xs text-ink-2">
-            {{ moneyPreview.fee_waived ? 'Printy keeps no fee on your own clients.' : 'The Printy fee comes out of your margin.' }}
+            {{ moneyPreview.fee_waived ? 'Printy keeps no fee on your own clients.' : 'The Printy service fee comes out of your earnings.' }}
           </p>
           <p class="mt-1 text-xs font-semibold text-ink-2">Your client sees only the final price.</p>
         </template>

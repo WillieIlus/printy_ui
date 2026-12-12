@@ -38,8 +38,7 @@ function isDone(item: JobAssignment): boolean {
 
 function needsYou(item: JobAssignment): boolean {
   if (isDone(item)) return false
-  if (typeof item.needs_attention === 'boolean') return item.needs_attention
-  return Boolean(item.printer_action?.kind && item.printer_action.kind !== 'none')
+  return Boolean(item.next_step?.is_mine)
 }
 
 const isPayoutReleased = (item: JobAssignment) => payoutReleased(item.payout_status_label)
@@ -67,7 +66,7 @@ function title(item: JobAssignment): string {
 }
 
 function late(item: JobAssignment): boolean {
-  return Boolean(item.timing?.is_late)
+  return item.next_step?.overdue_level === 'late' || Boolean(item.timing?.is_late)
 }
 
 /** Batch 4 item 1: the QR- job code every desk shows (was MJ- here). */
@@ -137,12 +136,13 @@ onMounted(async () => {
             :sub-state="jobStatusView('printer', item).label"
             :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : needsYou(item) ? 'amber' : 'role'"
             :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : needsYou(item) ? 'clock' : 'gauge'"
-            :pill-label="isDone(item) ? jobStatusView('printer', item).ownerLabel : late(item) ? `Running late · ${jobStatusView('printer', item).ownerLabel}` : needsYou(item) && item.printer_action?.kind !== 'none' && item.printer_action?.label ? `Waiting on you · ${item.printer_action.label}` : jobStatusView('printer', item).ownerLabel"
+            :pill-label="item.next_step?.next_action?.label || item.section_label || ''"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
             :needs-action="needsYou(item)"
             :completed="isDone(item)"
             :late="late(item)"
+            :next-step="item.next_step ?? null"
           />
           <DesignEmptyNote v-if="!group.items.length">Nothing here.</DesignEmptyNote>
         </div>

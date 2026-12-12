@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { NextStep } from '~/shared/types'
+import NextStepLine from '~/components/job/NextStepLine.vue'
+
 withDefaults(defineProps<{
   href: string
   title: string
@@ -13,6 +16,7 @@ withDefaults(defineProps<{
   needsAction?: boolean
   completed?: boolean
   late?: boolean
+  nextStep?: NextStep | null
 }>(), {
   needsAction: false,
   completed: false,
@@ -33,9 +37,10 @@ withDefaults(defineProps<{
       <div class="min-w-0 flex-1">
         <!-- Batch 3 item 4: only rows that need the viewer are bold. -->
         <h2 class="break-words" :class="needsAction ? 'font-extrabold' : completed ? 'font-normal' : 'font-medium'" data-testid="job-row-title">{{ title }}</h2>
-        <!-- Batch 4 item 1: status + owner come from shared/job-status on every desk. -->
+        <!-- Batch 4 item 1: status comes from the server projection; the owner/next step line reads next_step. -->
         <p class="mt-1 text-sm text-ink-2"><span>{{ counterpart }}</span> · <span data-testid="job-status">{{ subState }}</span></p>
-        <p class="mt-1 text-xs" :class="needsAction ? 'font-bold text-ink' : 'text-ink-2'" data-testid="job-owner">{{ pillLabel }}</p>
+        <NextStepLine v-if="nextStep !== undefined" :next-step="nextStep" :completed="completed" />
+        <p v-else class="mt-1 text-xs" :class="needsAction ? 'font-bold text-ink' : 'text-ink-2'" data-testid="job-owner">{{ pillLabel }}</p>
       </div>
       <div class="text-right text-sm">
         <p :class="late ? 'font-bold text-red' : ''">{{ dueLabel }}</p>

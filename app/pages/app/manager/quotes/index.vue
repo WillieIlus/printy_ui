@@ -9,10 +9,11 @@ import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
 import JobRow from '~/components/job/JobRow.vue'
+import NextStepLine from '~/components/job/NextStepLine.vue'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh, formatKShTotal } from '~/utils/money'
-import { calculatorQuoteChip, quoteBoardGroup } from '~/shared/manager-quote'
-import type { ManagerQuoteRow } from '~/shared/types'
+import { calculatorQuoteChip } from '~/shared/manager-quote'
+import type { ManagerQuoteRow, NextStep } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quotes' })
@@ -34,6 +35,7 @@ interface CalcQuoteRow {
   quote_request_id?: number | null
   ready_by?: string | null
   spec_snapshot?: Record<string, unknown>
+  next_step?: NextStep | null
 }
 const calcRows = computed(() => manager.calculatorQuotes as unknown as CalcQuoteRow[])
 const resendingId = ref<number | null>(null)
@@ -73,8 +75,20 @@ async function editCalc(row: CalcQuoteRow) {
   await navigateTo('/app/manager#manager-calculator')
 }
 
-function groupOf(row: ManagerQuoteRow): 'unresponded' | 'sent' | 'replied' | 'done' {
-  return quoteBoardGroup(row)
+type QuoteGroup = 'unresponded' | 'sent' | 'replied' | 'done'
+
+/**
+ * Server-owned grouping. "Unresponded" is exactly the rows where the shared
+ * quote projection says the manager owns the next move; "Done" is where nobody
+ * does. Sent/replied only split the remaining buyer-owned rows by the server
+ * quote status.
+ */
+function groupOf(row: ManagerQuoteRow): QuoteGroup {
+  if (row.muted || row.next_step?.owner_role === 'none') return 'done'
+  if (row.next_step?.is_mine) return 'unresponded'
+  const status = String(row.raw_status || row.status || '').toLowerCase()
+  if (['sent', 'viewed', 'pending'].includes(status)) return 'sent'
+  return 'replied'
 }
 
 function pillFor(row: ManagerQuoteRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
@@ -113,7 +127,8 @@ function amount(row: ManagerQuoteRow): string {
 
 function counterpart(row: ManagerQuoteRow): string {
   const client = row.client_name || row.customer_name || 'Client'
-  return `Client ${client}${row.shop_name ? ` · ${row.shop_name}` : ''}`
+  const shop = row.shop_name || ''
+  return `Client ${client}${shop ? ` · ${shop}` : ''}`
 }
 
 function dueLabel(row: ManagerQuoteRow): string {
@@ -159,6 +174,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             <div class="min-w-0">
               <p class="font-bold">{{ calcTitle(row) }}</p>
               <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> · Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
+              <NextStepLine class="mt-2" :next-step="row.next_step ?? null" />
             </div>
             <div class="flex flex-col items-end gap-1">
               <DesignStatusPill :kind="calculatorQuoteChip(row.status).kind" :icon="calculatorQuoteChip(row.status).icon">{{ calculatorQuoteChip(row.status).label }}</DesignStatusPill>
@@ -194,11 +210,12 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             :sub-state="row.status_label || row.status"
             :pill-kind="pillFor(row).kind"
             :pill-icon="pillFor(row).icon"
-            :pill-label="row.status_label || row.status"
+            :pill-label="row.next_step?.next_action?.label || row.section_label || row.status_label || row.status"
             :due-label="dueLabel(row)"
             :amount="amount(row)"
-            :needs-action="groupOf(row) === 'unresponded'"
+            :needs-action="Boolean(row.next_step?.is_mine)"
             :completed="groupOf(row) === 'done'"
+            :next-step="row.next_step ?? null"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No quotes here.</DesignEmptyNote>
         </div>

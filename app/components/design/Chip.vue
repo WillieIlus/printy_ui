@@ -16,7 +16,7 @@ withDefaults(defineProps<{
   <button
     type="button"
     :aria-pressed="selected"
-    class="rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-300 active:scale-[0.98]"
+    class="min-h-11 rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-300 active:scale-[0.98] md:min-h-0"
     :class="[
       selected ? 'border-role bg-role text-white' : 'border-line bg-card text-ink hover:bg-paper-2',
       amber && !selected && 'bg-amber-soft text-amber border-amber/30',

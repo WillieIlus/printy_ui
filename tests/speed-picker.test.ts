@@ -1,11 +1,11 @@
-/**
- * Batch 2 item 6 — speed picker (QA BUG-012: "Standard priced at 2,619.75,
+﻿/**
+ * Batch 2 item 6 â€” speed picker (QA BUG-012: "Standard priced at 2,619.75,
  * above Fastest's 2,344.13").
  *
  * Diagnosis (results.txt BATCH 2 / ITEM 6): the server prices tiers
  * consistently. QA's "Standard" click hit the PAPER tier chip (also labelled
  * "Standard", also aria-pressed) while speed stayed on Fastest, so the panel
- * showed the new paper at Fastest: 998 × 2.625 = 2,619.75. The fix makes the
+ * showed the new paper at Fastest: 998 Ã— 2.625 = 2,619.75. The fix makes the
  * two controls unambiguous, keeps speed_tier the only speed input, and says
  * which speed the headline price includes.
  *
@@ -87,7 +87,7 @@ describe('speed picker (BUG-012)', () => {
     expect(speed.find('[role="group"]').attributes('aria-labelledby')).toBe('calculator-speed-heading')
   })
 
-  it('prices Standard ≤ Faster ≤ Fastest and switching back restores the base price', async () => {
+  it('prices Standard â‰¤ Faster â‰¤ Fastest and switching back restores the base price', async () => {
     const store = await setupStore()
     const speed = await mountSuspended(SpeedOptions)
     const panel = await mountSuspended(PricePanel)
@@ -101,7 +101,7 @@ describe('speed picker (BUG-012)', () => {
     await flushPromises()
     expect(lastPreviewBody()).toMatchObject({ speed_tier: 'fastest' })
     expect(panel.text()).toContain('2,344')
-    expect(panel.find('[data-testid="price-speed"]').text()).toContain('Fastest +162.5% speed')
+    expect(panel.find('[data-testid="price-speed"]').text()).toContain('162.5% more than Standard speed')
 
     await speed.find('[data-speed="standard"]').trigger('click')
     await store.refreshPreview()
@@ -132,7 +132,7 @@ describe('speed picker (BUG-012)', () => {
     await store.refreshPreview()
     await flushPromises()
     expect(store.spec?.speed_tier).toBe('fastest')
-    expect(panel.find('[data-testid="price-speed"]').text()).toContain('Fastest')
+    expect(panel.find('[data-testid="price-speed"]').text()).toContain('162.5% more than Standard')
   })
 })
 
@@ -153,7 +153,7 @@ describe('speed options on the buyer quote page (item 6)', () => {
     await flushPromises()
     const text = wrapper.text()
     expect(text).toContain('Choose your speed')
-    expect(text).toContain('Faster +75%')
+    expect(text).toContain('75% more than Standard')
     expect(text).toContain('3,759')
   })
 })

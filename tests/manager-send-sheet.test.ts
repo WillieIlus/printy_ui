@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Manager calculator -> "Send to your client" (law 45-48): the bottom sheet
  * prices the chosen speed plus the manager's markup, validates the client
  * details, sends through the server, and shows the WhatsApp and copy-link result.
@@ -163,7 +163,7 @@ describe('calculator entry point', () => {
 
     expect(apiMock.mock.calls.some(([url]) => String(url).includes('manager-quotes/speed-option'))).toBe(true)
     expect(q('send-sheet')).not.toBeNull()
-    expect(sheetText()).toContain('Faster +75%')
+    expect(sheetText()).toContain('75% more than Standard')
     expect(q<HTMLInputElement>('send-sheet-ready-by')?.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
     expect(q('send-sheet-pays')?.textContent).toContain('Your client pays: KSh 4,550')
     expect((q<HTMLInputElement>('send-sheet-markup'))?.value).toBe('0')

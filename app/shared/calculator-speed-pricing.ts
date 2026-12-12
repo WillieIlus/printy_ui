@@ -25,6 +25,7 @@ export interface SpeedPriceOption {
   key: string
   label: string
   multiplier: number
+  surchargePercent: number | null
   turnaroundHours: number | null
   range: SpeedPriceRange | null
   text: string
@@ -34,6 +35,7 @@ interface RawSpeedOption {
   key: string
   label: string
   multiplier: number
+  surchargePercent: number | null
   total: number | null
   turnaroundHours: number | null
 }
@@ -49,6 +51,18 @@ function finiteNumber(value: string | number | null | undefined): number | null 
 function positiveMultiplier(value: string | number | null | undefined): number | null {
   const numeric = finiteNumber(value)
   return numeric !== null && numeric > 0 ? numeric : null
+}
+
+/**
+ * Buyer-facing speed names. The server label is authoritative, but the "+75%"
+ * shorthand is hard to read; show the same server percentage as a sentence.
+ */
+export function speedTierLabel(label: string, surchargePercent?: number | null): string {
+  const match = String(label || '').match(/\+\s*([\d.]+)\s*%/)
+  const percent = finiteNumber(surchargePercent) ?? (match ? finiteNumber(match[1]) : null)
+  if (percent === null || percent <= 0) return label
+  const text = new Intl.NumberFormat('en-KE', { maximumFractionDigits: 1 }).format(percent)
+  return `${text}% more than Standard`
 }
 
 /** The numeric market range in a preview, regardless of which tier it priced. */
@@ -84,8 +98,9 @@ function serverSpeedOptions(
       .filter((option): option is ServerSpeedOption => Boolean(option?.key && option?.label))
       .map((option) => ({
         key: option.key,
-        label: option.label,
+        label: speedTierLabel(option.label, option.surcharge_percent),
         multiplier: positiveMultiplier(option.multiplier) ?? 1,
+        surchargePercent: finiteNumber(option.surcharge_percent),
         total: finiteNumber(option.total),
         turnaroundHours: finiteNumber(option.turnaround_hours),
       }))
@@ -94,8 +109,9 @@ function serverSpeedOptions(
     .filter((option) => Boolean(option?.key && option?.label))
     .map((option) => ({
       key: option.key,
-      label: option.label,
+      label: speedTierLabel(option.label, option.surcharge_percent),
       multiplier: positiveMultiplier(option.multiplier) ?? 1,
+      surchargePercent: finiteNumber(option.surcharge_percent),
       total: null,
       turnaroundHours: finiteNumber(option.turnaround_hours),
     }))
@@ -164,6 +180,7 @@ export function speedPriceOptions(
       key: option.key,
       label: option.label,
       multiplier: option.multiplier,
+      surchargePercent: option.surchargePercent,
       turnaroundHours: option.turnaroundHours,
       range,
       text: formatSpeedRange(range),

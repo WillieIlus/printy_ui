@@ -382,6 +382,7 @@
     "pricing": "Pricing…",
     "ready": "Ready",
     "estimateNote": "Estimate only. Your print partner confirms the final price.",
+    "speedMoreThanStandard": "{percent}% more than Standard",
     "requestQuote": "Request this quote",
     "getQuote": "Get a quote",
     "fewer": "Fewer",

@@ -12,7 +12,7 @@ import DesignButton from '~/components/design/Button.vue'
 import DesignChip from '~/components/design/Chip.vue'
 import { getApiErrorMessage } from '~/shared/api'
 import { buildPublicPreviewPayload } from '~/shared/calculator-spec'
-import { speedPriceOptions } from '~/shared/calculator-speed-pricing'
+import { speedPriceOptions, speedTierLabel } from '~/shared/calculator-speed-pricing'
 import {
   normalizeKenyanPhone,
   sheetClientTotal,
@@ -79,9 +79,9 @@ const speedPrice = computed<number | null>(() => {
   const fromServer = Number(terms.value?.speed_card_price)
   return Number.isFinite(fromServer) && fromServer > 0 ? Math.round(fromServer) : calculatorPrice.value
 })
-const speedLabel = computed(() => terms.value?.label
+const speedLabel = computed(() => speedTierLabel(terms.value?.label
   || calculator.config?.speed_tiers?.find(tier => tier.key === selectedSpeed.value)?.label
-  || selectedSpeed.value)
+  || selectedSpeed.value))
 const markupAmount = computed(() => (speedPrice.value === null
   ? 0
   : sheetMarkupAmount(speedPrice.value, markupMode.value, Number(markupValue.value || 0))))

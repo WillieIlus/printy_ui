@@ -25,6 +25,7 @@ import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
 import { useClientResponsesStore } from '~/stores/responses'
 import { formatKSh } from '~/utils/money'
+import { speedTierLabel } from '~/shared/calculator-speed-pricing'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
 useHead({ title: 'Job card' })
@@ -358,7 +359,7 @@ onMounted(load)
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Latest price</p>
             <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKSh(request.latest_response.total) : 'Awaiting quote' }}</p>
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
-            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ request.latest_response.speed.label }} · {{ request.latest_response.speed.ready_label }}</p>
+            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ speedTierLabel(request.latest_response.speed.label || '', request.latest_response.speed.surcharge_percent) }} · {{ request.latest_response.speed.ready_label }}</p>
           </div>
         </div>
 
@@ -375,7 +376,7 @@ onMounted(load)
               :disabled="Boolean(speedBusy)"
               @click="chooseSpeed(option.key)"
             >
-              <p class="font-bold">{{ option.label }}</p>
+              <p class="font-bold">{{ speedTierLabel(option.label, option.surcharge_percent) }}</p>
               <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || (option.turnaround_hours ? `${option.turnaround_hours} hours` : 'Ready time confirmed by your manager') }}</p>
               <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKSh(option.price) }}</p>
               <p class="text-[11px] font-semibold" :class="selectedSpeedKey === option.key ? 'text-role-deep' : 'text-ink-3'">

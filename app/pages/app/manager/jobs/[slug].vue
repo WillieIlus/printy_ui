@@ -19,7 +19,7 @@ import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
 import PayoutStatusCard from '~/components/job/PayoutStatusCard.vue'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShTotal } from '~/utils/money'
 import { jobStatusView, trackHref } from '~/shared/job-status'
 import { managerEarnings, type SettlementPayload } from '~/shared/settlement'
 import { useBreadcrumbLeaf } from '~/composables/useBreadcrumbLeaf'
@@ -342,11 +342,11 @@ onMounted(load)
 
         <section class="rounded-2xl border border-line">
           <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Price" @click="toggle('Price')">
-            <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : 'Not priced' }}</span></span>
+            <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ readPrice('client_total') ? formatKShTotal(readPrice('client_total')) : 'Not priced' }}</span></span>
             <ChevronDown class="h-5 w-5 transition-transform" :class="open.Price && 'rotate-180'" aria-hidden="true" />
           </button>
           <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm" data-testid="manager-price">
-            <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKSh(readPrice('client_total')) : '—' }}</span></p>
+            <p class="flex justify-between gap-3"><span class="text-ink-2">Client total</span><span class="font-semibold tabular-nums">{{ readPrice('client_total') ? formatKShTotal(readPrice('client_total')) : '—' }}</span></p>
             <p v-if="readPrice('production_cost')" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Production cost</span><span class="font-semibold tabular-nums">{{ formatKSh(readPrice('production_cost')) }}</span></p>
             <p v-if="earnings" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Your earnings</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.value) }}</span></p>
             <p v-if="earnings?.printyFee" class="mt-1 flex justify-between gap-3"><span class="text-ink-2">Printy fee</span><span class="font-semibold tabular-nums">{{ formatKSh(earnings.printyFee) }}</span></p>

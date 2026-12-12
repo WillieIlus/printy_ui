@@ -12,7 +12,7 @@ import { findPartnerClient } from '~/utils/partner-clients'
 import { jobStatusView } from '~/shared/job-status'
 import { jobDisplayTitle } from '~/shared/job-progress'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Client' })
@@ -80,11 +80,11 @@ function dateLabel(value: string | null | undefined) {
 
 function jobAmount(pricing: Record<string, unknown> | null): string {
   const total = pricing?.client_total
-  return typeof total === 'string' && total ? formatKSh(total) : '—'
+  return typeof total === 'string' && total ? formatKShTotal(total) : '—'
 }
 
 function quoteAmount(total: string | null | undefined): string {
-  return total ? formatKSh(total) : '—'
+  return total ? formatKShTotal(total) : '—'
 }
 
 onMounted(async () => {

@@ -27,7 +27,7 @@ import {
 import type { BuyerRequestLike, BuyerResponseLike } from '~/shared/quote-flow'
 import { useAuthStore } from '~/stores/auth'
 import { useClientResponsesStore } from '~/stores/responses'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 definePageMeta({ layout: false })
 usePageSeo({
@@ -66,7 +66,7 @@ const readyLabel = computed(() => {
 })
 const priceLabel = computed(() => {
   const amount = payload.value?.price?.amount
-  return amount === null || amount === undefined || amount === '' ? '' : formatKSh(amount)
+  return amount === null || amount === undefined || amount === '' ? '' : formatKShTotal(amount)
 })
 const showPayPanel = computed(() => state.value === 'accepted' && Boolean(payload.value?.payment_id))
 const payRequest = computed(() => ({

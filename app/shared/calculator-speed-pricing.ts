@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Shared speed pricing presentation.
  *
  * The server remains the only pricing authority. A preview returns a market
@@ -14,7 +14,7 @@
 
 import type { CalculatorSpeedTierConfig } from '~/shared/calculator-config'
 import type { ServerCalculatorPreview, ServerSpeedOption } from '~/shared/types'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 export interface SpeedPriceRange {
   min: number
@@ -157,9 +157,9 @@ export function formatSpeedRange(range: SpeedPriceRange | null | undefined): str
     return ''
   }
   if (range.max > range.min) {
-    return `${formatKSh(range.min)} – ${formatKSh(range.max)}`
+    return `${formatKShTotal(range.min)} – ${formatKShTotal(range.max)}`
   }
-  return formatKSh(range.max)
+  return formatKShTotal(range.max)
 }
 
 export function speedPriceOptions(
@@ -188,7 +188,7 @@ export function speedPriceOptions(
   })
 }
 
-/* ── "Usually ready in …" (QA BUG-033, signed-out calculator) ────────────── */
+/* â”€â”€ "Usually ready in â€¦" (QA BUG-033, signed-out calculator) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 /** printy_api quotes/turnaround.py FALLBACK_WORKDAY_HOURS. */
 export const WORKDAY_HOURS = 8
@@ -214,7 +214,7 @@ export function usuallyReadyText(hours: unknown): string {
   return `Usually ready in about ${days} working day${days === 1 ? '' : 's'}`
 }
 
-/** Tier key → working hours from /public/recommended-managers/ `tiers`. */
+/** Tier key â†’ working hours from /public/recommended-managers/ `tiers`. */
 export function tierTurnaroundFrom(tiers: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (!tiers || typeof tiers !== 'object') return out

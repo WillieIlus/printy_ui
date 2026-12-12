@@ -28,7 +28,7 @@ import {
 } from '~/shared/quote-flow'
 import type { ClientQuoteResponse, QuoteRequestSummary } from '~/shared/types'
 import { useClientResponsesStore } from '~/stores/responses'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 const props = defineProps<{
   request: QuoteRequestSummary
@@ -272,8 +272,8 @@ function accept() {
     <div v-if="stage === 'price_updated'" class="rounded-2xl border border-amber/40 bg-amber-soft p-4" data-testid="price-updated">
       <p class="font-bold">Your manager updated the price</p>
       <p class="mt-1 text-sm">
-        <span class="tabular-nums line-through">{{ response?.price_updated_old_total != null ? formatKSh(response.price_updated_old_total) : '' }}</span>
-        → <span class="font-bold tabular-nums">{{ formatKSh(response?.price_updated_new_total ?? total ?? 0) }}</span>
+        <span class="tabular-nums line-through">{{ response?.price_updated_old_total != null ? formatKShTotal(response.price_updated_old_total) : '' }}</span>
+        → <span class="font-bold tabular-nums">{{ formatKShTotal(response?.price_updated_new_total ?? total ?? 0) }}</span>
       </p>
       <p class="mt-1 text-sm text-ink-2">Confirm you have seen the new price before you accept.</p>
       <div class="mt-3"><UiButton tone="primary" :disabled="Boolean(busy)" data-testid="ack-price" @click="acknowledgePrice">{{ busy === 'ack' ? 'Saving…' : 'I have seen the new price' }}</UiButton></div>
@@ -406,10 +406,10 @@ function accept() {
       <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Accept</p>
       <p class="mt-1 text-sm">Accepting locks this price{{ latest?.human_ready_text ? ` and ${latest.human_ready_text.toLowerCase()}` : '' }}. You pay next.</p>
       <div v-if="!confirmAccept" class="mt-3">
-        <UiButton tone="primary" :disabled="!gate.allowed || Boolean(busy)" data-testid="accept-quote" @click="confirmAccept = true">Accept {{ total != null ? formatKSh(total) : 'quote' }}</UiButton>
+        <UiButton tone="primary" :disabled="!gate.allowed || Boolean(busy)" data-testid="accept-quote" @click="confirmAccept = true">Accept {{ total != null ? formatKShTotal(total) : 'quote' }}</UiButton>
       </div>
       <div v-else class="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-role/30 bg-role-soft p-3">
-        <p class="w-full text-sm font-semibold">Accept {{ total != null ? formatKSh(total) : 'this quote' }}? You cannot change the artwork after this.</p>
+        <p class="w-full text-sm font-semibold">Accept {{ total != null ? formatKShTotal(total) : 'this quote' }}? You cannot change the artwork after this.</p>
         <UiButton tone="primary" :disabled="!gate.allowed || Boolean(busy)" data-testid="confirm-accept" @click="accept">{{ busy === 'accept' ? 'Accepting…' : 'Yes, accept' }}</UiButton>
         <UiButton tone="ghost" :disabled="Boolean(busy)" @click="confirmAccept = false">Not yet</UiButton>
       </div>

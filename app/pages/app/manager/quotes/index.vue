@@ -10,7 +10,7 @@ import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShTotal } from '~/utils/money'
 import { calculatorQuoteChip, quoteBoardGroup } from '~/shared/manager-quote'
 import type { ManagerQuoteRow } from '~/shared/types'
 
@@ -108,7 +108,7 @@ const groups = computed(() => [
 ] as const)
 
 function amount(row: ManagerQuoteRow): string {
-  return row.client_total ? formatKSh(row.client_total) : '—'
+  return row.client_total ? formatKShTotal(row.client_total) : '—'
 }
 
 function counterpart(row: ManagerQuoteRow): string {
@@ -162,7 +162,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             </div>
             <div class="flex flex-col items-end gap-1">
               <DesignStatusPill :kind="calculatorQuoteChip(row.status).kind" :icon="calculatorQuoteChip(row.status).icon">{{ calculatorQuoteChip(row.status).label }}</DesignStatusPill>
-              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKSh(row.client_price) : '—' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
+              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKShTotal(row.client_price) : '—' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
             </div>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">

@@ -15,7 +15,7 @@ import { useAuthStore } from '~/stores/auth'
 import { useMpesaStore } from '~/stores/mpesa'
 import { normalizeMpesaPhone, payGate, paymentCopy } from '~/shared/quote-flow'
 import type { BuyerRequestLike, BuyerResponseLike } from '~/shared/quote-flow'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 const props = defineProps<{
   request: BuyerRequestLike & { id?: number; code?: string | null; request_reference?: string }
@@ -83,7 +83,7 @@ function when(value: string | null | undefined) {
     <div v-if="showReceipt" class="flex flex-col gap-3" data-testid="receipt">
       <p class="flex items-center gap-2 text-lg font-bold text-delivered"><CheckCircle2 class="h-5 w-5" aria-hidden="true" /> Payment received</p>
       <dl class="grid gap-2 rounded-xl border border-line bg-paper-2/40 p-4 text-sm">
-        <div class="flex justify-between gap-3"><dt class="text-ink-2">Amount</dt><dd class="font-bold tabular-nums">{{ formatKSh(mpesa.amount || total || 0) }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-ink-2">Amount</dt><dd class="font-bold tabular-nums">{{ formatKShTotal(mpesa.amount || total || 0) }}</dd></div>
         <div v-if="mpesa.receipt" class="flex justify-between gap-3"><dt class="text-ink-2">M-Pesa receipt</dt><dd class="font-bold tracking-wide">{{ mpesa.receipt }}</dd></div>
         <div v-if="mpesa.confirmedAt" class="flex justify-between gap-3"><dt class="text-ink-2">Paid on</dt><dd>{{ when(mpesa.confirmedAt) }}</dd></div>
         <div class="flex justify-between gap-3"><dt class="text-ink-2">Order</dt><dd class="font-semibold tabular-nums">{{ request.code || request.request_reference }}</dd></div>
@@ -93,7 +93,7 @@ function when(value: string | null | undefined) {
     </div>
 
     <template v-else>
-      <h2 id="pay-heading" class="text-lg font-bold">Pay {{ total != null ? formatKSh(total) : '' }} with M-Pesa</h2>
+      <h2 id="pay-heading" class="text-lg font-bold">Pay {{ total != null ? formatKShTotal(total) : '' }} with M-Pesa</h2>
       <p class="mt-1 text-sm text-ink-2">We send a prompt to your phone. Printy holds the money in escrow until you confirm delivery.</p>
 
       <label class="mt-4 block">

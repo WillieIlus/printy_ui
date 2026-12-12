@@ -11,7 +11,7 @@ import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import type { CostLine, ManagerPricingShop, ManagerQuoteRow } from '~/shared/types'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShPerPiece, formatKShTotal } from '~/utils/money'
 import { deliveryText, managerQuoteMath, managerSendGate, managerSendState, type DeliveryLike } from '~/shared/quote-flow'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
@@ -615,8 +615,8 @@ onMounted(async () => {
           <dl v-if="breakdown" class="mt-4 grid gap-2 rounded-2xl border border-line bg-paper-2/40 p-4 text-sm" :class="!calculated && 'opacity-60'" data-testid="quote-math">
             <div class="flex justify-between gap-3"><dt class="text-ink-2">Production (printer)</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-ink-2">Your margin ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
-            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ math.total != null ? formatKSh(math.total) : '—' }}</dd></div>
-            <div v-if="math.perPiece != null" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKSh(math.perPiece) }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ math.total != null ? formatKShTotal(math.total) : '—' }}</dd></div>
+            <div v-if="math.perPiece != null" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKShPerPiece(math.perPiece) }}</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-ink-2">Printy fee {{ math.feeWaived ? '(waived: your client)' : '(from your margin)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
             <div class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
           </dl>
@@ -649,7 +649,7 @@ onMounted(async () => {
           <span class="rounded-full bg-paper-2 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">{{ sentResponse?.status_label || 'Sent' }}{{ sentResponse?.revision_number && sentResponse.revision_number > 1 ? ` · revision ${sentResponse.revision_number}` : '' }}</span>
         </div>
         <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <div class="flex justify-between gap-3"><dt class="text-ink-2">Client pays</dt><dd class="font-bold tabular-nums" data-testid="sent-total">{{ sentResponse?.total != null ? formatKSh(sentResponse.total) : (quote.client_total ? formatKSh(quote.client_total) : '—') }}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-ink-2">Client pays</dt><dd class="font-bold tabular-nums" data-testid="sent-total">{{ sentResponse?.total != null ? formatKShTotal(sentResponse.total) : (quote.client_total ? formatKShTotal(quote.client_total) : '—') }}</dd></div>
           <div v-if="quote.production_cost" class="flex justify-between gap-3"><dt class="text-ink-2">Production</dt><dd class="tabular-nums">{{ formatKSh(quote.production_cost) }}</dd></div>
           <div v-if="quote.gross_margin" class="flex justify-between gap-3"><dt class="text-ink-2">Your margin</dt><dd class="tabular-nums">{{ formatKSh(quote.gross_margin) }}{{ quote.margin_percent ? ` (${Math.round(Number(quote.margin_percent))}%)` : '' }}</dd></div>
           <div v-if="sentResponse?.sent_at" class="flex justify-between gap-3"><dt class="text-ink-2">Sent</dt><dd>{{ new Date(sentResponse.sent_at).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) }}</dd></div>

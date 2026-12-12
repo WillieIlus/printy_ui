@@ -10,7 +10,7 @@ import { useAuthStore } from '~/stores/auth'
 import { buildPublicPreviewPayload, specPaperLabel } from '~/shared/calculator-spec'
 import { configProductLabel } from '~/shared/calculator-config'
 import { validateReadyBy, validateSendContact, whatsappShareUrl } from '~/shared/manager-calculator-send'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShTotal } from '~/utils/money'
 
 const calculator = useCalculatorStore()
 const manager = useManagerStore()
@@ -301,7 +301,7 @@ watch(editing, (record) => {
                 <template v-else>{{ formatKSh(moneyPreview.printy_fee ?? 0) }}</template>
               </dd>
             </div>
-            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base"><dt>Client price</dt><dd class="font-bold tabular-nums" data-testid="live-client-price">{{ liveClientPrice != null ? formatKSh(liveClientPrice) : '—' }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base"><dt>Client price</dt><dd class="font-bold tabular-nums" data-testid="live-client-price">{{ liveClientPrice != null ? formatKShTotal(liveClientPrice) : '—' }}</dd></div>
             <div class="flex justify-between gap-3 text-base font-bold text-role-deep"><dt>You earn</dt><dd class="tabular-nums" data-testid="you-earn">{{ moneyPreview.manager_earnings != null ? formatKSh(moneyPreview.manager_earnings) : '—' }}</dd></div>
           </dl>
           <p class="mt-2 text-xs text-ink-2">
@@ -358,7 +358,7 @@ watch(editing, (record) => {
           <p class="mt-1 text-sm text-ink-2" data-testid="preview-spec">
             {{ previewProduct }}<span v-if="spec?.quantity"> · {{ spec.quantity }}</span><span v-if="spec?.finished_size"> · {{ spec.finished_size }}</span><span v-if="previewPaper"> · {{ previewPaper }}</span>
           </p>
-          <p class="mt-1 text-sm">Total: <span class="font-bold tabular-nums" data-testid="preview-price">{{ liveClientPrice != null ? formatKSh(liveClientPrice) : '—' }}</span></p>
+          <p class="mt-1 text-sm">Total: <span class="font-bold tabular-nums" data-testid="preview-price">{{ liveClientPrice != null ? formatKShTotal(liveClientPrice) : '—' }}</span></p>
           <p v-if="previewReadyBy" class="mt-0.5 text-sm text-ink-2" data-testid="preview-ready">Ready by {{ previewReadyBy }}</p>
           <p class="mt-0.5 text-xs text-ink-3">Expires in 7 days · Pay securely with M-Pesa held in escrow</p>
         </div>
@@ -378,7 +378,7 @@ watch(editing, (record) => {
     <template v-else>
       <p class="font-bold" data-testid="send-success">Quote sent</p>
       <p class="mt-1 text-sm text-ink-2">
-        {{ priceHeading }}: <span class="font-bold text-ink">{{ result.client_price != null ? formatKSh(result.client_price) : '' }}</span>
+        {{ priceHeading }}: <span class="font-bold text-ink">{{ result.client_price != null ? formatKShTotal(result.client_price) : '' }}</span>
       </p>
       <div class="mt-3 flex flex-col gap-2">
         <input :value="result.link" readonly :class="inputClass" aria-label="Quote link" data-testid="send-link">

@@ -6,7 +6,7 @@ import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShTotal } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
 import { jobDisplayTitle, orderBySection, type SpecSummaryLike } from '~/shared/job-progress'
 import { jobStatusView } from '~/shared/job-status'
@@ -88,7 +88,7 @@ function dueLabel(job: ManagerJobRow): string {
 
 function amount(job: ManagerJobRow): string {
   const total = Number(job.pricing?.client_total)
-  const base = Number.isFinite(total) && total ? formatKSh(total) : '—'
+  const base = Number.isFinite(total) && total ? formatKShTotal(total) : '—'
   const production = Number(job.pricing?.production_cost)
   const fee = Number(job.pricing?.printy_fee ?? 0)
   if (Number.isFinite(total) && total && Number.isFinite(production) && production) {

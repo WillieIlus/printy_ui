@@ -12,6 +12,16 @@ export function formatKSh(value?: string | number | null, decimals?: number) {
   return `KSh ${new Intl.NumberFormat('en-KE', digits).format(numeric)}`
 }
 
+/** Whole-shilling display for a job, quote or speed total. */
+export function formatKShTotal(value?: string | number | null) {
+  return formatKSh(value, 0)
+}
+
+/** Two-decimal display for a per-piece price. */
+export function formatKShPerPiece(value?: string | number | null) {
+  return formatKSh(value, 2)
+}
+
 export function formatMoneyString(value?: MoneyString | null, currency = 'KES') {
   if (value === null || value === undefined || value === '') {
     return ''

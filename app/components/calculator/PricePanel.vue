@@ -1,8 +1,8 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed } from 'vue'
 import { useCalculatorStore } from '~/stores/calculator'
 import { ESTIMATE_NOTE, speedPriceOptions, usuallyReadyText } from '~/shared/calculator-speed-pricing'
-import { formatKSh } from '~/utils/money'
+import { formatKShPerPiece, formatKShTotal } from '~/utils/money'
 
 const store = useCalculatorStore()
 const median = computed(() => {
@@ -10,9 +10,9 @@ const median = computed(() => {
   const numeric = value === null || value === undefined || value === '' ? Number.NaN : Number(value)
   return Number.isFinite(numeric) ? numeric : null
 })
-const priceText = computed(() => median.value !== null ? formatKSh(median.value) : (store.preview?.display_price_text || ''))
+const priceText = computed(() => median.value !== null ? formatKShTotal(median.value) : (store.preview?.display_price_text || ''))
 const quantity = computed(() => Number(store.spec?.quantity) || 0)
-const perPieceText = computed(() => median.value !== null && quantity.value > 1 ? `${formatKSh(median.value / quantity.value)} each` : '')
+const perPieceText = computed(() => median.value !== null && quantity.value > 1 ? `${formatKShPerPiece(median.value / quantity.value)} each` : '')
 const speed = computed(() => store.spec?.speed_tier ?? 'standard')
 const selectedSpeed = computed(() => speedPriceOptions(store.preview, store.previewSpec?.speed_tier ?? speed.value, store.config?.speed_tiers ?? []).find(option => option.key === speed.value))
 /**
@@ -54,7 +54,7 @@ const turnaroundText = computed(() => {
       <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-paper/60">Instant price</p>
       <p v-if="store.quantityError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.quantityError }}</p>
       <p v-else-if="store.configStatus === 'error' && !store.preview" class="mt-2 text-sm font-semibold text-red-soft">{{ store.configError || 'We could not load the calculator right now.' }}</p>
-      <p v-else-if="store.previewStatus === 'loading'" class="mt-2 text-lg font-semibold text-paper/70">Checking live prices…</p>
+      <p v-else-if="store.previewStatus === 'loading'" class="mt-2 text-lg font-semibold text-paper/70">Checking live pricesâ€¦</p>
       <p v-else-if="store.previewError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.previewError }}</p>
       <div v-else-if="cannotPrice" data-testid="price-unavailable">
         <p aria-live="polite" class="mt-2 text-2xl font-bold tracking-tight">No instant price for this job</p>

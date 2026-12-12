@@ -6,7 +6,7 @@ import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 import { quoteRowPlacement } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
 import type { BuyerQuoteItem, ClientJobRecord } from '~/shared/types'
@@ -92,7 +92,7 @@ function jobDue(job: ClientJobRecord): string {
 
 function jobAmount(job: ClientJobRecord): string {
   const total = job.pricing?.client_total
-  return total ? formatKSh(total) : '—'
+  return total ? formatKShTotal(total) : '—'
 }
 
 type RequestSpec = { quantity: number, product_name?: string | null, title?: string | null }
@@ -157,7 +157,7 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     subState: request.status_label || humanize(request.status),
     pillLabel: placement.pill || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
-    amount: total !== null && total !== undefined ? formatKSh(total) : '—',
+    amount: total !== null && total !== undefined ? formatKShTotal(total) : '—',
     needsAction: placement.needsAction,
     completed: false,
     late: false,

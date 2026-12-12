@@ -18,7 +18,7 @@ import type {
   ClientLinkPayload,
   ClientLinkPaymentResult,
 } from '~/shared/types'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 
 definePageMeta({ layout: false })
 usePageSeo({
@@ -78,7 +78,7 @@ const priceLabel = computed(() => {
   const raw = readString('total') || readString('price') || readString('amount')
   if (!raw) return ''
   const numeric = Number(raw)
-  return Number.isFinite(numeric) ? formatKSh(numeric) : ''
+  return Number.isFinite(numeric) ? formatKShTotal(numeric) : ''
 })
 
 async function load() {

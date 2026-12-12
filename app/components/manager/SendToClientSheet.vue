@@ -22,7 +22,7 @@ import {
 } from '~/shared/manager-calculator-send'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useManagerStore } from '~/stores/manager'
-import { formatKSh } from '~/utils/money'
+import { formatKSh, formatKShTotal } from '~/utils/money'
 
 interface SpeedTerms {
   speed_tier: string
@@ -313,7 +313,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
             <div class="rounded-2xl border border-role/30 bg-role-soft p-4" data-testid="send-sheet-total">
               <p class="text-lg font-bold tabular-nums" aria-live="polite" data-testid="send-sheet-pays">
-                Your client pays: {{ clientTotal !== null ? formatKSh(clientTotal) : '—' }}
+                Your client pays: {{ clientTotal !== null ? formatKShTotal(clientTotal) : '—' }}
               </p>
               <p class="mt-1 text-xs text-ink-2">
                 Speed price {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} + your markup {{ formatKSh(markupAmount) }}. No Printy fee on clients you add.
@@ -337,7 +337,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <div v-else-if="sent" class="mt-5 flex flex-col gap-4" data-testid="send-sheet-success">
             <p class="text-sm text-ink-2">
               <span class="font-bold text-ink">{{ sent.client_name }}</span> gets this price for {{ speedLabel }}:
-              <span class="font-bold text-ink" data-testid="send-sheet-sent-price">{{ sent.client_price != null ? formatKSh(sent.client_price) : '' }}</span>
+              <span class="font-bold text-ink" data-testid="send-sheet-sent-price">{{ sent.client_price != null ? formatKShTotal(sent.client_price) : '' }}</span>
             </p>
             <p v-if="emailSent" class="text-sm font-semibold text-ink-2" data-testid="send-sheet-email-note">
               Printy emailed the quote to {{ sent.client_email }}.

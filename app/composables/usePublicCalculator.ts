@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+﻿import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { buildPublicPreviewPayload, type CalculatorSpec } from '~/shared/calculator-spec'
 import { configProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
 import { speedPriceOptions, usuallyReadyText } from '~/shared/calculator-speed-pricing'
@@ -8,7 +8,7 @@ import {
   selectedCalculatorTier,
 } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
-import { formatKSh } from '~/utils/money'
+import { formatKShPerPiece, formatKShTotal } from '~/utils/money'
 
 /**
  * Public calculator wiring for the prototype home page.
@@ -43,13 +43,13 @@ export function usePublicCalculator() {
     return Number.isFinite(numeric) ? numeric : null
   })
   const priceText = computed(() => {
-    if (median.value !== null) return formatKSh(median.value)
+    if (median.value !== null) return formatKShTotal(median.value)
     return store.preview?.display_price_text ?? ''
   })
   const quantity = computed(() => Number(store.spec?.quantity) || 0)
   const perPieceText = computed(() => {
     if (median.value === null || quantity.value <= 1) return ''
-    return `${formatKSh(median.value / quantity.value)} each`
+    return `${formatKShPerPiece(median.value / quantity.value)} each`
   })
   const turnaroundText = computed(() => {
     const hours = selectedSpeedOption.value?.turnaroundHours

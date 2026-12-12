@@ -24,7 +24,7 @@ import { deliveryText, paymentStateLabel } from '~/shared/quote-flow'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
 import { useClientResponsesStore } from '~/stores/responses'
-import { formatKSh } from '~/utils/money'
+import { formatKShTotal } from '~/utils/money'
 import { speedTierLabel } from '~/shared/calculator-speed-pricing'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
@@ -357,7 +357,7 @@ onMounted(load)
           </div>
           <div class="rounded-2xl border border-line bg-card p-4">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Latest price</p>
-            <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKSh(request.latest_response.total) : 'Awaiting quote' }}</p>
+            <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKShTotal(request.latest_response.total) : 'Awaiting quote' }}</p>
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
             <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ speedTierLabel(request.latest_response.speed.label || '', request.latest_response.speed.surcharge_percent) }} · {{ request.latest_response.speed.ready_label }}</p>
           </div>
@@ -378,7 +378,7 @@ onMounted(load)
             >
               <p class="font-bold">{{ speedTierLabel(option.label, option.surcharge_percent) }}</p>
               <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || (option.turnaround_hours ? `${option.turnaround_hours} hours` : 'Ready time confirmed by your manager') }}</p>
-              <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKSh(option.price) }}</p>
+              <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKShTotal(option.price) }}</p>
               <p class="text-[11px] font-semibold" :class="selectedSpeedKey === option.key ? 'text-role-deep' : 'text-ink-3'">
                 {{ speedBusy === option.key ? 'Updating…' : selectedSpeedKey === option.key ? 'Selected' : 'Choose this speed' }}
               </p>
@@ -482,11 +482,11 @@ onMounted(load)
         <!-- Price -->
         <section class="mt-5 rounded-2xl border border-line bg-card">
           <button type="button" class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" :aria-expanded="open.Price" @click="toggle('Price')">
-            <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ total ? formatKSh(total) : 'Not yet quoted' }}</span></span>
+            <span><span class="font-bold">Price</span><span class="ml-2 text-sm text-ink-2">{{ total ? formatKShTotal(total) : 'Not yet quoted' }}</span></span>
             <ChevronDown class="h-5 w-5 transition-transform" :class="open.Price && 'rotate-180'" aria-hidden="true" />
           </button>
           <div v-if="open.Price" class="border-t border-line px-5 py-4 text-sm">
-            <div class="flex items-center justify-between"><span class="text-ink-2">Client total</span><span class="font-bold tabular-nums">{{ total ? formatKSh(total) : '—' }}</span></div>
+            <div class="flex items-center justify-between"><span class="text-ink-2">Client total</span><span class="font-bold tabular-nums">{{ total ? formatKShTotal(total) : '—' }}</span></div>
             <div class="mt-1 flex items-center justify-between"><span class="text-ink-2">Payment</span><span class="font-semibold" data-testid="job-payment-label">{{ paymentLabel }}</span></div>
             <div v-if="jobDelivery" class="mt-1 flex items-center justify-between gap-3"><span class="text-ink-2">Deliver to</span><span class="text-right font-semibold" data-testid="job-deliver-to">{{ jobDelivery }}</span></div>
             <p class="mt-3 text-xs text-ink-2">Price is locked once you accept and pay. Any later date change needs your OK.</p>

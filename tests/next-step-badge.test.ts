@@ -84,6 +84,11 @@ describe('next-step presentation', () => {
     expect(managerOwnsNextStep({ ...ownerStep, owner_role: 'manager' })).toBe(true)
     expect(managerOwnsNextStep(ownerStep)).toBe(false)
     expect(managerOwnsNextStep(null)).toBe(false)
+    const rows = [
+      { next_step: { ...ownerStep, owner_role: 'manager', is_mine: true } },
+      { next_step: ownerStep },
+    ]
+    expect(rows.filter(row => managerOwnsNextStep(row.next_step)).length).toBe(1)
   })
 })
 

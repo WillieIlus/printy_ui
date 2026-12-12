@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Batch 3 items 1, 2, 5, 7 on the printer job page:
  *  - BUG-006: dispatch needs a handover code; the dead "mark completed"
  *    button (endpoint returns 400) is gone.
@@ -164,7 +164,7 @@ describe('printer job page — artwork and QC (item 2, BUG-028)', () => {
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="qc-proof"]').text()).toContain('No proof uploaded yet')
     expect(wrapper.find('[data-testid="advance"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Upload a production proof before passing QC.')
+    expect(wrapper.text()).toContain('Upload a production proof before passing the quality check.')
   })
 
   it('restores ticks after a reload and enables QC once a proof is on file', async () => {

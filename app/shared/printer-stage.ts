@@ -85,8 +85,8 @@ export function proofStatusLabel(status: unknown): string {
 /** A reason QC cannot pass yet, or '' when a usable proof is on file. */
 export function proofBlocksQc(status: unknown): string {
   const key = String(status ?? '').trim().toLowerCase()
-  if (!key || key === 'none') return 'Upload a production proof before passing QC.'
-  if (PROOF_REJECTED.has(key)) return 'The last proof was rejected. Upload a new proof before passing QC.'
+  if (!key || key === 'none') return 'Upload a production proof before passing the quality check.'
+  if (PROOF_REJECTED.has(key)) return 'The last proof was rejected. Upload a new proof before passing the quality check.'
   return ''
 }
 

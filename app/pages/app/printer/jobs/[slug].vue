@@ -89,7 +89,7 @@ const actionBlocked = computed(() => (atQc.value && !qcReady.value) || (atArtwor
 const blockReason = computed(() => {
   if (atArtworkCheck.value && !artworkConfirmed.value) return 'Tick the artwork check first.'
   if (atQc.value && proofProblem.value) return proofProblem.value
-  if (atQc.value && !qcReady.value) return `Finish the QC checklist (${qcDone.value} of ${QC_CHECKS.length}).`
+  if (atQc.value && !qcReady.value) return `Finish the quality check checklist (${qcDone.value} of ${QC_CHECKS.length}).`
   return ''
 })
 
@@ -283,12 +283,12 @@ onMounted(load)
 
           <!-- QA BUG-028: QC belongs to the printer; ticks survive a reload; a proof is required -->
           <div v-if="atQc" class="rounded-xl border border-white/20 p-4" data-testid="qc-checklist">
-            <p class="text-sm font-semibold">Your QC sign-off · {{ qcDone }} / {{ QC_CHECKS.length }}</p>
+            <p class="text-sm font-semibold">Your quality check sign-off · {{ qcDone }} / {{ QC_CHECKS.length }}</p>
             <label v-for="(label, index) in QC_CHECKS" :key="label" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/90">
               <input :checked="qcTicks[index]" type="checkbox" class="size-5 accent-blue-600" @change="toggleTick(index)"> {{ label }}
             </label>
             <p class="mt-2 text-xs text-white/80" data-testid="qc-proof">Proof: {{ proofText }}</p>
-            <p class="mt-1 text-xs text-white/60">Your ticks are saved on this device until QC is passed.</p>
+            <p class="mt-1 text-xs text-white/60">Your ticks are saved on this device until the quality check is passed.</p>
           </div>
 
           <div class="flex flex-wrap items-start gap-2">

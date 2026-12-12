@@ -207,15 +207,15 @@ export function advancePress(job: Job): Job {
   }
 
   if (job.stage === "finishing" && job.press === "active") {
-    return { ...job, stage: "qc", press: "ready", progress: null, owner: { name: who + pname, role: "Printer", action: "Run quality control - pull samples", waitingHrs: 0, slaHrs: 8 }, history: [...job.history, hist("finishing", who, "Printer", job.specs.finish)], feed: log(job, who, "finishing complete - units banded and queued for QC") };
+    return { ...job, stage: "qc", press: "ready", progress: null, owner: { name: who + pname, role: "Printer", action: "Run quality control - pull samples", waitingHrs: 0, slaHrs: 8 }, history: [...job.history, hist("finishing", who, "Printer", job.specs.finish)], feed: log(job, who, "finishing complete - units banded and queued for quality check") };
   }
 
   if (job.stage === "qc" && job.press === "ready") {
-    return { ...job, press: "active", progress: 60, owner: { name: who + pname, role: "Printer", action: "Sampling 1-in-200 - densitometer on bench", waitingHrs: 0, slaHrs: 8 }, feed: log(job, who, "QC sampling started") };
+    return { ...job, press: "active", progress: 60, owner: { name: who + pname, role: "Printer", action: "Sampling 1-in-200 - densitometer on bench", waitingHrs: 0, slaHrs: 8 }, feed: log(job, who, "Quality check sampling started") };
   }
 
   if (job.stage === "qc" && job.press === "active") {
-    return { ...job, stage: "delivery", press: null, progress: null, owner: { name: "Marta K. - SwiftLine", role: "Courier", action: "Collect from dispatch bay 2 and deliver", waitingHrs: 0, slaHrs: 12 }, eta: "Tomorrow - 14:00", history: [...job.history, hist("qc", who, "Printer", "Passed - zero defects in pull")], feed: log(job, who, "QC passed - pallets wrapped, courier booked") };
+    return { ...job, stage: "delivery", press: null, progress: null, owner: { name: "Marta K. - SwiftLine", role: "Courier", action: "Collect from dispatch bay 2 and deliver", waitingHrs: 0, slaHrs: 12 }, eta: "Tomorrow - 14:00", history: [...job.history, hist("qc", who, "Printer", "Passed - zero defects in pull")], feed: log(job, who, "Quality check passed - pallets wrapped, courier booked") };
   }
 
   return job;
@@ -307,8 +307,8 @@ export function pressLabel(j: Job): string | null {
   if (j.stage === "printing" && j.press === "active") return "Printing complete";
   if (j.stage === "finishing" && j.press === "ready") return "Start finishing";
   if (j.stage === "finishing" && j.press === "active") return "Finishing complete";
-  if (j.stage === "qc" && j.press === "ready") return "Start QC";
-  if (j.stage === "qc" && j.press === "active") return "QC passed";
+  if (j.stage === "qc" && j.press === "ready") return "Start quality check";
+  if (j.stage === "qc" && j.press === "active") return "Quality check passed";
   return null;
 }
 

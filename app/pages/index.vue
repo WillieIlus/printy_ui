@@ -25,7 +25,7 @@ const stages = [
   { name: 'Payment', desc: 'Pay with M-Pesa. Printy holds the money in escrow.', role: 'Buyer' },
   { name: 'Production', desc: 'A verified printer prints your job.', role: 'Printer' },
   { name: 'Finishing', desc: 'Cutting, lamination, binding.', role: 'Printer' },
-  { name: 'QC', desc: 'The printer checks quality before it leaves.', role: 'Printer' },
+  { name: 'Quality check', desc: 'The printer checks quality before it leaves.', role: 'Printer' },
   { name: 'Delivery', desc: 'You confirm you received it. Then everyone gets paid.', role: 'Buyer' },
 ] as const
 
@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
           </span>.
         </h1>
         <p class="mt-5 max-w-xl text-pretty text-base leading-relaxed text-ink-2">
-          Every order runs on a live seven-stage line, paid into escrow and handled by verified print managers. Your money is only released when you confirm delivery.
+          Your payment is held safely by Printy until you confirm delivery. Every order runs on a live seven-stage line, handled by verified print managers.
         </p>
         <div class="mt-7 flex flex-wrap gap-3">
           <DesignButton href="#price" tone="primary" size="lg">Get my exact quote <ArrowRight class="h-4 w-4" aria-hidden="true" /></DesignButton>
@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
             <DesignButton tone="ghost" size="sm" @click="togglePlay">{{ playing ? 'Pause' : 'Play' }}</DesignButton>
           </div>
           <DesignCard class="mt-4 p-5">
-            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Who has the ball</p>
+            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Who is handling your job now</p>
             <div class="mt-2"><DesignOwnerChip :name="activeStage.role" /></div>
             <p class="mt-3 text-lg font-bold tracking-tight">{{ activeStage.name }}</p>
             <p class="mt-1 text-sm text-ink-2">{{ activeStage.desc }}</p>
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
 
     <section class="mx-auto max-w-6xl px-4 py-12">
       <div class="grid gap-4 sm:grid-cols-3">
-        <DesignCard class="p-5"><p class="flex items-center gap-2 font-bold"><Gauge class="h-5 w-5 text-ontrack" aria-hidden="true" /> On track</p><p class="mt-1 text-sm text-ink-2">Due times are set when you accept. You always see who has the ball.</p></DesignCard>
+        <DesignCard class="p-5"><p class="flex items-center gap-2 font-bold"><Gauge class="h-5 w-5 text-ontrack" aria-hidden="true" /> On track</p><p class="mt-1 text-sm text-ink-2">Due times are set when you accept. You always see who is handling your job now.</p></DesignCard>
         <DesignCard class="p-5"><p class="flex items-center gap-2 font-bold"><Clock class="h-5 w-5 text-amber" aria-hidden="true" /> Needs you</p><p class="mt-1 text-sm text-ink-2">Jobs that need your action are bold and highlighted. Nothing hides.</p></DesignCard>
         <DesignCard class="p-5"><p class="flex items-center gap-2 font-bold"><TriangleAlert class="h-5 w-5 text-red" aria-hidden="true" /> Running late</p><p class="mt-1 text-sm text-ink-2">Lateness is measured. Your payment is protected in escrow.</p></DesignCard>
       </div>

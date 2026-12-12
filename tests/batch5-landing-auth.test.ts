@@ -199,7 +199,7 @@ describe('BUG-032 / empty state: ManagerCards', () => {
     const ManagerCards = (await import('~/components/marketing/ManagerCards.vue')).default
     const out = await mount(ManagerCards, { props: { speedId: 'standard' } })
     await flushPromises()
-    expect(out.text()).toContain('Sign in to lock this manager')
+    expect(out.text()).toContain('Choose Otieno M. as your manager')
     out.unmount()
     mounted = mounted.filter(item => item !== out)
 

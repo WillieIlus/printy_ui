@@ -32,7 +32,9 @@ const big = computed(() => managers.value.find(row => row.recommended) ?? manage
 const others = computed(() => managers.value.filter(row => row.public_id !== big.value?.public_id))
 
 /** QA BUG-032: a signed-in buyer is not asked to sign in. */
-const lockLabel = computed(() => (auth.isAuthenticated ? 'Choose this manager' : 'Sign in to lock this manager'))
+function lockLabelFor(manager: PublicRecommendedManager): string {
+  return auth.isAuthenticated ? 'Choose this manager' : `Choose ${nameOf(manager)} as your manager`
+}
 
 /**
  * Empty state (no manager qualifies): say why and what to do next instead of
@@ -162,7 +164,7 @@ watch([payload, () => props.speedId], load, { deep: true, immediate: true })
         <p class="text-xs text-ink-2">for this job</p>
         <div class="mt-4">
           <button type="button" class="h-9 w-full rounded-[var(--radius-btn)] bg-role px-4 text-[13px] font-semibold text-white transition-colors hover:bg-role-deep" @click="emit('lock', { publicId: manager.public_id, name: nameOf(manager), firstName: nameOf(manager).split(' ')[0] || nameOf(manager) })">
-            {{ lockLabel }}
+            {{ lockLabelFor(manager) }}
           </button>
         </div>
       </div>

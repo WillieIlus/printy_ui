@@ -30,7 +30,11 @@
     "requests": "Maombi",
     "print": "Uchapishaji",
     "email": "Barua pepe",
-    "menu": "Menyu"
+    "menu": "Menyu",
+    "chooseManager": "Chagua {name} kama meneja wako",
+    "qualityCheck": "Ukaguzi wa ubora",
+    "whoHandling": "Nani anashughulikia kazi yako sasa",
+    "paymentHeld": "Malipo yako yanahifadhiwa kwa usalama na Printy hadi utakapothibitisha kuwasilishwa"
   },
   "language": {
     "english": "Kiingereza",
@@ -377,6 +381,10 @@
     "quality": "Ubora",
     "colour": "Rangi",
     "sides": "Pande",
+    "coverFinish": "Muonekano wa jalada",
+    "shiny": "Inang'aa",
+    "matteNotShiny": "Bila kung'aa",
+    "noFinish": "Hakuna",
     "neededBy": "Inahitajika ifikapo",
     "optional": "(si lazima)",
     "total": "Jumla",

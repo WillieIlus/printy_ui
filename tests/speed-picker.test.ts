@@ -1,5 +1,5 @@
 ﻿/**
- * Batch 2 item 6 â€” speed picker (QA BUG-012: "Standard priced at 2,619.75,
+ * Batch 2 item 6 — speed picker (QA BUG-012: "Standard priced at 2,619.75,
  * above Fastest's 2,344.13").
  *
  * Diagnosis (results.txt BATCH 2 / ITEM 6): the server prices tiers

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { configProduct, optionLabel, optionValue } from '~/shared/calculator-config'
+import type { CalculatorFieldOption } from '~/shared/calculator-config'
 import { applyCalculatorTier, calculatorTierChoices, selectedCalculatorTier } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
 import DesignChip from '~/components/design/Chip.vue'
@@ -20,6 +21,15 @@ const sides = computed(() => {
 })
 const lamination = computed(() => product.value?.fields.find(field => field.key === 'lamination')?.options ?? [])
 const hasCorners = computed(() => Boolean(product.value?.fields.find(field => field.key === 'corner_rounding')))
+const laminationHeading = computed(() => ['business_card', 'booklet'].includes(product.value?.key || '') ? 'Cover finish' : 'Finish')
+
+function laminationLabel(option: CalculatorFieldOption) {
+  const value = optionValue(option)
+  if (value === 'gloss-lamination') return 'Shiny'
+  if (value === 'matt-lamination') return 'Matte (not shiny)'
+  if (value === 'none') return 'None'
+  return optionLabel(option)
+}
 
 function patch(update: Record<string, unknown>) {
   if (!store.spec) return
@@ -185,7 +195,7 @@ function chooseTier(id: string) {
       </div>
 
       <div v-if="lamination.length">
-        <DesignSectionLabel class="mb-2">Finish</DesignSectionLabel>
+        <DesignSectionLabel class="mb-2">{{ laminationHeading }}</DesignSectionLabel>
         <div class="flex flex-wrap gap-2">
           <DesignChip
             v-for="option in lamination"
@@ -193,7 +203,7 @@ function chooseTier(id: string) {
             :selected="store.spec?.lamination === optionValue(option)"
             @click="patch({ lamination: optionValue(option) })"
           >
-            {{ optionLabel(option) }}
+            {{ laminationLabel(option) }}
           </DesignChip>
         </div>
       </div>

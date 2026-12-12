@@ -30,7 +30,11 @@
     "requests": "Requests",
     "print": "Print",
     "email": "Email",
-    "menu": "Menu"
+    "menu": "Menu",
+    "chooseManager": "Choose {name} as your manager",
+    "qualityCheck": "Quality check",
+    "whoHandling": "Who is handling your job now",
+    "paymentHeld": "Your payment is held safely by Printy until you confirm delivery"
   },
   "language": {
     "english": "English",
@@ -376,6 +380,10 @@
     "quality": "Quality",
     "colour": "Colour",
     "sides": "Sides",
+    "coverFinish": "Cover finish",
+    "shiny": "Shiny",
+    "matteNotShiny": "Matte (not shiny)",
+    "noFinish": "None",
     "neededBy": "Needed by",
     "optional": "(optional)",
     "total": "Total",

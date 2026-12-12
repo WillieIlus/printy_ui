@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Batch 3 — pure helpers behind the production pages: handover codes
  * (BUG-006/026), time taken (items 5/6), law 7.5 list sections (item 4),
  * job titles (BUG-027), artwork guards (BUG-025), QC + proofs (BUG-028),
@@ -40,7 +40,7 @@ describe('handover code (BUG-006)', () => {
     ['ab1', 'The handover code must have 4 to 12 letters or digits.'],
     ['ABCDEFGHJKLMN', 'The handover code must have 4 to 12 letters or digits.'],
     ['K7Q-2MX', ''],
-  ])('"%s" → %s', (raw, problem) => {
+  ])('"%s" â†’ %s', (raw, problem) => {
     expect(handoverCodeProblem(raw)).toBe(problem)
   })
 
@@ -77,7 +77,7 @@ describe('dispatch only after production (BUG-026)', () => {
     ['ready', true],
     ['delivered', false],
     ['completed', false],
-  ])('%s → %s', (status, allowed) => {
+  ])('%s â†’ %s', (status, allowed) => {
     expect(canMarkDispatched(status)).toBe(allowed)
   })
 })
@@ -91,7 +91,7 @@ describe('time taken (items 5 and 6)', () => {
     [120, '2 h'],
     [3120, '2 d 4 h'],
     [-3, ''],
-  ])('formatMinutes(%s) → "%s"', (value, text) => {
+  ])('formatMinutes(%s) â†’ "%s"', (value, text) => {
     expect(formatMinutes(value)).toBe(text)
   })
 
@@ -188,8 +188,8 @@ describe('QC needs a proof (BUG-028)', () => {
   afterEach(() => window.localStorage.clear())
 
   it('blocks QC without a proof or with a rejected one', () => {
-    expect(proofBlocksQc('')).toBe('Upload a production proof before passing QC.')
-    expect(proofBlocksQc(null)).toBe('Upload a production proof before passing QC.')
+    expect(proofBlocksQc('')).toBe('Upload a production proof before passing the quality check.')
+    expect(proofBlocksQc(null)).toBe('Upload a production proof before passing the quality check.')
     expect(proofBlocksQc('manager_rejected')).toContain('rejected')
     expect(proofBlocksQc('uploaded')).toBe('')
     expect(proofBlocksQc('manager_approved')).toBe('')
@@ -240,7 +240,7 @@ describe('rate card prices (BUG-030, item 3)', () => {
     ['abc', '', 'must be a number like 15 or 15.50.'],
     ['-5', '', 'cannot be negative.'],
     ['1.234', '', 'must be a number like 15 or 15.50.'],
-  ])('"%s" → "%s"', (raw, value, error) => {
+  ])('"%s" â†’ "%s"', (raw, value, error) => {
     const parsed = parsePrice(raw, { label: 'Price' })
     expect(parsed.value).toBe(value)
     expect(parsed.error).toBe(error ? `Price ${error}` : '')

@@ -157,3 +157,18 @@ describe('speed options on the buyer quote page (item 6)', () => {
     expect(text).toContain('3,759')
   })
 })
+
+describe('P18 public product scope', () => {
+  it('hides Large Format and Booklets from the public calculator only', async () => {
+    await setupStore()
+    const fields = await mountSuspended(CalculatorFields, { props: { publicOnly: true } })
+    await flushPromises()
+    const labels = fields.findAll('button').map(button => button.text())
+    expect(labels).not.toContain('Booklets')
+    expect(labels).not.toContain('Large Format')
+    expect(labels).toContain('Business Cards')
+    expect(labels).toContain('Flyers')
+    expect(labels).toContain('Label Stickers / Tictac')
+    expect(labels).toContain('Letterheads / Conqueror')
+  })
+})

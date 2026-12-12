@@ -252,12 +252,15 @@ export function visibleFields(product: CalculatorProductConfig | null, config: C
 }
 
 /**
- * Law 4.5 — the public landing calculator is deliberately narrow. Only three
- * products are exposed, and only a short finishing list is offered. Authed
- * surfaces keep the full backend-driven config; this only constrains the
- * anonymous public calculator.
+ * Law 4.5 — the public landing calculator is deliberately narrow. Large Format
+ * and Booklets are temporarily hidden for 90 days because they have no usable
+ * public price flow: Large Format has no instant price and Booklets lacks page
+ * count/binding. Remove a key (or empty the array) to re-enable. Existing quotes
+ * and the signed-in manager/buyer calculators are untouched.
  */
-export const PUBLIC_CALCULATOR_PRODUCT_KEYS = ['business_card', 'flyer', 'booklet'] as const
+export const PUBLIC_CALCULATOR_HIDDEN_PRODUCTS = ['booklet', 'large_format'] as const
+
+export const PUBLIC_CALCULATOR_PRODUCT_KEYS = ['business_card', 'flyer', 'sticker', 'letterhead'] as const
 
 export const PUBLIC_CALCULATOR_PRODUCT_LABELS: Record<string, string> = {
   booklet: 'Brochures',
@@ -306,7 +309,7 @@ export const KNOWN_FINISHING_FIELD_KEYS = [
 ] as const
 
 export function isPublicCalculatorProduct(productKey: string): boolean {
-  return (PUBLIC_CALCULATOR_PRODUCT_KEYS as readonly string[]).includes(productKey)
+  return !(PUBLIC_CALCULATOR_HIDDEN_PRODUCTS as readonly string[]).includes(productKey)
 }
 
 /** True when a field is finishing that the public calculator must hide. */

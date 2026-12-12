@@ -1,6 +1,6 @@
 ﻿import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { buildPublicPreviewPayload, type CalculatorSpec } from '~/shared/calculator-spec'
-import { configProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
+import { configProduct, isPublicCalculatorProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
 import { speedPriceOptions, usuallyReadyText } from '~/shared/calculator-speed-pricing'
 import {
   applyCalculatorTier,
@@ -20,7 +20,9 @@ export function usePublicCalculator() {
   const ready = ref(false)
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
-  const products = computed<CalculatorProductConfig[]>(() => store.config?.products ?? [])
+  const products = computed<CalculatorProductConfig[]>(() =>
+    (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key)),
+  )
   const product = computed<CalculatorProductConfig | null>(() =>
     store.spec ? configProduct(store.config, store.spec.product_type) : null,
   )

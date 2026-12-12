@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { configProduct, optionLabel, optionValue } from '~/shared/calculator-config'
+import { configProduct, isPublicCalculatorProduct, optionLabel, optionValue } from '~/shared/calculator-config'
 import type { CalculatorFieldOption } from '~/shared/calculator-config'
 import { applyCalculatorTier, calculatorTierChoices, selectedCalculatorTier } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -8,9 +8,14 @@ import DesignChip from '~/components/design/Chip.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import { checkQuantityInput, MAX_CALCULATOR_QUANTITY } from '~/shared/quantity'
 
+const props = withDefaults(defineProps<{ publicOnly?: boolean }>(), { publicOnly: false })
+
 const store = useCalculatorStore()
 const product = computed(() => store.spec ? configProduct(store.config, store.spec.product_type) : null)
-const products = computed(() => store.config?.products ?? [])
+const products = computed(() => {
+  const all = store.config?.products ?? []
+  return props.publicOnly ? all.filter(item => isPublicCalculatorProduct(item.key)) : all
+})
 const sizes = computed(() => product.value?.sizes ?? product.value?.size_options ?? [])
 const tiers = computed(() => calculatorTierChoices(product.value, store.config))
 const activeTier = computed(() => selectedCalculatorTier(tiers.value, store.spec))

@@ -70,6 +70,17 @@ describe('next-step presentation', () => {
     expect(line?.to).toBeUndefined()
   })
 
+  it('shows waiting even when the server uses the none action key for a non-owner', () => {
+    const line = nextStepLine({
+      ...waitingStep,
+      waiting_since: null,
+      next_action: { key: 'none', label: 'Waiting on the buyer', target: null },
+    })
+    expect(line?.variant).toBe('waiting')
+    expect(line?.badge).toBe('Waiting')
+    expect(line?.text).toBe('on manager')
+  })
+
   it('renders nothing when the server sends no next action', () => {
     expect(nextStepLine(null)).toBeNull()
     expect(nextStepLine({ ...ownerStep, next_action: { key: 'none', label: '', target: null } })).toBeNull()

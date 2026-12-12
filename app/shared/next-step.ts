@@ -87,13 +87,13 @@ export function nextStepLine(
   if (completed) {
     return { variant: 'done', badge: 'Done', text: 'Completed', overdue: false }
   }
-  if (!step) return null
-  const key = str(step.next_action?.key)
-  const label = str(step.next_action?.label)
-  if (!label || key === 'none' || step.owner_role === 'none') return null
+  if (!step || !step.owner_role || step.owner_role === 'none') return null
 
   const overdue = step.overdue_level === 'late'
   if (step.is_mine) {
+    const key = str(step.next_action?.key)
+    const label = str(step.next_action?.label)
+    if (!label || key === 'none') return null
     return {
       variant: 'needs-you',
       badge: 'Needs you',

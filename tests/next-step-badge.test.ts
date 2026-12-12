@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import StatusBadge from '../app/components/StatusBadge.vue'
 import NextStepLine from '../app/components/job/NextStepLine.vue'
@@ -8,6 +10,22 @@ import {
   nextStepLine,
   readNextStep,
 } from '../app/shared/next-step'
+
+describe('server action targets have real UI pages', () => {
+  it('has a buyer, manager and printer page for every target pattern', () => {
+    const pages = [
+      'app/pages/app/buyer/orders/[slug].vue',
+      'app/pages/app/manager/jobs/[slug].vue',
+      'app/pages/app/printer/jobs/[slug].vue',
+    ]
+    for (const page of pages) {
+      expect(existsSync(resolve(process.cwd(), page)), page).toBe(true)
+    }
+    const buyerPage = readFileSync(resolve(process.cwd(), pages[0]!), 'utf8')
+    expect(buyerPage).toContain("route.query.type")
+    expect(buyerPage).toContain("'request'")
+  })
+})
 
 const ownerStep = {
   current_stage: 'artwork_approval',

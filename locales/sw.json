@@ -364,6 +364,9 @@
       "copyright": "© 2026 Printy Ltd · Nairobi"
     }
   },
+  "track": {
+    "notFound": "Hatukuweza kupata kazi hiyo. Hakikisha namba ya kazi na namba ya simu zinalingana na oda yako, au tuma barua pepe kwa support@printy.ke ukiwa na namba yako ya kazi."
+  },
   "designCalculator": {
     "eyebrow": "Makadirio ya papo hapo",
     "title": "Panga bei ya uchapishaji wako",

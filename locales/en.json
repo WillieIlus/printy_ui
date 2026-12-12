@@ -363,6 +363,9 @@
       "copyright": "© 2026 Printy Ltd · Nairobi"
     }
   },
+  "track": {
+    "notFound": "We couldn't find that job. Check that the job number and the phone number match your order exactly, or email support@printy.ke with your job code."
+  },
   "designCalculator": {
     "eyebrow": "Instant estimate",
     "title": "Price your print run",

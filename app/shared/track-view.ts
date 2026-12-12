@@ -147,6 +147,6 @@ export const TRACK_MESSAGES = {
  * or "Enter the email address or phone number…" (BUG-031), which read like a
  * missing field.
  */
-export function notFoundMessage(code: string): string {
-  return `We couldn't find job ${code} with that phone number. Check the code on your confirmation and use the phone number the job was placed with (for example 0712 345 678).`
+export function notFoundMessage(_code: string): string {
+  return "We couldn't find that job. Check that the job number and the phone number match your order exactly, or email support@printy.ke with your job code."
 }

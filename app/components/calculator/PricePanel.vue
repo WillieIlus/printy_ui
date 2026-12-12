@@ -66,7 +66,7 @@ const turnaroundText = computed(() => {
           {{ priceText || '—' }}
           <span v-if="perPieceText" class="text-base font-semibold text-paper/70">· {{ perPieceText }}</span>
         </p>
-        <p class="mt-2 text-xs text-paper/60" data-testid="price-speed">{{ turnaroundText }}</p>
+        <p class="mt-2 text-xs text-paper/90" data-testid="price-speed">{{ turnaroundText }}</p>
       </template>
     </div>
   </div>

@@ -43,7 +43,7 @@ function choose(key: string) {
         <p class="text-sm font-bold">{{ option.label }}</p>
         <p class="mt-1 text-xl font-bold tabular-nums">{{ option.text || '—' }}</p>
         <p class="mt-1 text-xs font-semibold" :data-testid="`speed-ready-${option.key}`">{{ readyText(option) }}</p>
-        <p class="mt-2 text-[11px] text-ink-3">{{ ESTIMATE_NOTE.charAt(0).toUpperCase() + ESTIMATE_NOTE.slice(1) }}</p>
+        <p class="mt-2 text-xs text-ink-2">{{ ESTIMATE_NOTE.charAt(0).toUpperCase() + ESTIMATE_NOTE.slice(1) }}</p>
       </button>
     </div>
     <p v-else class="mt-3 text-sm text-ink-2">Live speed options will appear when this job can be priced.</p>

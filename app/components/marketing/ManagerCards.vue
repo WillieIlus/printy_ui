@@ -8,7 +8,7 @@ import { useAuthStore } from '~/stores/auth'
 import { useCalculatorStore } from '~/stores/calculator'
 import type { PublicRecommendedManager, PublicRecommendedManagersResponse } from '~/shared/types'
 import { safeTrim } from '~/shared/text'
-import { tierTurnaroundFrom, usuallyReadyText } from '~/shared/calculator-speed-pricing'
+import { PENDING_READY } from '~/shared/calculator-speed-pricing'
 
 const props = defineProps<{ speedId: string }>()
 const emit = defineEmits<{
@@ -74,7 +74,7 @@ function priceFor(row: PublicRecommendedManager) {
 
 function readyFor(row: PublicRecommendedManager) {
   if (row.ready_label) return `Ready by ${row.ready_label}`
-  return usuallyReadyText(tier.value?.turnaround_hours)
+  return PENDING_READY
 }
 
 async function load() {
@@ -93,7 +93,6 @@ async function load() {
     })
     if (current !== requestId) return
     data.value = response
-    store.setTierTurnaround(tierTurnaroundFrom(response?.tiers))
   } catch {
     if (current !== requestId) return
     data.value = null
@@ -161,7 +160,7 @@ watch([payload, () => props.speedId], load, { deep: true, immediate: true })
         <p class="mt-3 text-sm text-ink-2">{{ manager.availability?.label }}</p>
         <p class="mt-1 text-sm">{{ readyFor(manager) }}</p>
         <p class="mt-2 text-2xl font-bold tabular-nums">{{ priceFor(manager) }}</p>
-        <p class="text-xs text-ink-2">for this job</p>
+        <p class="text-xs text-ink-2">Estimated buyer price for this job</p>
         <div class="mt-4">
           <button type="button" class="h-9 w-full rounded-[var(--radius-btn)] bg-role px-4 text-[13px] font-semibold text-white transition-colors hover:bg-role-deep" @click="emit('lock', { publicId: manager.public_id, name: nameOf(manager), firstName: nameOf(manager).split(' ')[0] || nameOf(manager) })">
             {{ lockLabelFor(manager) }}

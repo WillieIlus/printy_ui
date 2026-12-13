@@ -19,8 +19,7 @@ const initials = computed(() => {
 const deskHref = computed(() => dashboardRouteForRole(role.value))
 
 async function signOut() {
-  auth.logout()
-  await navigateTo('/')
+  await auth.logout()
 }
 </script>
 

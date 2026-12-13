@@ -10,10 +10,11 @@ const PRINTER_ONBOARDING_PATHS = new Set(['/app/printer/shop', '/app/printer/rat
 export default defineNuxtRouteMiddleware(async (to) => {
   const auth = useAuthStore()
 
-  await auth.initialize()
+  await auth.initializeForRoute()
+  if (auth.pending) return
 
   if (!auth.isAuthenticated) {
-    return navigateTo(`/sign-in?redirect=${encodeURIComponent(to.fullPath)}`)
+    return navigateTo({ path: '/sign-in', query: { redirect: to.fullPath, expired: auth.expired ? '1' : undefined } })
   }
 
   let requested: ProtoRole | null = null
@@ -28,7 +29,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       if (requested === 'printer' && PRINTER_ONBOARDING_PATHS.has(to.path)) {
         return
       }
-      return navigateTo(protoHomeRoute(protoRoleFor(auth.dashboardRole)), { redirectCode: 302 })
+      return navigateTo({ path: protoHomeRoute(protoRoleFor(auth.dashboardRole)), query: { wrongDesk: requested } }, { redirectCode: 302 })
     }
     const workflow = useWorkflowStore()
     workflow.setRole(requested)

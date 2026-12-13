@@ -81,6 +81,8 @@ export const useManagerStore = defineStore('manager', {
     error: '' as string,
   }),
   getters: {
+    markupPercent: state => Number(state.profile?.default_markup_pct ?? (state.defaultMarkupRate * 100).toFixed(2)),
+
     hasQuotes: (state) => state.quotes.length > 0,
     hasJobs: (state) => state.jobs.length > 0,
     dispatchableJobs: (state): ManagerJobRow[] =>
@@ -403,7 +405,7 @@ export const useManagerStore = defineStore('manager', {
         const payload = await api<{ results?: ManagerMarketRate[]; default_markup_rate?: string | number | null } | ManagerMarketRate[]>(API.partner.marketRates)
         this.marketRates = normalizeApiList(payload) as ManagerMarketRate[]
         const rate = payload && !Array.isArray(payload) ? Number(payload.default_markup_rate) : NaN
-        if (Number.isFinite(rate) && rate > 0) {
+        if (!this.profile && Number.isFinite(rate) && rate > 0) {
           this.defaultMarkupRate = rate
         }
       } catch (error) {
@@ -437,6 +439,7 @@ export const useManagerStore = defineStore('manager', {
         })
         const saved = Number(payload?.default_markup_rate)
         if (Number.isFinite(saved)) {
+          this.profile = payload
           this.defaultMarkupRate = saved
         }
         return payload

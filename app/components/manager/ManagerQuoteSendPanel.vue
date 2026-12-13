@@ -9,7 +9,7 @@ import { useManagerStore } from '~/stores/manager'
 import { useAuthStore } from '~/stores/auth'
 import { buildPublicPreviewPayload, specPaperLabel } from '~/shared/calculator-spec'
 import { configProductLabel } from '~/shared/calculator-config'
-import { validateReadyBy, validateSendContact, whatsappShareUrl } from '~/shared/manager-calculator-send'
+import { speedSpec, validateSendContact, whatsappShareUrl } from '~/shared/manager-calculator-send'
 import { formatKSh, formatKShTotal } from '~/utils/money'
 
 const calculator = useCalculatorStore()
@@ -18,10 +18,12 @@ const auth = useAuthStore()
 
 const open = ref(false)
 const mode = ref<'percent' | 'fixed'>('percent')
-const markupValue = ref(String(Math.round(manager.defaultMarkupRate * 100)))
+const markupValue = ref(String(manager.markupPercent))
 const clientName = ref('')
 const contact = ref('')
-const readyBy = ref('')
+watch(() => manager.markupPercent, (value, previous) => {
+  if (!manager.editingCalculatorQuote && mode.value === 'percent' && Number(markupValue.value) === previous) markupValue.value = String(value)
+})
 const note = ref('')
 const busy = ref(false)
 const limitReached = ref(false)
@@ -45,6 +47,8 @@ const resultPhone = ref('')
 
 /* ── Manager-only pricing result (server money preview, law 49) ────────── */
 interface MoneyPreview {
+  ready_by?: string
+  ready_label?: string
   printer_price?: string | number | null
   markup?: string | number | null
   client_price?: string | number | null
@@ -72,7 +76,7 @@ const liveClientPrice = computed(() => {
   const value = Number(moneyPreview.value?.client_price)
   return Number.isFinite(value) && value > 0 ? value : null
 })
-const canSend = computed(() => calculator.canPrice && moneyPreview.value !== null && !matchesError.value)
+const canSend = computed(() => calculator.canPrice && Boolean(moneyPreview.value?.ready_by && liveClientPrice.value) && !matchesLoading.value && !matchesError.value)
 
 function lineLabel(line: Record<string, unknown>): string {
   return String(line.label || line.component || line.name || 'Cost')
@@ -96,7 +100,7 @@ async function fetchMatches() {
   matchesError.value = ''
   try {
     const payload = await manager.fetchMoneyPreview({
-      calculator_inputs_snapshot: previewPayload,
+      calculator_inputs_snapshot: speedSpec(previewPayload),
       ...(mode.value === 'percent' ? { markup_pct: markupValue.value } : { markup_amount: markupValue.value }),
       ...(contactCheck.kind === 'phone' ? { client_phone: contactCheck.normalized } : {}),
       ...(contactCheck.kind === 'email' ? { client_email: contactCheck.normalized } : {}),
@@ -107,7 +111,7 @@ async function fetchMatches() {
   } catch {
     if (seq !== matchesSeq) return
     moneyPreview.value = null
-    matchesError.value = 'We could not load printer prices for this job.'
+    matchesError.value = 'Check the markup and printer availability for this speed.'
   } finally {
     if (seq === matchesSeq) matchesLoading.value = false
   }
@@ -115,7 +119,10 @@ async function fetchMatches() {
 
 watch([() => calculator.spec, markupValue, mode, contact], () => {
   if (matchesTimer) clearTimeout(matchesTimer)
-  matchesTimer = setTimeout(() => { void fetchMatches() }, 400)
+  matchesSeq++
+  matchesLoading.value = false
+  moneyPreview.value = null
+  matchesTimer = setTimeout(() => { void fetchMatches() }, 250)
 }, { deep: true })
 onMounted(() => { void fetchMatches() })
 onBeforeUnmount(() => { if (matchesTimer) clearTimeout(matchesTimer) })
@@ -127,19 +134,13 @@ const editing = computed(() => manager.editingCalculatorQuote)
 const spec = computed(() => calculator.spec)
 const previewProduct = computed(() => configProductLabel(calculator.config, spec.value?.product_type))
 const previewPaper = computed(() => (spec.value ? specPaperLabel(spec.value, calculator.config) : ''))
-const previewReadyBy = computed(() => {
-  if (!readyBy.value) return ''
-  const date = new Date(readyBy.value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-})
+const previewReadyBy = computed(() => moneyPreview.value?.ready_label)
 
 function validate(): boolean {
   const errors: Record<string, string> = {}
   if (!clientName.value.trim()) errors.name = 'Enter the client\'s name.'
   const contactCheck = validateSendContact(contact.value)
   if (contactCheck.error) errors.contact = contactCheck.error
-  const readyError = validateReadyBy(readyBy.value)
-  if (readyError) errors.readyBy = readyError
   const markup = Number(markupValue.value)
   if (!Number.isFinite(markup) || markup < 0) errors.markup = mode.value === 'percent' ? 'Enter your earnings percentage.' : 'Enter your earnings in KES.'
   fieldErrors.value = errors
@@ -153,7 +154,7 @@ async function submit() {
   if (!validate()) return
   const contactCheck = validateSendContact(contact.value)
   const body: Record<string, unknown> = {
-    calculator_inputs_snapshot: calculator.spec ?? {},
+    calculator_inputs_snapshot: speedSpec(buildPublicPreviewPayload(calculator.spec), moneyPreview.value?.client_price),
     ...(mode.value === 'percent'
       ? { markup_pct: markupValue.value }
       : { markup_amount: markupValue.value }),
@@ -161,7 +162,7 @@ async function submit() {
     ...(contactCheck.kind === 'phone'
       ? { client_phone: contactCheck.normalized }
       : { client_email: contactCheck.normalized }),
-    ready_by: new Date(readyBy.value).toISOString(),
+    ready_by: moneyPreview.value?.ready_by,
     note: note.value.trim(),
   }
   busy.value = true
@@ -175,6 +176,11 @@ async function submit() {
     manager.fetchCalculatorQuotes().catch(() => {})
   } catch (caught) {
     const statusCode = (caught as { statusCode?: number })?.statusCode
+    if (statusCode === 409) {
+      submitError.value = 'The price or ready-by changed. Review the updated estimate before sending.'
+      void fetchMatches()
+      return
+    }
     if (statusCode === 429) {
       limitReached.value = true
     }
@@ -218,17 +224,9 @@ function reset() {
   limitReached.value = false
   clientName.value = ''
   contact.value = ''
-  readyBy.value = ''
   note.value = ''
   fieldErrors.value = {}
   manager.editingCalculatorQuote = null
-}
-
-function toLocalInputValue(iso: unknown): string {
-  const date = new Date(String(iso || ''))
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 /* Edit flow: the Quotes tab stashes the record to revise; prefill once. */
@@ -241,7 +239,6 @@ watch(editing, (record) => {
   markupValue.value = String(record.markup_value ?? '')
   clientName.value = String(record.client_name ?? '')
   contact.value = String(record.client_phone || record.client_email || record.client_phone_normalized || '')
-  readyBy.value = toLocalInputValue(record.ready_by)
   note.value = String(record.note ?? '')
   open.value = true
 }, { immediate: true })
@@ -250,6 +247,17 @@ watch(editing, (record) => {
 <template>
   <div class="mt-6 rounded-2xl border border-line bg-paper-2/60 p-4" data-testid="send-to-client-panel">
     <template v-if="!result">
+      <div class="mt-4">
+        <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your earnings</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <DesignChip :selected="mode === 'percent'" @click="mode = 'percent'">% earnings</DesignChip>
+          <DesignChip :selected="mode === 'fixed'" @click="mode = 'fixed'">KES amount</DesignChip>
+          <input v-model="markupValue" type="number" inputmode="decimal" step="0.01" :min="mode === 'percent' ? manager.profile?.markup_min_pct : 0" :max="mode === 'percent' ? manager.profile?.markup_max_pct : undefined" :class="`${inputClass} w-28`" :aria-label="mode === 'percent' ? 'Earnings percent' : 'Earnings in KES'" data-testid="send-markup">
+          <span class="text-sm font-bold">{{ mode === 'percent' ? '%' : 'KES' }}</span>
+        </div>
+        <span v-if="fieldErrors.markup" class="mt-1 block text-xs font-semibold text-red">{{ fieldErrors.markup }}</span>
+      </div>
+
       <!-- Manager-only pricing result -->
       <div data-testid="printer-price-block">
         <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Printer's cost (only you see this)</p>
@@ -279,17 +287,6 @@ watch(editing, (record) => {
               <dd class="tabular-nums">{{ lineAmountText(line) }}</dd>
             </div>
           </dl>
-
-          <div class="mt-4">
-            <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Your earnings</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <DesignChip :selected="mode === 'percent'" @click="mode = 'percent'">% earnings</DesignChip>
-              <DesignChip :selected="mode === 'fixed'" @click="mode = 'fixed'">KES amount</DesignChip>
-              <input v-model="markupValue" type="number" inputmode="decimal" min="0" :class="`${inputClass} w-28`" :aria-label="mode === 'percent' ? 'Earnings percent' : 'Earnings in KES'" data-testid="send-markup">
-              <span class="text-sm font-bold">{{ mode === 'percent' ? '%' : 'KES' }}</span>
-            </div>
-            <span v-if="fieldErrors.markup" class="mt-1 block text-xs font-semibold text-red">{{ fieldErrors.markup }}</span>
-          </div>
 
           <dl class="mt-4 flex flex-col gap-1 text-sm" data-testid="money-breakdown">
             <div class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="font-semibold tabular-nums">{{ formatKSh(printerPrice ?? 0) }}</dd></div>
@@ -343,7 +340,7 @@ watch(editing, (record) => {
 
         <label class="block">
           <span class="mb-1 block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Ready by</span>
-          <input v-model="readyBy" type="datetime-local" :class="inputClass" data-testid="send-ready-by">
+          <span data-testid="send-ready-by">{{ previewReadyBy || 'Ready-by confirmed in your quote' }}</span>
           <span v-if="fieldErrors.readyBy" class="mt-1 block text-xs font-semibold text-red">{{ fieldErrors.readyBy }}</span>
         </label>
 

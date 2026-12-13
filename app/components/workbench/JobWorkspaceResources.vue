@@ -11,6 +11,7 @@ const props = defineProps<{ jobId: number; viewerRole: ViewerRole; actionCode: s
 const emit = defineEmits<{ updated: [] }>()
 const { api, getMediaUrl } = useApi()
 const mpesa = useMpesaStore()
+const auth = useAuthStore()
 const files = ref<ClientJobFileRecord[]>([])
 const canonical = ref<CanonicalJobResult | null>(null)
 const assignment = ref<JobAssignment | null>(null)
@@ -165,11 +166,17 @@ async function openFile(item: ClientJobFileRecord) {
   openingFileId.value = item.id
   error.value = ''
   try {
-    const token = useCookie<string | null>('printy_access_token').value
-    const response = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: 'include',
-    })
+    const target = new URL(url, window.location.origin)
+    const apiOrigin = new URL(getMediaUrl('/api/') || '/api/', window.location.origin).origin
+    if (target.origin !== apiOrigin && target.origin !== window.location.origin) throw new Error('Unknown file host')
+    if (!target.pathname.startsWith('/api/')) throw new Error('Invalid file path')
+    const path = target.pathname + target.search
+    const load = () => fetch(path, { credentials: 'same-origin', redirect: 'error' })
+    let response = await load()
+    if (response.status === 401) {
+      await auth.refreshSession()
+      response = await load()
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const blob = await response.blob()
     const objectUrl = URL.createObjectURL(blob)

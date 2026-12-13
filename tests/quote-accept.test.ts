@@ -137,3 +137,41 @@ describe('buyer quote — price updated after sending (BUG-003)', () => {
     expect(wrapper.find('[data-testid="price-updated"]').exists()).toBe(true)
   })
 })
+
+describe('P11 buyer manager identity', () => {
+  it('uses the public assignment for the manager and sender, not a private account name', async () => {
+    request = buyerRequest({ assigned_manager: { id: 8, display_name: 'Test Studio' } })
+    const page = await mountPage()
+    expect(page.get('[data-testid="quote-manager"]').text()).toBe('Test Studio')
+    expect(page.get('[data-testid="quote-sender"]').text()).toContain('Test Studio')
+    expect(page.text()).not.toContain('Otieno Manager QA')
+    expect(page.text()).not.toContain('Printy will assign one')
+  })
+
+  it.each([
+    ['printy_auto', null, 'Printy will assign one'],
+    ['printy_auto', { display_name: 'Printy', is_printy_fallback: true }, 'Printy will assign one'],
+    ['printy_auto', { display_name: 'Printy', is_printy_fallback: false }, 'Printy'],
+    ['printy_auto', { display_name: 'Test Studio' }, 'Test Studio'],
+    ['', null, 'Printy will assign one'],
+    ['client_selected', null, 'Your print manager'],
+    ['client_selected', { display_name: ' ' }, 'Your print manager'],
+  ] as const)('displays %s / %j as %s', async (mode, manager, expected) => {
+    request = buyerRequest({ status: 'sent', raw_status: 'submitted', manager_selection_mode: mode, assigned_manager: manager, latest_response: null })
+    inbox = []
+    const page = await mountPage()
+    expect(page.get('[data-testid="quote-manager"]').text()).toBe(expected)
+  })
+
+  it('does not promise matching on an already quoted request with missing assignment data', async () => {
+    request = buyerRequest({ assigned_manager: null, manager_selection_mode: '' })
+    const page = await mountPage()
+    expect(page.text()).not.toContain('Printy will assign one')
+  })
+
+  it('does not display an email used as a fallback name', async () => {
+    request = buyerRequest({ assigned_manager: { id: 8, display_name: 'private@example.test' } })
+    const page = await mountPage()
+    expect(page.text()).not.toContain('private@example.test')
+  })
+})

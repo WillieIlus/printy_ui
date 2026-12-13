@@ -53,7 +53,7 @@ function taken(stage: TrackStage): string {
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function statusOf(caught: unknown): number {
@@ -96,7 +96,12 @@ async function track() {
 }
 
 onMounted(async () => {
-  await auth.initialize()
+  try {
+    await auth.initialize()
+  } catch {
+    error.value = 'Could not check your session. Reload to try again.'
+    return
+  }
   ready.value = true
   if (code.value && auth.isAuthenticated) await track()
 })

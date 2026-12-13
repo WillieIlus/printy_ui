@@ -24,7 +24,8 @@ import {
   type QQuotePayload,
   type TrafficSource,
 } from '~/shared/q-quote'
-import type { BuyerRequestLike, BuyerResponseLike } from '~/shared/quote-flow'
+import { readyText } from '~/shared/calculator-speed-pricing'
+import { quoteManagerName, type BuyerRequestLike, type BuyerResponseLike } from '~/shared/quote-flow'
 import { useAuthStore } from '~/stores/auth'
 import { useClientResponsesStore } from '~/stores/responses'
 import { formatKShTotal } from '~/utils/money'
@@ -44,6 +45,7 @@ const responses = useClientResponsesStore()
 
 const token = computed(() => String(Array.isArray(route.params.token) ? route.params.token[0] ?? '' : route.params.token ?? ''))
 const payload = ref<QQuotePayload | null>(null)
+const managerName = computed(() => quoteManagerName(payload.value?.manager_name))
 const loading = ref(true)
 const loadError = ref('')
 const accepting = ref(false)
@@ -55,15 +57,7 @@ const state = computed(() => payload.value?.state ?? 'invalid')
 const expiryLabel = computed(() => countdownLabel(payload.value?.expires_at, nowMs.value))
 const expiryUrgency = computed(() => countdownUrgency(payload.value?.expires_at, nowMs.value))
 const expiryKind = computed<'red' | 'amber' | 'gray'>(() => expiryUrgency.value === 'red' || expiryUrgency.value === 'expired' ? 'red' : expiryUrgency.value === 'amber' ? 'amber' : 'gray')
-const readyLabel = computed(() => {
-  if (payload.value?.ready_label) return payload.value.ready_label
-  const readyAt = payload.value?.ready_at
-  if (!readyAt) return ''
-  const date = new Date(readyAt)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : `Ready ${date.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short' })}`
-})
+const readyLabel = computed(() => readyText(payload.value?.ready_label))
 const priceLabel = computed(() => {
   const amount = payload.value?.price?.amount
   return amount === null || amount === undefined || amount === '' ? '' : formatKShTotal(amount)
@@ -106,6 +100,7 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
+    await auth.initialize()
     const path = API.jobs.quoteToken(token.value)
     const query = trafficQueryParams(traffic.value)
     // Signed-in clients must load with their session: the server only returns
@@ -207,9 +202,9 @@ onMounted(() => {
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <DesignSectionLabel>Your print quote</DesignSectionLabel>
-                <p v-if="payload.manager_name" class="mt-2 flex flex-wrap items-center gap-2 text-lg font-bold" data-testid="q-manager">
-                  {{ payload.manager_name }}
-                  <DesignStatusPill v-if="payload.manager_verified" kind="delivered" icon="check">
+                <p v-if="managerName" class="mt-2 flex flex-wrap items-center gap-2 text-lg font-bold" data-testid="q-manager">
+                  {{ managerName }}
+                  <DesignStatusPill v-if="payload.manager_verified === true" kind="delivered" icon="check">
                     <BadgeCheck class="h-3.5 w-3.5" aria-hidden="true" /> Verified
                   </DesignStatusPill>
                 </p>

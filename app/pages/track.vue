@@ -30,7 +30,7 @@ const view = computed(() => buildTrackView({ payload: result.value, viewer: 'buy
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
 
 async function track() {

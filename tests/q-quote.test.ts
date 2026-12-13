@@ -201,3 +201,25 @@ describe('/q/[token] page states', () => {
     expect(wrapper.text()).toContain('Try again')
   })
 })
+
+describe('P11 public manager identity', () => {
+  it('shows a historical author name without a verification badge', async () => {
+    apiMock.mockResolvedValue({ ...OK_PAYLOAD, manager_name: 'Test Studio', manager_verified: false })
+    const page = await mountQ('/q/tok123')
+    expect(page.get('[data-testid="q-manager"]').text()).toBe('Test Studio')
+  })
+
+  it('suppresses contact details supplied in place of a name', async () => {
+    apiMock.mockResolvedValue({ ...OK_PAYLOAD, manager_name: 'private@example.test' })
+    const page = await mountQ('/q/tok123')
+    expect(page.text()).not.toContain('private@example.test')
+    expect(page.find('[data-testid="q-manager"]').exists()).toBe(false)
+  })
+
+  it('does not show a badge for an unassigned request', async () => {
+    apiMock.mockResolvedValue({ ...OK_PAYLOAD, manager_name: '', manager_verified: false })
+    const page = await mountQ('/q/tok123')
+    expect(page.find('[data-testid="q-manager"]').exists()).toBe(false)
+    expect(page.get('[data-testid="q-quote-card"]').text()).not.toContain('Verified')
+  })
+})

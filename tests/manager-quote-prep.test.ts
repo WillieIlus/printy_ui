@@ -20,6 +20,7 @@ vi.mock('~/composables/useApi', () => ({
 }))
 
 const BREAKDOWN = {
+  broker_payout: '171',
   production_cost: '570.00', printer_total: '570.00', markup_pct: '50.00', markup_amount: '285',
   broker_client_price: '855', platform_fee: '114', printy_fee: '114', client_total: '855',
   manager_total_to_client: '855', per_piece: '8.55', fee_waived: false,
@@ -42,7 +43,7 @@ vi.mock('~/stores/manager', async () => {
       if (!store.current) {
         const state: Record<string, unknown> = reactive({
           quotes: [] as unknown[], activeQuote: null as unknown, prefill: null, pricingPreview: null as unknown,
-          shopOptions: null as unknown, defaultMarkupRate: 0.5, error: '',
+          shopOptions: null as unknown, defaultMarkupRate: 0.5, markupPercent: 50, profile: { markup_min_pct: 7, markup_max_pct: 95 }, error: '',
           fetchQuotes: vi.fn(async () => {}),
           fetchProfile: vi.fn(async () => {}),
           fetchQuote: vi.fn(async () => {}),
@@ -112,6 +113,10 @@ describe('mini calculator (item 7)', () => {
     const { wrapper } = await mountWith(unsentRow)
     const math = wrapper.find('[data-testid="quote-math"]')
     expect(math.exists()).toBe(true)
+    const slider = wrapper.get('[data-testid="margin-slider"]')
+    expect(slider.attributes('min')).toBe('7')
+    expect(slider.attributes('max')).toBe('95')
+    expect((slider.element as HTMLInputElement).value).toBe('50')
     expect(math.text()).toContain("Printer's cost")
     expect(math.text()).toContain('570')
     expect(math.text()).toContain('+ KSh 285')
@@ -119,6 +124,13 @@ describe('mini calculator (item 7)', () => {
     expect(math.text()).toContain('Printy service fee (from your earnings)')
     expect(math.text()).toContain('− KSh 114')
     expect(wrapper.find('[data-testid="quote-keep"]').text()).toContain('171')
+  })
+
+  it('uses the exact saved percentage, including fractional values', async () => {
+    const { wrapper } = await mountWith(unsentRow)
+    const slider = wrapper.get('[data-testid="margin-slider"]')
+    await slider.setValue('75.25')
+    expect((wrapper.get('[data-testid="margin-input"]').element as HTMLInputElement).value).toBe('75.25')
   })
 
   it('re-prices by itself when the margin changes', async () => {

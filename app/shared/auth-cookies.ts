@@ -1,24 +1,8 @@
-/**
- * Auth cookie access that works the same during SSR and in the browser.
- *
- * Before: the auth store read the refresh token with a document.cookie helper
- * that returned null on the server. A hard refresh with an expired access
- * token therefore failed the server-side refresh, cleared the session and
- * bounced the user to /sign-in even though the refresh token was valid
- * (QA BUG-008).
- *
- * Server rules:
- *  - reads come from the incoming request's Cookie header;
- *  - writes are remembered for the rest of the request (so the retry after a
- *    refresh sends the NEW access token), and are sent to the browser as
- *    Set-Cookie. That matters because the API rotates refresh tokens and
- *    blacklists the old one: if the server refreshes and does not forward the
- *    new pair, the browser is left holding a dead token.
- */
-
+// Only non-credential preferences, a presence hint, and the CSRF proof are
+// browser-readable. Never infer a user or grant access from these values.
 import { setCookie as setResponseCookie } from 'h3'
 
-export type AuthCookieName = 'printy_access_token' | 'printy_refresh_token' | 'printy_remember_me' | 'printy_active_role'
+export type AuthCookieName = '__Host-printy-session' | '__Host-printy-csrf' | 'printy_active_role'
 
 export interface AuthCookieBackend {
   read(name: string): string | null
@@ -101,10 +85,6 @@ function serverBackend(): AuthCookieBackend | null {
     ssrContext[SSR_BACKEND_KEY] = createRequestCookieBackend(requestCookieHeader(ssrContext.event), (name, value, maxAge) => {
       const event = ssrContext.event as { node?: { res?: unknown } } | undefined
       if (event?.node?.res) {
-        // Write synchronously. `useCookie` queues the header through the Nuxt
-        // context and a failed refresh inside a late SSR call could finish
-        // after the response was already flushed, leaving the browser with the
-        // old (blacklisted) refresh token. `setCookie` writes the header now.
         setResponseCookie(event as never, name, value ?? '', {
           path: '/',
           sameSite: 'lax',

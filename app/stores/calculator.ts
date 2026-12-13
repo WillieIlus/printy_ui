@@ -10,7 +10,7 @@ import {
   type CalculatorSpec,
 } from '~/shared/calculator-spec'
 import { buildPublicPreviewPayload } from '~/shared/calculator-spec'
-import type { CalculatorConfig } from '~/shared/calculator-config'
+import { isPublicCalculatorProduct, type CalculatorConfig } from '~/shared/calculator-config'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { API } from '~/shared/api-paths'
@@ -35,6 +35,7 @@ export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 /** What the buyer adds to a quote request besides the spec. */
 export interface QuoteRequestDetails {
+  reorder?: { draftId: number; manager: PendingManagerSelection | null }
   deliveryAddress?: string | null
   artworkWithManager?: boolean
 }
@@ -118,11 +119,9 @@ export const useCalculatorStore = defineStore('calculator', {
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
-    /** Working hours per speed tier, from /public/recommended-managers/
-     *  (the calculator preview's speed_options carry no turnaround). */
-    tierTurnaroundHours: {} as Record<string, number>,
   }),
   getters: {
+    selectableProducts: state => (state.config?.products ?? []).filter(p => isPublicCalculatorProduct(p.key)),
     canPrice: (state): boolean => Boolean(state.preview?.can_calculate && state.preview.display_price_text),
     previewMedian: (state): number | null => {
       const median = state.preview?.market_range?.median
@@ -216,19 +215,18 @@ export const useCalculatorStore = defineStore('calculator', {
         throw error
       }
     },
-    /**
-     * Retry after a failed config load: reload, make sure there is a valid
-     * spec for the loaded products, then price it.
-     */
+    /** Only new calculators use this list; saved quote snapshots retain the full config. */
+    restoreSelection() {
+      const restored = this.restore()
+      if (this.selectableProducts.some(p => p.key === restored?.product_type)) return
+      const first = this.selectableProducts[0]
+      if (first) this.setProduct(first.key)
+      else this.clear()
+    },
     async reloadConfig(): Promise<void> {
       await this.loadConfig(true)
-      const products = this.config?.products ?? []
-      if (!this.spec || !products.some(p => p.key === this.spec?.product_type)) {
-        const restored = this.restore()
-        if (!restored || !products.some(p => p.key === restored.product_type)) {
-          const first = products[0]
-          if (first) this.setProduct(first.key)
-        }
+      if (!this.selectableProducts.some(p => p.key === this.spec?.product_type)) {
+        this.restoreSelection()
       }
       await this.refreshPreview()
     },
@@ -423,9 +421,6 @@ export const useCalculatorStore = defineStore('calculator', {
         return null
       }
     },
-    setTierTurnaround(hours: Record<string, number>) {
-      this.tierTurnaroundHours = { ...hours }
-    },
     rememberManagerSelection(selection: PendingManagerSelection) {
       if (!import.meta.client) {
         return
@@ -534,7 +529,7 @@ export const useCalculatorStore = defineStore('calculator', {
         method: 'PATCH',
         body: draftBody(spec, preview, this.config, artwork),
       })
-      this.rememberDraft(draft)
+      if (!draft.source_job_id) this.rememberDraft(draft)
       return draft
     },
     /**
@@ -549,11 +544,13 @@ export const useCalculatorStore = defineStore('calculator', {
       artwork?: CalculatorArtworkRef | null,
       details: QuoteRequestDetails = {},
     ) {
-      const draft = this.editingDraftId
-        ? await this.updateDraft(this.editingDraftId, spec, preview, artwork)
+      // Reorders belong to the current route only, not the next ordinary new quote.
+      const draftId = details.reorder?.draftId ?? this.editingDraftId
+      const draft = draftId
+        ? await this.updateDraft(draftId, spec, preview, artwork)
         : await this.createDraft(spec, preview, artwork)
-      this.editingDraftId = draft.id
-      const pickedManager = this.pendingManagerSelection()
+      if (!details.reorder) this.editingDraftId = draft.id
+      const pickedManager = details.reorder ? details.reorder.manager : this.pendingManagerSelection()
       const hasPickedManager = Boolean(pickedManager && (pickedManager.publicId || pickedManager.id))
       const quoteRequests = await this.sendDraft(
         draft.id,
@@ -575,6 +572,7 @@ export const useCalculatorStore = defineStore('calculator', {
         const list = Array.isArray(quoteRequests) ? quoteRequests : []
         await Promise.all(list.map(item => (item?.id ? this.declareArtworkWithManager(item.id) : null)))
       }
+      if (details.reorder) return { draft, quoteRequests }
       this.editingDraftId = null
       this.forgetPendingDraft()
       this.forgetPendingIntake()

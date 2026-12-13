@@ -42,7 +42,7 @@ export function minutesBetween(start: unknown, end: unknown): number | null {
 export function stampLabel(value: unknown): string {
   const time = toTime(value)
   if (time === null) return ''
-  return new Date(time).toLocaleString('en-KE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return new Date(time).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 /* ── 7-stage buyer timeline (law 7.12) ─────────────────────────────────── */

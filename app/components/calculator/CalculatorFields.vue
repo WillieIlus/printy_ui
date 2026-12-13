@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { configProduct, isPublicCalculatorProduct, optionLabel, optionValue } from '~/shared/calculator-config'
+import { configProduct, optionLabel, optionValue } from '~/shared/calculator-config'
 import type { CalculatorFieldOption } from '~/shared/calculator-config'
 import { applyCalculatorTier, calculatorTierChoices, selectedCalculatorTier } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -10,9 +10,7 @@ import { checkQuantityInput, MAX_CALCULATOR_QUANTITY } from '~/shared/quantity'
 
 const store = useCalculatorStore()
 const product = computed(() => store.spec ? configProduct(store.config, store.spec.product_type) : null)
-const products = computed(() =>
-  (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key)),
-)
+const products = computed(() => store.selectableProducts)
 const sizes = computed(() => product.value?.sizes ?? product.value?.size_options ?? [])
 const tiers = computed(() => calculatorTierChoices(product.value, store.config))
 const activeTier = computed(() => selectedCalculatorTier(tiers.value, store.spec))
@@ -125,6 +123,7 @@ function chooseTier(id: string) {
     <template v-else>
       <div>
         <DesignSectionLabel class="mb-2">Product</DesignSectionLabel>
+        <p class="mb-2 text-xs text-ink-2">Estimated buyer prices. Your manager confirms the final quote.</p>
         <div class="flex flex-wrap gap-2">
           <DesignChip v-for="item in products" :key="item.key" :selected="store.spec?.product_type === item.key" @click="chooseProduct(item.key)">
             {{ item.label }}

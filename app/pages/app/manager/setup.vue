@@ -89,7 +89,7 @@ async function load() {
       manager.fetchMarketRates(),
     ])
     hydrate(data)
-    marginPct.value = String(Math.round(manager.defaultMarkupRate * 100))
+    marginPct.value = String(manager.markupPercent)
   } catch (caught) {
     error.value = getApiErrorMessage(caught, 'Your manager setup could not load right now.')
   } finally {
@@ -137,6 +137,7 @@ async function saveMargin() {
       error.value = manager.error
       return
     }
+    marginPct.value = String(manager.markupPercent)
     saved.value = 'Default earnings saved.'
   } finally {
     saving.value = false
@@ -199,10 +200,10 @@ onMounted(load)
         <summary class="cursor-pointer px-5 py-4 font-bold">Default earnings</summary>
         <div class="border-t border-line px-5 py-4">
           <div class="flex flex-wrap items-center gap-3">
-            <input v-model="marginPct" type="range" min="5" max="100" aria-label="Default earnings" class="w-56">
+            <input v-model="marginPct" type="range" :min="manager.profile?.markup_min_pct" :max="manager.profile?.markup_max_pct" step="0.01" aria-label="Default earnings" class="w-56">
             <span class="font-bold tabular-nums">{{ marginPct }}%</span>
           </div>
-          <p class="mt-2 text-sm">On a {{ formatKSh(1475) }} printer's cost you earn {{ formatKSh(Math.round(1475 * Number(marginPct) / 100)) }}</p>
+          <p class="mt-2 text-sm">Applied to the printer’s price. Your quote preview shows the final amount.</p>
           <p class="text-xs text-ink-2">You can change it on each quote.</p>
           <div class="mt-3"><DesignButton tone="primary" size="sm" :disabled="saving" @click="saveMargin">Save earnings</DesignButton></div>
         </div>

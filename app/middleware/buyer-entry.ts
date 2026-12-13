@@ -7,7 +7,8 @@ import { resolveBuyerEntryRedirect } from '~/shared/buyer-entry'
  */
 export default defineNuxtRouteMiddleware(async (to) => {
   const auth = useAuthStore()
-  await auth.initialize()
+  await auth.initializeForRoute()
+  if (auth.pending) return
 
   const redirect = resolveBuyerEntryRedirect({
     isAuthenticated: auth.isAuthenticated,

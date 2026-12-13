@@ -25,7 +25,8 @@ export function buildClientSnapshot(
   preview: ServerCalculatorPreview | null,
   config: CalculatorConfig | null,
 ): ClientQuoteSnapshot {
-  const median = preview ? toNumber(preview.market_range?.median) : null
+  const selected = preview?.speed_options?.find(row => row.key === (spec.speed_tier || 'standard'))
+  const median = toNumber(selected ? selected.total : preview?.market_range?.median)
   const range = preview?.market_range
   const min = preview ? toNumber(range?.min) : null
   const max = preview ? toNumber(range?.max) : null
@@ -42,7 +43,7 @@ export function buildClientSnapshot(
     vat: null,
     unit_price: null,
     turnaround_days: null,
-    ready_by: '',
+    ready_by: selected?.ready_by || '',
     product_name: configProductLabel(config, spec.product_type),
     finished_size: finishedSize,
     quantity,

@@ -12,7 +12,7 @@ import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
 import { formatKSh } from '~/utils/money'
 import { jobStatusView } from '~/shared/job-status'
-import { configProductLabel, isPublicCalculatorProduct } from '~/shared/calculator-config'
+import { configProductLabel } from '~/shared/calculator-config'
 import { jobDisplayTitle, type SpecSummaryLike } from '~/shared/job-progress'
 import { managerOwnsNextStep } from '~/shared/next-step'
 import type { ManagerJobRow } from '~/shared/types'
@@ -46,7 +46,7 @@ const stats = computed(() => [
   { label: 'Waiting quotes', value: String(waiting.value.length), hint: 'Requests to price' },
   { label: 'Jobs in progress', value: String(openJobs.value.length), hint: 'Paid or assigned work' },
   { label: 'Clients', value: String(manager.clients.length), hint: 'Your client list' },
-  { label: 'Default earnings', value: `${Math.round(manager.defaultMarkupRate * 100)}%`, hint: 'Applied to new quotes' },
+  { label: 'Default earnings', value: `${manager.markupPercent}%`, hint: 'Applied to new quotes' },
 ])
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -71,12 +71,7 @@ onMounted(() => {
 async function loadCalculator() {
   try {
     await calculator.loadConfig()
-    const restored = calculator.restore()
-    const available = (calculator.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key))
-    const first = available[0]
-    if (!restored || !available.some(item => item.key === restored.product_type)) {
-      if (first) calculator.setProduct(first.key)
-    }
+    calculator.restoreSelection()
     await calculator.refreshPreview()
   } catch { /* store exposes the error */ }
 }
@@ -154,7 +149,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       <div class="min-w-0 scroll-mt-24" id="manager-calculator">
         <p class="eyebrow">02 · Detailed calculator</p>
         <UiCard class="dot-grid mt-3">
-          <div v-if="!calculator.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
+          <div v-if="!calculator.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
             The live calculator is loading its product list. If this stays empty, refresh to try again.
           </div>
           <template v-else>

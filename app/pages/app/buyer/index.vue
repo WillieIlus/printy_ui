@@ -2,11 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import { jobDisplayTitle, orderBySection } from '~/shared/job-progress'
+import ReorderButton from '~/components/job/ReorderButton.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
 import { formatKShTotal } from '~/utils/money'
+import { quoteManagerLabel } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
 import type { BuyerQuoteItem, ClientJobRecord, NextStep } from '~/shared/types'
 
@@ -18,6 +20,7 @@ type Filter = (typeof FILTERS)[number]
 
 interface OrderRow {
   key: string
+  reorderId?: number
   href: string
   title: string
   code: string
@@ -121,6 +124,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
   const needsAction = jobNeedsAction(job)
   return {
     key: `job-${job.id}`,
+    reorderId: job.status === 'completed' ? job.id : undefined,
     href: `/app/buyer/orders/${job.id}`,
     title: jobDisplayTitle(job.title, null, (job.quote_request_id && requestTitles.value.get(job.quote_request_id)) || 'Print job'),
     code: view.code,
@@ -142,7 +146,6 @@ function toJobRow(job: ClientJobRecord): OrderRow {
 function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   if (item.item_type !== 'quote_request') return null
   const request = item.quote_request
-  const manager = request.assigned_manager?.display_name
   const response = request.latest_response
   const total = response?.total ?? null
   const code = request.code || request.request_reference
@@ -155,7 +158,7 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     href: `/app/buyer/orders/${request.id}?type=request`,
     title: specLabel(spec) || 'Quote request',
     code,
-    counterpart: manager ? `Manager ${manager}` : 'Your print manager',
+    counterpart: quoteManagerLabel(request, true),
     subState: request.status_label || humanize(request.status),
     pillLabel: step?.next_action?.label || item.section_label || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
@@ -169,6 +172,17 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     nextStep: step,
   }
 }
+
+// Completed groups also contain quotes and delivered jobs. Only the server's
+// completed status qualifies; later edits do not change the completion date.
+const latestCompleted = computed(() => {
+  const completed = clientJobs.jobs.filter(item => item.status === 'completed')
+  if (completed.length === 1) return toJobRow(completed[0]!)
+  const job = completed
+    .filter(item => item.completed_at && Number.isFinite(Date.parse(item.completed_at)))
+    .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0]
+  return job ? toJobRow(job) : null
+})
 
 // Once a request is paid its job row represents it; do not list it twice.
 const requestsWithJobs = computed(() => new Set(clientJobs.jobs.map(job => job.quote_request_id).filter(Boolean)))
@@ -225,6 +239,14 @@ onMounted(async () => {
     </div>
     <p class="mt-2 text-sm text-ink-2">Review your quotations and follow your orders in one place.</p>
 
+    <section v-if="latestCompleted?.reorderId" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4">
+      <div>
+        <p class="text-sm text-ink-2">Last completed job · {{ latestCompleted.code }}</p>
+        <p class="font-semibold">{{ latestCompleted.title }}</p>
+      </div>
+      <ReorderButton list :job-id="latestCompleted.reorderId" />
+    </section>
+
     <div v-if="SHOW_BUYER_SHOP_CTA && shopsLoaded && !shop.hasShop" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-mint p-4">
       <div>
         <p class="font-bold">Run a print shop?</p>
@@ -246,22 +268,23 @@ onMounted(async () => {
     </div>
 
     <div v-else class="space-y-3">
-      <JobRow
-        v-for="row in filtered"
-        :key="row.key"
-        :href="row.href"
-        :title="row.title"
-        :code="row.code"
-        :counterpart="row.counterpart"
-        :sub-state="row.subState"
-        :pill-label="row.pillLabel"
-        :due-label="row.dueLabel"
-        :amount="row.amount"
-        :needs-action="row.needsAction"
-        :completed="row.completed"
-        :late="row.late"
-        :next-step="row.nextStep"
-      />
+      <div v-for="row in filtered" :key="row.key">
+        <JobRow
+          :href="row.href"
+          :title="row.title"
+          :code="row.code"
+          :counterpart="row.counterpart"
+          :sub-state="row.subState"
+          :pill-label="row.pillLabel"
+          :due-label="row.dueLabel"
+          :amount="row.amount"
+          :needs-action="row.needsAction"
+          :completed="row.completed"
+          :late="row.late"
+          :next-step="row.nextStep"
+        />
+        <ReorderButton v-if="row.reorderId" list class="mt-2 text-right" :job-id="row.reorderId" />
+      </div>
       <p v-if="!filtered.length" class="rounded-2xl border border-line p-5">No jobs here yet.</p>
     </div>
   </div>

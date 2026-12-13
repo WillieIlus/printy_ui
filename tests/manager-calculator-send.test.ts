@@ -24,7 +24,7 @@ beforeEach(() => {
   apiMock.mockImplementation(async (url: string) => {
     if (String(url).includes('manager-money/preview')) {
       return {
-        printer_price: '1234.00',
+        ready_by: '2099-12-14T09:00:00Z', ready_label: 'Mon 14 Dec, 12:00', printer_price: '1234.00',
         markup: '925.50',
         client_price: '2159.50',
         printy_fee: '0.00',
@@ -119,7 +119,7 @@ describe('send panel', () => {
   it('sends and shows fee-waived price with copy + WhatsApp actions', async () => {
     apiMock.mockImplementation(async (url: string) => {
       if (String(url).includes('manager-money/preview')) {
-        return { printer_price: '1234.00', markup: '617.00', client_price: '1851.00', printy_fee: '0.00', manager_earnings: '617.00', fee_waived: true, cost_lines: [{ label: 'Print', amount: '1234.00' }] }
+        return { ready_by: '2099-12-14T09:00:00Z', ready_label: 'Mon 14 Dec, 12:00', printer_price: '1234.00', markup: '617.00', client_price: '1851.00', printy_fee: '0.00', manager_earnings: '617.00', fee_waived: true, cost_lines: [{ label: 'Print', amount: '1234.00' }] }
       }
       return {
         id: 9,
@@ -142,8 +142,9 @@ describe('send panel', () => {
     await wrapper.find('[data-testid="send-name"]').setValue('Zawadi Mwangi')
     await wrapper.find('[data-testid="send-contact"]').setValue('0712 345 678')
     await wrapper.find('[data-testid="send-markup"]').setValue('50')
-    const future = new Date(Date.now() + 2 * 24 * 3600_000).toISOString().slice(0, 16)
-    await wrapper.find('[data-testid="send-ready-by"]').setValue(future)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="send-ready-by"]').text()).toContain('Mon 14 Dec, 12:00')
     await wrapper.find('[data-testid="send-form"]').trigger('submit')
     await flushPromises()
 
@@ -166,7 +167,7 @@ describe('send panel', () => {
   it('429 shows the daily limit state', async () => {
     apiMock.mockImplementation(async (url: string) => {
       if (String(url).includes('manager-money/preview')) {
-        return { printer_price: '1234.00', markup: '617.00', client_price: '1851.00', printy_fee: '0.00', manager_earnings: '617.00', fee_waived: true, cost_lines: [] }
+        return { ready_by: '2099-12-14T09:00:00Z', ready_label: 'Mon 14 Dec, 12:00', printer_price: '1234.00', markup: '617.00', client_price: '1851.00', printy_fee: '0.00', manager_earnings: '617.00', fee_waived: true, cost_lines: [] }
       }
       throw Object.assign(new Error('Too many'), { statusCode: 429 })
     })
@@ -174,8 +175,9 @@ describe('send panel', () => {
     await wrapper.find('[data-testid="send-open"]').trigger('click')
     await wrapper.find('[data-testid="send-name"]').setValue('Zawadi')
     await wrapper.find('[data-testid="send-contact"]').setValue('zawadi@example.test')
-    const future = new Date(Date.now() + 2 * 24 * 3600_000).toISOString().slice(0, 16)
-    await wrapper.find('[data-testid="send-ready-by"]').setValue(future)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="send-ready-by"]').text()).toContain('Mon 14 Dec, 12:00')
     await wrapper.find('[data-testid="send-form"]').trigger('submit')
     await flushPromises()
     expect(wrapper.find('[data-testid="send-limit"]').exists()).toBe(true)

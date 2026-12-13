@@ -204,25 +204,23 @@ async function signIn(page, email) {
   await page.locator('input[type="password"]').fill(password)
   await page.getByRole('button', { name: /sign in/i }).click()
   await page.waitForURL(/\/app\//, { timeout: 30000 })
+  // Check both paths without returning cookie values to the test runner.
+  const visible = await page.evaluate(() => {
+    const previous = location.href
+    history.replaceState(history.state, '', '/api/auth/')
+    const exposed = /(?:^|;\s*)(?:__Host-printy-access|__Secure-printy-refresh|printy_(?:access|refresh)_token)=/.test(document.cookie)
+    history.replaceState(history.state, '', previous)
+    return exposed
+  })
+  if (visible) throw new Error('Browser script could read a session credential')
   await page.waitForTimeout(800)
 }
 
-async function browserToken(page) {
-  return page.evaluate(() => {
-    const row = document.cookie.split('; ').find((entry) => entry.startsWith('printy_access_token='))
-    return row ? decodeURIComponent(row.split('=').slice(1).join('=')) : ''
-  })
-}
-
 async function apiGet(page, pathname) {
-  return page.evaluate(async ({ apiOrigin, pathname }) => {
-    const row = document.cookie.split('; ').find((entry) => entry.startsWith('printy_access_token='))
-    const token = row ? decodeURIComponent(row.split('=').slice(1).join('=')) : ''
-    const response = await fetch(`${apiOrigin}${pathname}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
+  return page.evaluate(async path => {
+    const response = await fetch(path, { credentials: 'same-origin' })
     return { status: response.status, body: await response.json().catch(() => null) }
-  }, { apiOrigin, pathname })
+  }, pathname)
 }
 
 /**

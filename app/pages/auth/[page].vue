@@ -126,7 +126,12 @@ onMounted(async () => {
     await confirmEmailKey(value)
     return
   }
-  await auth.initialize(true)
+  if (isChange.value) {
+    try { await auth.initialize() } catch {
+      error.value = 'Could not check your session. Reload to try again.'
+      return
+    }
+  }
   if (isChange.value && !auth.isAuthenticated) {
     await navigateTo('/sign-in?redirect=/auth/change-password')
   }

@@ -30,6 +30,7 @@ interface CalcQuoteRow {
   status: string
   client_name?: string
   client_price?: string | number
+  manager_earnings?: string | number
   printer_price?: string | number
   printy_fee?: string | number
   quote_request_id?: number | null
@@ -42,11 +43,7 @@ const resendingId = ref<number | null>(null)
 const rowNotes = ref<Record<number, string>>({})
 
 function calcEarnings(row: CalcQuoteRow): string {
-  const client = Number(row.client_price)
-  const printer = Number(row.printer_price)
-  const fee = Number(row.printy_fee ?? 0)
-  if (!Number.isFinite(client) || !Number.isFinite(printer) || !client || !printer) return ''
-  return ` · You earn ${formatKSh(client - printer - (Number.isFinite(fee) ? fee : 0))}`
+  return row.manager_earnings == null ? '' : ` · You earn ${formatKSh(row.manager_earnings)}`
 }
 
 function calcTitle(row: CalcQuoteRow): string {

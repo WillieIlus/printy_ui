@@ -129,6 +129,7 @@ async function submit() {
           Keep me signed in on this device
         </label>
 
+        <UiAlert v-if="route.query.expired === '1' && !error">Your session expired. Sign in again to continue.</UiAlert>
         <UiAlert v-if="error">{{ error }}</UiAlert>
         <div v-if="needsActivation && mode === 'email'" class="rounded-xl border border-brand/30 bg-mint p-3 text-sm">
           <p>Confirm your email first — we can send the activation link again.</p>

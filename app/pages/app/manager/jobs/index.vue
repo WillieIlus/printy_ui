@@ -82,13 +82,8 @@ function dueLabel(job: ManagerJobRow): string {
 function amount(job: ManagerJobRow): string {
   const total = Number(job.pricing?.client_total)
   const base = Number.isFinite(total) && total ? formatKShTotal(total) : '—'
-  const production = Number(job.pricing?.production_cost)
-  const fee = Number(job.pricing?.printy_fee ?? 0)
-  if (Number.isFinite(total) && total && Number.isFinite(production) && production) {
-    const earnings = total - production - (Number.isFinite(fee) ? fee : 0)
-    return `${base} · You earn ${formatKSh(earnings)}`
-  }
-  return base
+  const earnings = job.pricing?.manager_payout ?? job.pricing?.broker_payout
+  return earnings == null ? base : `${base} · You earn ${formatKSh(String(earnings))}`
 }
 
 const searched = computed(() => {

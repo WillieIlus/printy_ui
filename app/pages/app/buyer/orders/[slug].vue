@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReorderButton from '~/components/job/ReorderButton.vue'
 import { computed, onMounted, ref } from 'vue'
 import { Check, ChevronDown, Copy, FileText, Upload } from 'lucide-vue-next'
 import UiAlert from '~/components/UiAlert.vue'
@@ -20,12 +21,12 @@ import { HANDOVER_COMPLETE_MESSAGE } from '~/shared/handover'
 import { buyerStageRows, buyerTotalMinutes, formatMinutes, jobDisplayTitle, stampLabel } from '~/shared/job-progress'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
 import type { ClientJobRecord, ClientQuoteResponse, JobStageTimeline, QuoteRequestSummary, TrackedJob } from '~/shared/types'
-import { deliveryText, paymentStateLabel } from '~/shared/quote-flow'
+import { deliveryText, paymentStateLabel, quoteManagerLabel } from '~/shared/quote-flow'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useMpesaStore } from '~/stores/mpesa'
 import { useClientResponsesStore } from '~/stores/responses'
 import { formatKShTotal } from '~/utils/money'
-import { speedTierLabel } from '~/shared/calculator-speed-pricing'
+import { readyText, speedTierLabel } from '~/shared/calculator-speed-pricing'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
 useHead({ title: 'Job card' })
@@ -353,13 +354,14 @@ onMounted(load)
         <div class="mt-5 grid gap-3 sm:grid-cols-2">
           <div class="rounded-2xl border border-line bg-card p-4">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Manager</p>
-            <p class="mt-1 font-bold">{{ request.assigned_manager?.display_name || 'Printy will assign one' }}</p>
+            <p class="mt-1 font-bold" data-testid="quote-manager">{{ quoteManagerLabel(request) }}</p>
           </div>
           <div class="rounded-2xl border border-line bg-card p-4">
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Latest price</p>
             <p class="mt-1 text-xl font-bold tabular-nums">{{ request.latest_response?.total != null ? formatKShTotal(request.latest_response.total) : 'Awaiting quote' }}</p>
             <p v-if="request.latest_response?.status_label" class="text-xs text-ink-2">{{ request.latest_response.status_label }}</p>
-            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ speedTierLabel(request.latest_response.speed.label || '', request.latest_response.speed.surcharge_percent) }} · {{ request.latest_response.speed.ready_label }}</p>
+            <p v-if="request.latest_response?.speed" class="text-xs text-ink-2">Speed: {{ speedTierLabel(request.latest_response.speed.label || '', request.latest_response.speed.surcharge_percent) }} · {{ readyText(request.latest_response.speed.ready_label) }}</p>
+            <p v-else-if="request.latest_response" class="text-xs text-ink-2">{{ readyText(request.latest_response.human_ready_text) }}</p>
           </div>
         </div>
 
@@ -377,7 +379,7 @@ onMounted(load)
               @click="chooseSpeed(option.key)"
             >
               <p class="font-bold">{{ speedTierLabel(option.label, option.surcharge_percent) }}</p>
-              <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || (option.turnaround_hours ? `${option.turnaround_hours} hours` : 'Ready time confirmed by your manager') }}</p>
+              <p class="mt-1 text-sm text-ink-2">{{ readyText(option.ready_label) }}</p>
               <p class="mt-3 text-lg font-bold tabular-nums">{{ formatKShTotal(option.price) }}</p>
               <p class="text-[11px] font-semibold" :class="selectedSpeedKey === option.key ? 'text-role-deep' : 'text-ink-3'">
                 {{ speedBusy === option.key ? 'Updating…' : selectedSpeedKey === option.key ? 'Selected' : 'Choose this speed' }}
@@ -411,6 +413,7 @@ onMounted(load)
             </button>
           </template>
         </JobStatusHeader>
+        <ReorderButton v-if="job?.status === 'completed'" class="mt-4" :job-id="job.id" />
 
         <div v-if="late && !completed" class="mt-4"><UiAlert>This job is running late. Your payment is protected.</UiAlert></div>
         <div v-if="disputed" class="mt-4"><UiAlert>Problem reported · Under review</UiAlert></div>

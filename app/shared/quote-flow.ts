@@ -20,6 +20,29 @@
  */
 
 import { safeTrim } from '~/shared/text'
+import type { QuoteRequestSummary } from '~/shared/types'
+
+// A missing name alone is not evidence that Printy is looking for a manager.
+export function waitingForPrintyManager(request: QuoteRequestSummary): boolean {
+  if (request.latest_response || request.raw_status !== 'submitted') return false
+  // PR #20: older buyer submissions can have a null manager and an empty mode.
+  if (!request.manager_selection_mode) return request.assigned_manager === null
+  return request.manager_selection_mode === 'printy_auto'
+    && (request.assigned_manager === null || request.assigned_manager?.is_printy_fallback === true)
+}
+
+// Older API versions can return an account email in place of a display name.
+export function quoteManagerName(value: unknown): string {
+  const name = safeTrim(value)
+  return name.includes('@') || /^\+?[\d ().-]{9,}$/.test(name) ? '' : name
+}
+
+export function quoteManagerLabel(request: QuoteRequestSummary, list = false): string {
+  if (waitingForPrintyManager(request)) return 'Printy will assign one'
+  const name = quoteManagerName(request.assigned_manager?.display_name)
+  if (!name) return 'Your print manager'
+  return list ? `Manager ${name}` : name
+}
 
 /* ── artwork ─────────────────────────────────────────────────────────── */
 
@@ -325,13 +348,8 @@ export function managerQuoteMath(breakdown: ManagerBreakdownLike | null | undefi
   const production = money(breakdown?.production_cost) ?? money(breakdown?.printer_total)
   const margin = money(breakdown?.markup_amount)
   const printyFee = feeWaived ? 0 : (money(breakdown?.printy_fee) ?? money(breakdown?.platform_fee))
-  const printerSideFee = money(breakdown?.printer_side_fee) ?? 0
   const total = money(breakdown?.client_total) ?? money(breakdown?.manager_total_to_client) ?? money(breakdown?.broker_client_price)
-  // The backend split is authoritative. The subtraction is a fallback only for
-  // an older payload that predates broker_payout.
-  const managerKeeps = money(breakdown?.broker_payout)
-    ?? money(breakdown?.manager_payout)
-    ?? (margin !== null && printyFee !== null ? Math.round((margin - printyFee - printerSideFee) * 100) / 100 : null)
+  const managerKeeps = money(breakdown?.broker_payout) ?? money(breakdown?.manager_payout)
   return { production, margin, printyFee, total, perPiece: money(breakdown?.per_piece), managerKeeps, feeWaived }
 }
 

@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
           Your payment is held safely by Printy until you confirm delivery. Every order runs on a live seven-stage line, handled by verified print managers.
         </p>
         <div class="mt-7 flex flex-wrap gap-3">
-          <DesignButton href="#price" tone="primary" size="lg">Get my exact quote <ArrowRight class="h-4 w-4" aria-hidden="true" /></DesignButton>
+          <DesignButton href="#price" tone="primary" size="lg">Estimate my price <ArrowRight class="h-4 w-4" aria-hidden="true" /></DesignButton>
           <DesignButton href="/track" tone="outline" size="lg">Track my job</DesignButton>
         </div>
         <p class="mt-5 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Escrow on every order · Verified managers only · Live price from the network</p>
@@ -202,16 +202,15 @@ onBeforeUnmount(() => {
     <section id="price" class="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
       <div class="relative">
         <span class="stamp absolute right-0 top-0 text-brand-deep">No login needed</span>
-        <DesignSectionLabel>Instant price</DesignSectionLabel>
+        <DesignSectionLabel>Estimated buyer price</DesignSectionLabel>
         <h2 class="mt-2 text-3xl font-bold tracking-tight md:text-4xl">Plan your print job</h2>
-        <p class="mt-2 max-w-xl text-ink-2">Tell us what you need and see a live price in seconds. No signup to start.</p>
+        <p class="mt-2 max-w-xl text-ink-2">Tell us what you need and see an estimate in seconds. No signup to start.</p>
       </div>
       <DesignCard crop class="dot-grid mt-8 rounded-3xl p-6 md:p-8">
         <div class="grid gap-8 lg:grid-cols-2">
           <CalculatorFields />
           <div class="flex flex-col gap-6">
             <PricePanel />
-            <!-- QA BUG-033: the speed tiers, with "Usually ready in …". -->
             <SpeedOptions />
           </div>
         </div>

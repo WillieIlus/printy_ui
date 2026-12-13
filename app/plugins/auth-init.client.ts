@@ -1,11 +1,12 @@
-import { useAuthStore } from '~/stores/auth'
-
-/**
- * Runs on client after app mount.
- * If refreshToken exists, call refresh() then fetchMe() so the first API call
- * doesn't fail with 401 due to expired access token.
- */
-export default defineNuxtPlugin(async () => {
-  const authStore = useAuthStore()
-  await authStore.initialize()
+// Start in parallel with routing. Only pages that need an identity join it.
+export default defineNuxtPlugin((app) => {
+  if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('printy-identity')
+    channel.onmessage = ({ data }) => {
+      if (data === 'changed') window.location.reload()
+    }
+    app.vueApp.onUnmount(() => channel.close())
+  }
+  const auth = useAuthStore()
+  void auth.initialize().catch(() => { /* a protected guard offers retry */ })
 })

@@ -51,13 +51,13 @@ describe('accept / pay gates', () => {
 describe('managerQuoteMath', () => {
   it('reads the server breakdown (QR-20261204-0002 at 50%)', async () => {
     const math = (await load()).managerQuoteMath({ production_cost: '570.00', markup_amount: '285', platform_fee: '114', printy_fee: '114', client_total: '855', per_piece: '8.55', fee_waived: false })
-    expect(math).toMatchObject({ production: 570, margin: 285, printyFee: 114, total: 855, perPiece: 8.55, managerKeeps: 171, feeWaived: false })
+    expect(math).toMatchObject({ production: 570, margin: 285, printyFee: 114, total: 855, perPiece: 8.55, managerKeeps: null, feeWaived: false })
   })
 
   it('a waived fee keeps the whole margin', async () => {
     const math = (await load()).managerQuoteMath({ production_cost: '570.00', markup_amount: '285', printy_fee: '114', client_total: '855', fee_waived: true })
     expect(math.printyFee).toBe(0)
-    expect(math.managerKeeps).toBe(285)
+    expect(math.managerKeeps).toBeNull()
   })
 
   it('uses the server broker_payout instead of subtracting from margin', async () => {

@@ -1,10 +1,5 @@
 export type DashboardRole = 'super_admin' | 'client' | 'partner' | 'production'
 
-export interface AuthTokens {
-  access: string
-  refresh: string
-}
-
 export interface AuthUser {
   id: number
   email: string
@@ -40,7 +35,7 @@ export interface ClientInviteClaimPayload {
   name?: string
 }
 
-export interface ClientInviteClaimResult extends AuthTokens {
+export interface ClientInviteClaimResult {
   detail?: string
   user: AuthUser
   client_invite_id: number
@@ -691,6 +686,9 @@ export interface ServerMarketRange {
 
 /** One buyer-facing speed choice priced by the server (design adoption). */
 export interface ServerSpeedOption {
+  ready_by?: string | null
+  ready_label?: string | null
+  is_estimate?: boolean
   key: string
   label: string
   multiplier: string | number | null
@@ -1196,6 +1194,9 @@ export interface ManagerMarketSide {
 }
 
 export interface PartnerProfileRecord {
+  markup_min_pct?: string | number
+  markup_max_pct?: string | number
+  default_markup_pct?: string | number
   id?: number
   default_markup_rate?: string | number | null
   display_name?: string
@@ -1678,6 +1679,7 @@ export interface ClientJobPricing {
 }
 
 export interface ClientJobRecord extends ServerListMeta {
+  completed_at?: string | null
   id: number
   reference: string
   job_reference: string

@@ -629,7 +629,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       {
         kind: 'p',
         text:
-          'We use essential storage for sign-in, your active role, your language, and your saved manager choices. The sign-in cookies are printy_access_token, printy_refresh_token, printy_remember_me and printy_active_role; the language cookie is printy-language. The browser storage keys are printy_calculator, printy_guest_session, printy_pending_draft, printy_pending_manager, printy.printer.queue.v1 and printy:verified-managers-choice. You can clear browser storage at any time, but parts of Printy may stop working.',
+          'We use essential storage for sign-in, your active role, your language, and your saved manager choices. The sign-in cookies are __Host-printy-access, __Secure-printy-refresh, __Host-printy-session, __Host-printy-csrf and printy_active_role; the language cookie is printy-language. The browser storage keys are printy_calculator, printy_guest_session, printy_pending_draft, printy_pending_manager, printy.printer.queue.v1 and printy:verified-managers-choice. You can clear browser storage at any time, but parts of Printy may stop working.',
       },
     ],
   },

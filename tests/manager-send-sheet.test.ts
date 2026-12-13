@@ -11,8 +11,6 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import SendToClientSheet from '~/components/manager/SendToClientSheet.vue'
 import {
-  sheetClientTotal,
-  sheetMarkupAmount,
   validateSheetDetails,
 } from '~/shared/manager-calculator-send'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -52,15 +50,15 @@ const CREATED = {
 beforeEach(() => {
   apiMock.mockReset()
   apiMock.mockImplementation(async (url: string, options?: { method?: string }) => {
-    if (String(url).includes('manager-quotes/speed-option')) {
+    if (String(url).includes('manager-money/preview')) {
       return {
         speed_tier: 'faster',
         label: 'Faster +75%',
-        speed_card_price: '4550.00',
+        client_price: '5005.00',
         printer_price: '2600.00',
         production_total: '2600.00',
-        ready_by: '2026-12-14T09:00:00+03:00',
-        ready_label: '',
+        ready_by: '2099-12-14T09:00:00+03:00',
+        ready_label: 'Mon 14 Dec, 09:00',
       }
     }
     if (String(url).includes('manager-quotes') && options?.method === 'POST') return CREATED
@@ -120,19 +118,6 @@ function sheetText(): string {
 }
 
 describe('pure helpers', () => {
-  it('markup is whole KES on the speed price, percent or fixed', () => {
-    expect(sheetMarkupAmount(4550, 'percent', 10)).toBe(455)
-    expect(sheetMarkupAmount(1234, 'percent', 12.5)).toBe(154)
-    expect(sheetMarkupAmount(4550, 'fixed', 300)).toBe(300)
-    expect(sheetMarkupAmount(4550, 'percent', 0)).toBe(0)
-    expect(sheetMarkupAmount(4550, 'fixed', -5)).toBe(0)
-  })
-
-  it('the client pays the speed price plus the markup', () => {
-    expect(sheetClientTotal(4550, 455)).toBe(5005)
-    expect(sheetClientTotal(4550, 0)).toBe(4550)
-  })
-
   it('needs a name, an email or phone, a valid phone, a future ready-by and a non-negative markup', () => {
     const now = new Date('2026-12-10T09:00:00')
     const base = { name: 'Zawadi', email: '', phone: '', readyBy: '2026-12-12T09:00', markupValue: '0', markupMode: 'percent' as const }
@@ -161,12 +146,12 @@ describe('calculator entry point', () => {
 
     await openSheet(wrapper)
 
-    expect(apiMock.mock.calls.some(([url]) => String(url).includes('manager-quotes/speed-option'))).toBe(true)
+    expect(apiMock.mock.calls.some(([url]) => String(url).includes('manager-money/preview'))).toBe(true)
     expect(q('send-sheet')).not.toBeNull()
     expect(sheetText()).toContain('75% more than Standard')
-    expect(q<HTMLInputElement>('send-sheet-ready-by')?.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
-    expect(q('send-sheet-pays')?.textContent).toContain('Your client pays: KSh 4,550')
-    expect((q<HTMLInputElement>('send-sheet-markup'))?.value).toBe('0')
+    expect(q('send-sheet-ready-by')?.textContent).toContain('Mon 14 Dec, 09:00')
+    expect(q('send-sheet-pays')?.textContent).toContain('Your client pays: KSh 5,005')
+    expect(q<HTMLInputElement>('send-sheet-markup')?.value).toBe('75')
   })
 
   it('the live line follows the markup as a percentage or a KSh amount', async () => {
@@ -181,6 +166,7 @@ describe('calculator entry point', () => {
       if (button.textContent?.includes('KSh amount')) button.click()
     })
     await flushPromises()
+    apiMock.mockResolvedValueOnce({ client_price: '4850', printer_price: '4550', ready_by: '2099-12-14T09:00:00Z' })
     setInput('send-sheet-markup', '300')
     await flushPromises()
     expect(q('send-sheet-pays')?.textContent).toContain('Your client pays: KSh 4,850')
@@ -207,7 +193,6 @@ describe('calculator entry point', () => {
     setInput('send-sheet-email', 'Zawadi@Example.test')
     setInput('send-sheet-phone', '0712 345 678')
     setInput('send-sheet-markup', '10')
-    setInput('send-sheet-ready-by', '2026-12-14T09:00')
     await flushPromises()
     q<HTMLFormElement>('send-sheet-form')!.dispatchEvent(new Event('submit', { cancelable: true }))
     await flushPromises()
@@ -215,15 +200,14 @@ describe('calculator entry point', () => {
     const post = apiMock.mock.calls.find(([url, opts]) => url === '/manager-quotes/' && opts?.method === 'POST')
     expect(post).toBeTruthy()
     const body = (post![1] as { body: Record<string, unknown> }).body
-    expect(body.speed_tier).toBe('faster')
-    expect(body.expected_price).toBe(4550)
+    expect(body.calculator_inputs_snapshot).toMatchObject({ speed_tier: 'faster', expected_client_price: '5005.00' })
     expect(body.markup_pct).toBe('10')
     expect(body.client_email).toBe('zawadi@example.test')
     expect(body.client_phone).toBe('254712345678')
     expect(body.client_name).toBe('Zawadi Mwangi')
     expect(body.send_now).toBe(true)
     expect(String(body.ready_by)).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-    expect(JSON.stringify(body)).not.toMatch(/printer|production/i)
+    expect(JSON.stringify(body)).not.toMatch(/printer_price|production_total/i)
 
     expect(q('send-sheet-success')).not.toBeNull()
     expect(q<HTMLInputElement>('send-sheet-link')?.value).toBe(CREATED.link)
@@ -239,8 +223,8 @@ describe('calculator entry point', () => {
     const wrapper = await mountSheet()
     await openSheet(wrapper)
     apiMock.mockImplementation(async (url: string, options?: { method?: string }) => {
-      if (String(url).includes('manager-quotes/speed-option')) return {
-        speed_tier: 'faster', label: 'Faster +75%', speed_card_price: '4550.00', ready_by: '2026-12-14T09:00:00+03:00',
+      if (String(url).includes('manager-money/preview')) return {
+        speed_tier: 'faster', label: 'Faster +75%', client_price: '5005.00', ready_by: '2099-12-14T09:00:00+03:00',
       }
       if (String(url).includes('manager-quotes') && options?.method === 'POST') throw Object.assign(new Error('moved'), { statusCode: 409 })
       return { results: [] }
@@ -255,7 +239,7 @@ describe('calculator entry point', () => {
 
   it('a speed the printer does not offer disables sending and says so', async () => {
     apiMock.mockImplementation(async (url: string) => {
-      if (String(url).includes('manager-quotes/speed-option')) throw new Error('This printer does not offer that speed for this job. Pick another speed.')
+      if (String(url).includes('manager-money/preview')) throw new Error('This printer does not offer that speed for this job. Pick another speed.')
       return { results: [] }
     })
     const wrapper = await mountSheet()

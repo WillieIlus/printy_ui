@@ -1,13 +1,14 @@
 import { $fetch, FetchError } from 'ofetch'
 import { useAuthStore } from '~/stores/auth'
 import type { ApiListResponse } from '~/shared/types'
-import { resolveAbsoluteApiBase } from '~/shared/runtime-url'
+import { API } from '~/shared/api-paths'
 import { readAuthCookie } from '~/shared/auth-cookies'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface ApiRequestOptions {
   method?: HttpMethod
+  timeout?: number
   body?: unknown
   query?: Record<string, unknown>
   headers?: Record<string, string>
@@ -28,7 +29,6 @@ type ContextRunner = <T>(callback: () => T) => T | Promise<Awaited<T>>
 
 const API_UNREACHABLE_MESSAGE = "We could not reach Printy's server. Please check that the API is running and try again."
 const API_NON_JSON_ERROR_MESSAGE = "Printy's server returned an unexpected response. Please try again."
-const SESSION_EXPIRED_MESSAGE = 'Your session expired. Sign in again to continue.'
 const FORBIDDEN_MESSAGE = "That action is only available to buyer accounts. Your role does not have access."
 
 /**
@@ -339,53 +339,46 @@ function xhrUpload<T>(
   })
 }
 
+// One anonymous bootstrap for the rare first write before a CSRF cookie exists.
+// /me/ also sets CSRF on its signed-out 401. Do not run this on initial paint.
+const bootstrapCsrf = createSingleFlight(async () => {
+  await $fetch.raw(`/api${API.auth.me}`, { credentials: 'same-origin', retry: 0, ignoreResponseError: true, timeout: 4000 })
+})
+
 async function apiRequest<T>(
   apiBase: string,
   path: string,
-  options: ApiRequestOptions = {},
-  token?: string | null,
-  withContext?: ContextRunner,
-) {
+  options: ApiRequestOptions,
+  withContext: ContextRunner,
+  accessCookie?: string,
+): Promise<T> {
+  const privateRequest = options.auth !== false
+  const method = options.method || 'GET'
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    throw createError({ statusCode: 400, message: 'Invalid API path.' })
+  }
   try {
-    if (options.auth !== false && !token) {
-throw createError({
-        statusCode: 401,
-        message: SESSION_EXPIRED_MESSAGE,
-      })
+    const requestHeaders: Record<string, string> = { ...options.headers }
+    if (privateRequest) {
+      const role = await withContext(() => useAuthStore().activeRole)
+      if (role) requestHeaders['X-Printy-Active-Role'] = role
+      if (import.meta.server && accessCookie) requestHeaders.cookie = accessCookie
+      if (import.meta.client && method !== 'GET') {
+        if (!readAuthCookie('__Host-printy-csrf')) await bootstrapCsrf()
+        const csrf = readAuthCookie('__Host-printy-csrf')
+        if (!csrf) throw createError({ statusCode: 403, message: 'Please enable secure cookies and retry.' })
+        requestHeaders['X-CSRFToken'] = csrf
+      }
     }
-    // The browser resolves a same-origin base like "/api" by itself, but the
-    // server-side fetch needs an absolute URL. In dev the API base is relative
-    // (Nitro proxies /api/** to Django), so anchor it to the incoming request.
-    let resolvedApiBase = apiBase
-    if (import.meta.server && apiBase.startsWith('/') && withContext) {
-      const origin = await withContext(() => useRequestURL().origin)
-      resolvedApiBase = resolveAbsoluteApiBase(apiBase, origin)
-    }
-    const activeRole = token && options.auth !== false && withContext
-      ? await withContext(() => useAuthStore().activeRole)
-      : null
-    const requestHeaders: Record<string, string> = {
-      ...(options.headers || {}),
-      ...(token && options.auth !== false ? { Authorization: `Bearer ${token}` } : {}),
-      ...(activeRole ? { 'X-Printy-Active-Role': activeRole } : {}),
-    }
-    if (options.onUploadProgress && typeof FormData !== 'undefined' && options.body instanceof FormData) {
-      const queryString = options.query
-        ? `?${new URLSearchParams(Object.entries(options.query).map(([k, v]) => [k, String(v)]))}`
-        : ''
-      const uploadUrl = `${resolvedApiBase.replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}${queryString}`
-      return await xhrUpload<T>(uploadUrl, options, requestHeaders)
+    if (privateRequest && options.onUploadProgress && typeof FormData !== 'undefined' && options.body instanceof FormData) {
+      const query = new URLSearchParams(options.query as Record<string, string>).toString()
+      return await xhrUpload<T>(`${apiBase}${path}${query ? `?${query}` : ''}`, options, requestHeaders)
     }
     return await $fetch<T>(path, {
-      baseURL: resolvedApiBase,
-      method: options.method || 'GET',
-      body: options.body as BodyInit | Record<string, any> | null | undefined,
-      query: options.query,
-      headers: {
-        ...(options.headers || {}),
-        ...(token && options.auth !== false ? { Authorization: `Bearer ${token}` } : {}),
-        ...(activeRole ? { 'X-Printy-Active-Role': activeRole } : {}),
-      },
+      baseURL: apiBase, method, body: options.body as BodyInit | Record<string, any> | null | undefined,
+      query: options.query, headers: requestHeaders, signal: options.signal,
+      credentials: privateRequest ? 'same-origin' : 'omit',
+      retry: 0, timeout: options.timeout, redirect: 'error',
     })
   } catch (error) {
     const statusCode = error instanceof FetchError
@@ -394,39 +387,11 @@ throw createError({
         ? Number((error as { statusCode: number }).statusCode)
         : 500
 
-    if (statusCode === 401 && options.auth !== false && !options.skipAuthRefresh && !options._retried) {
-      if (!withContext) {
-        throw error
-      }
-const auth = await withContext(() => useAuthStore())
-
-      try {
-        // auth.refreshSession() is single-flight per store instance (per
-        // request on SSR), so concurrent 401s still share one refresh.
-        await auth.refreshSession()
-        const nextToken = await withContext(() => readAuthCookie('printy_access_token'))
-        return await apiRequest<T>(apiBase, path, {
-          ...options,
-          _retried: true,
-          skipAuthRefresh: true,
-        }, nextToken, withContext)
-      } catch {
-        const wasAuthenticated = Boolean(auth.user)
-        // A failed refresh on the server is not proof that the browser's
-        // refresh token is dead: a parallel request may have rotated it. Let
-        // the browser decide on its next boot instead of emitting Set-Cookie
-        // deletions that sign the user out everywhere.
-        if (import.meta.client) {
-          auth.clearSession()
-          if (wasAuthenticated) {
-            await withContext(() => navigateTo('/sign-in'))
-          }
-        }
-        throw createError({
-          statusCode: 401,
-          message: SESSION_EXPIRED_MESSAGE,
-        })
-      }
+    if (import.meta.client && statusCode === 401 && privateRequest && !options.skipAuthRefresh && !options._retried) {
+      const auth = await withContext(() => useAuthStore())
+      await auth.refreshSession()
+      // A permission or network failure on replay is not a refresh failure.
+      return apiRequest<T>(apiBase, path, { ...options, _retried: true }, withContext)
     }
 
     if (statusCode === 403) {
@@ -440,7 +405,7 @@ const auth = await withContext(() => useAuthStore())
       })
     }
 
-throw createError({
+    throw createError({
       statusCode,
       message: getApiErrorMessage(error),
       data: error instanceof FetchError ? error.data : undefined,
@@ -448,28 +413,18 @@ throw createError({
   }
 }
 
-export function createApiClient(apiBase: string): ApiClient {
-  return async <T>(path: string, options: ApiRequestOptions = {}) => {
-    const nuxtApp = useNuxtApp()
-    const withContext: ContextRunner = (callback) => nuxtApp.runWithContext(callback)
-    const token = await withContext(() => readAuthCookie('printy_access_token'))
-    return apiRequest<T>(apiBase, path, options, token, withContext)
-  }
+export function createApiClient(apiBase: string, accessCookie?: string): ApiClient {
+  const app = useNuxtApp()
+  return <T>(path: string, options: ApiRequestOptions = {}) =>
+    apiRequest<T>(apiBase, path, options, callback => app.runWithContext(callback), accessCookie)
 }
 
 export function createPublicApiClient(apiBase: string): ApiClient {
-  return async <T>(path: string, options: ApiRequestOptions = {}) => {
-    const nuxtApp = useNuxtApp()
-    return apiRequest<T>(apiBase, path, options, null, callback => nuxtApp.runWithContext(callback))
-  }
+  const api = createApiClient(apiBase)
+  return <T>(path: string, options: ApiRequestOptions = {}) => api<T>(path, { ...options, auth: false })
 }
 
-export function createPublicApiNoAuthClient(apiBase: string): ApiClient {
-  return async <T>(path: string, options: ApiRequestOptions = {}) => {
-    const nuxtApp = useNuxtApp()
-    return apiRequest<T>(apiBase, path, { ...options, auth: false }, null, callback => nuxtApp.runWithContext(callback))
-  }
-}
+export const createPublicApiNoAuthClient = createPublicApiClient
 
 export function useApi() {
   const nuxtApp = useNuxtApp()

@@ -59,6 +59,8 @@ onMounted(() => {
   clearError()
 })
 
+function retry() { window.location.reload() }
+
 function go(redirect: string) {
   return clearError({ redirect })
 }
@@ -77,6 +79,7 @@ function go(redirect: string) {
       <p class="mt-2 text-xs text-ink-3 tabular-nums">{{ path }}<template v-if="message"> · {{ message }}</template></p>
 
       <div class="mt-7 flex flex-wrap justify-center gap-3">
+        <DesignButton v-if="code === '503'" @click="retry">Retry</DesignButton>
         <DesignButton tone="primary" size="lg" @click="go('/')">Back to home</DesignButton>
         <DesignButton tone="outline" size="lg" @click="go('/track')"><PackageSearch class="h-4 w-4" aria-hidden="true" /> Track a job</DesignButton>
       </div>

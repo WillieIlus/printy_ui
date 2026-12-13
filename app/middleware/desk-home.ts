@@ -9,7 +9,8 @@ import { protoHomeRoute, protoRoleFor } from '~/shared/workspace'
  */
 export default defineNuxtRouteMiddleware(async () => {
   const auth = useAuthStore()
-  await auth.initialize()
-  if (!auth.isAuthenticated) return navigateTo('/sign-in?redirect=%2Fapp', { redirectCode: 302 })
+  await auth.initializeForRoute()
+  if (auth.pending) return
+  if (!auth.isAuthenticated) return navigateTo(auth.expired ? '/sign-in?redirect=%2Fapp&expired=1' : '/sign-in?redirect=%2Fapp', { redirectCode: 302 })
   return navigateTo(protoHomeRoute(protoRoleFor(auth.dashboardRole)), { redirectCode: 302 })
 })

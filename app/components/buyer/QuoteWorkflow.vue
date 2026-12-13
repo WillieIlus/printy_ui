@@ -25,6 +25,7 @@ import {
   artworkFileError,
   buyerArtworkStatus,
   buyerQuoteStage,
+  quoteManagerName,
 } from '~/shared/quote-flow'
 import type { ClientQuoteResponse, QuoteRequestSummary } from '~/shared/types'
 import { useClientResponsesStore } from '~/stores/responses'
@@ -72,7 +73,7 @@ const artworkDisplayStatus = computed(() => {
 })
 const responseId = computed(() => props.response?.id ?? latest.value?.id ?? null)
 const total = computed(() => props.response?.price ?? latest.value?.total ?? null)
-const sender = computed(() => latest.value?.created_by_name || props.request.assigned_manager?.display_name || 'Your manager')
+const sender = computed(() => quoteManagerName(props.request.assigned_manager?.display_name) || 'Your manager')
 const artworkOpen = computed(() => ['review', 'price_updated'].includes(stage.value))
 const blockReason = computed(() => String(artwork.value?.payment_block_reason ?? ''))
 const artworkDone = computed(() => uploadSucceeded.value || (blockReason.value !== ARTWORK_BLOCK_UPLOAD && blockReason.value !== ARTWORK_BLOCK_CHANGES))

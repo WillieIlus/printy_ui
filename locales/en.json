@@ -1,5 +1,6 @@
 {
   "common": {
+    "reorderJob": "Reorder this job",
     "back": "Back",
     "cancel": "Cancel",
     "create": "Create",

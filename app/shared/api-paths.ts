@@ -13,6 +13,7 @@ export const API = {
     registerProduction: '/auth/register/production/',
     login: '/auth/login/',
     refresh: '/auth/token/refresh/',
+    logout: '/auth/logout/',
     me: '/auth/me/',
     confirmEmail: '/auth/confirm-email/',
     resendConfirmation: '/auth/resend-confirmation/',

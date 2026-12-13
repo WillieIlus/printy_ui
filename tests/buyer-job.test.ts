@@ -162,3 +162,11 @@ describe('buyer job page — one card (batch 4 items 1, 4, 5)', () => {
     expect(wrapper.findAll('[data-testid="buyer-receipt"]')).toHaveLength(1)
   })
 })
+
+describe('P17 buyer job detail', () => {
+  it.each(['completed', 'delivered', 'in_production', 'cancelled'])('checks the exact server status: %s', async status => {
+    job = clientJob({ status })
+    const page = await mountPage()
+    expect(page.find(`[data-reorder="${MANAGED_JOB_ID}"]`).exists()).toBe(status === 'completed')
+  })
+})

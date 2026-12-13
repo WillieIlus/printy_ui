@@ -1,22 +1,18 @@
 <script setup lang="ts">
 /**
- * Manager calculator -> "Send to your client". The client pays the speed card
- * price plus the manager's markup. The server prices the speed, applies the
- * markup, emails the client through Printy and returns the link; this sheet only
- * collects the details and shows the result.
+ * Preview and send the same server-priced printer tier and manager markup.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Copy, Loader2, MessageCircle, Send } from 'lucide-vue-next'
 import DesignAlert from '~/components/design/Alert.vue'
 import DesignButton from '~/components/design/Button.vue'
 import DesignChip from '~/components/design/Chip.vue'
 import { getApiErrorMessage } from '~/shared/api'
 import { buildPublicPreviewPayload } from '~/shared/calculator-spec'
-import { speedPriceOptions, speedTierLabel } from '~/shared/calculator-speed-pricing'
+import { readyText, speedTierLabel } from '~/shared/calculator-speed-pricing'
 import {
   normalizeKenyanPhone,
-  sheetClientTotal,
-  sheetMarkupAmount,
+  speedSpec,
   validateSheetDetails,
   whatsappShareUrl,
 } from '~/shared/manager-calculator-send'
@@ -27,7 +23,9 @@ import { formatKSh, formatKShTotal } from '~/utils/money'
 interface SpeedTerms {
   speed_tier: string
   label: string
-  speed_card_price: string
+  printer_price: string
+  client_price: string
+  ready_label: string
   ready_by: string
 }
 
@@ -49,11 +47,10 @@ const terms = ref<SpeedTerms | null>(null)
 const termsLoading = ref(false)
 const termsError = ref('')
 const markupMode = ref<'percent' | 'fixed'>('percent')
-const markupValue = ref('0')
+const markupValue = ref(String(manager.markupPercent))
 const clientName = ref('')
 const clientEmail = ref('')
 const clientPhone = ref('')
-const readyBy = ref('')
 const note = ref('')
 const busy = ref(false)
 const submitError = ref('')
@@ -66,43 +63,19 @@ const labelClass = 'mb-1 block text-[11px] font-bold uppercase tracking-[0.18em]
 const inputClass = 'h-11 w-full rounded-xl border border-line bg-card px-3 text-base outline-none focus:border-role'
 
 const selectedSpeed = computed(() => calculator.spec?.speed_tier ?? 'standard')
-const calculatorPrice = computed<number | null>(() => {
-  const option = speedPriceOptions(
-    calculator.preview,
-    calculator.previewSpec?.speed_tier ?? selectedSpeed.value,
-    calculator.config?.speed_tiers ?? [],
-  ).find(item => item.key === selectedSpeed.value)
-  return option?.range ? Math.round(option.range.max) : null
-})
-/** The server's speed card price once loaded: that is the number saved on the quote. */
-const speedPrice = computed<number | null>(() => {
-  const fromServer = Number(terms.value?.speed_card_price)
-  return Number.isFinite(fromServer) && fromServer > 0 ? Math.round(fromServer) : calculatorPrice.value
-})
-const speedLabel = computed(() => speedTierLabel(terms.value?.label
-  || calculator.config?.speed_tiers?.find(tier => tier.key === selectedSpeed.value)?.label
-  || selectedSpeed.value))
-const markupAmount = computed(() => (speedPrice.value === null
-  ? 0
-  : sheetMarkupAmount(speedPrice.value, markupMode.value, Number(markupValue.value || 0))))
-const clientTotal = computed(() => (speedPrice.value === null ? null : sheetClientTotal(speedPrice.value, markupAmount.value)))
-const canOpen = computed(() => calculator.canPrice && calculatorPrice.value !== null)
-const canSubmit = computed(() => !busy.value && !termsLoading.value && terms.value !== null && speedPrice.value !== null)
+const speedPrice = computed(() => terms.value?.printer_price ?? null)
+const speedLabel = computed(() => speedTierLabel(calculator.preview?.speed_options?.find(row => row.key === selectedSpeed.value)?.label || selectedSpeed.value))
+const clientTotal = computed(() => terms.value?.client_price ?? null)
+const canOpen = computed(() => calculator.canPrice)
+const canSubmit = computed(() => !busy.value && !termsLoading.value && Boolean(terms.value?.ready_by && clientTotal.value))
 const emailSent = computed(() => Boolean(sent.value?.client_email))
 const whatsappHref = computed(() => (sent.value?.share_message
   ? whatsappShareUrl(sent.value.client_phone || '', sent.value.share_message)
   : ''))
 
-function toLocalInput(iso: unknown): string {
-  const date = new Date(String(iso || ''))
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
 function resetForm() {
   markupMode.value = 'percent'
-  markupValue.value = '0'
+  markupValue.value = String(manager.markupPercent)
   clientName.value = ''
   clientEmail.value = ''
   clientPhone.value = ''
@@ -114,30 +87,33 @@ function resetForm() {
   copied.value = false
 }
 
+let revision = 0
 async function loadTerms() {
-  if (!calculator.spec) return
+  const seq = ++revision
+  terms.value = null
   termsLoading.value = true
   termsError.value = ''
   try {
-    const payload = await manager.fetchSpeedOption({
-      calculator_inputs_snapshot: buildPublicPreviewPayload(calculator.spec) ?? {},
-      speed_tier: selectedSpeed.value,
-    })
-    terms.value = payload as unknown as SpeedTerms
-    readyBy.value = toLocalInput(terms.value.ready_by)
+    const payload = await manager.fetchMoneyPreview({
+      calculator_inputs_snapshot: speedSpec(buildPublicPreviewPayload(calculator.spec)),
+      ...(markupMode.value === 'percent' ? { markup_pct: markupValue.value } : { markup_amount: markupValue.value }),
+    }) as unknown as SpeedTerms
+    if (seq === revision) terms.value = payload
   } catch (caught) {
-    terms.value = null
-    termsError.value = getApiErrorMessage(caught, 'This speed is not available for your client right now. Pick another speed.')
+    if (seq === revision) termsError.value = getApiErrorMessage(caught, 'Check the speed and markup, then try again.')
   } finally {
-    termsLoading.value = false
+    if (seq === revision) termsLoading.value = false
   }
 }
 
-async function openSheet() {
+watch([() => calculator.spec, markupMode, markupValue, open], () => {
+  if (open.value) void loadTerms()
+}, { deep: true })
+
+function openSheet() {
   if (!canOpen.value) return
-  terms.value = null
+  resetForm()
   open.value = true
-  await loadTerms()
 }
 
 function close() {
@@ -153,7 +129,7 @@ async function submit() {
     name: clientName.value,
     email: clientEmail.value,
     phone: clientPhone.value,
-    readyBy: readyBy.value,
+    readyBy: terms.value?.ready_by || '',
     markupValue: markupValue.value,
     markupMode: markupMode.value,
   })
@@ -164,16 +140,14 @@ async function submit() {
   busy.value = true
   try {
     const created = await manager.createCalculatorQuote({
-      calculator_inputs_snapshot: buildPublicPreviewPayload(calculator.spec) ?? {},
-      speed_tier: selectedSpeed.value,
-      expected_price: speedPrice.value,
+      calculator_inputs_snapshot: speedSpec(buildPublicPreviewPayload(calculator.spec), clientTotal.value),
       ...(markupMode.value === 'percent'
         ? { markup_pct: String(markup) }
-        : { markup_amount: String(Math.round(markup)) }),
+        : { markup_amount: String(markup) }),
       client_name: clientName.value.trim(),
       ...(email ? { client_email: email } : {}),
       ...(phone ? { client_phone: phone } : {}),
-      ready_by: new Date(readyBy.value).toISOString(),
+      ready_by: terms.value?.ready_by,
       note: note.value.trim(),
       send_now: true,
     }) as SentQuote
@@ -281,7 +255,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             <div>
               <span :class="labelClass">Your earnings</span>
               <div class="flex flex-wrap items-center gap-2">
-                <DesignChip :selected="markupMode === 'percent'" @click="markupMode = 'percent'">% of speed price</DesignChip>
+                <DesignChip :selected="markupMode === 'percent'" @click="markupMode = 'percent'">% of printer price</DesignChip>
                 <DesignChip :selected="markupMode === 'fixed'" @click="markupMode = 'fixed'">KSh amount</DesignChip>
               </div>
               <div class="mt-2 flex items-center gap-2">
@@ -289,7 +263,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                   v-model="markupValue"
                   type="number"
                   inputmode="decimal"
-                  min="0"
+                  :min="markupMode === 'percent' ? manager.profile?.markup_min_pct : 0"
+                  :max="markupMode === 'percent' ? manager.profile?.markup_max_pct : undefined"
                   step="any"
                   :class="`${inputClass} w-32`"
                   :aria-label="markupMode === 'percent' ? 'Earnings percent' : 'Earnings in KSh'"
@@ -302,7 +277,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
             <label class="block">
               <span :class="labelClass">Ready by</span>
-              <input v-model="readyBy" type="datetime-local" :class="inputClass" data-testid="send-sheet-ready-by">
+              <span data-testid="send-sheet-ready-by">{{ readyText(terms?.ready_label) }}</span>
               <span v-if="fieldErrors.readyBy" class="mt-1 block text-xs font-semibold text-red">{{ fieldErrors.readyBy }}</span>
             </label>
 
@@ -316,7 +291,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 Your client pays: {{ clientTotal !== null ? formatKShTotal(clientTotal) : '—' }}
               </p>
               <p class="mt-1 text-xs text-ink-2">
-                Speed price {{ speedPrice !== null ? formatKSh(speedPrice) : '—' }} + your earnings {{ formatKSh(markupAmount) }}. No Printy service fee on clients you add.
+                Your client sees the final price only.
               </p>
             </div>
 

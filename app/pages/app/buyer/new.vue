@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BadgeCheck } from 'lucide-vue-next'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
@@ -8,17 +8,24 @@ import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import { getApiErrorMessage } from '~/shared/api'
-import { isPublicCalculatorProduct } from '~/shared/calculator-config'
-import { ARTWORK_ACCEPT, ARTWORK_HINT, artworkFileError } from '~/shared/quote-flow'
+import { ARTWORK_ACCEPT, ARTWORK_HINT, artworkFileError, quoteManagerName, waitingForPrintyManager } from '~/shared/quote-flow'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useIntakeStore } from '~/stores/intake'
-import type { RecommendedPrintManager } from '~/shared/types'
+import { API } from '~/shared/api-paths'
+import { isSpec, normalizeSpec } from '~/shared/calculator-spec'
+import { useApi } from '~/composables/useApi'
+import type { CalculatorDraft, RecommendedPrintManager } from '~/shared/types'
 
-definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
+definePageMeta({ layout: 'buyer', middleware: 'proto-role', key: route => `${route.path}:${route.query.reorder ?? ''}` })
 useHead({ title: 'Get a price estimate' })
 
 const store = useCalculatorStore()
 const intake = useIntakeStore()
+const { api } = useApi()
+const reorder = useRoute().query.reorder
+const isReorder = reorder !== undefined
+const reorderDraft = ref<number | null>(null)
+let disposed = false
 
 const manager = ref<RecommendedPrintManager | null>(null)
 const delivery = ref('')
@@ -27,9 +34,14 @@ const withManager = ref(false)
 const error = ref('')
 const busy = ref(false)
 const created = ref<{ code: string; id: number | null; manager: string; waitingManager: boolean } | null>(null)
-const pendingManager = computed(() => store.pendingManagerSelection())
+const pendingManager = computed(() => isReorder ? null : store.pendingManagerSelection())
 
-const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0 && !store.quantityError && delivery.value.trim().length > 0 && !busy.value)
+// A change to the form invalidates the old price even during the preview debounce.
+const currentPreview = computed(() => store.previewStatus === 'ready'
+  && JSON.stringify(store.spec) === JSON.stringify(store.previewSpec))
+const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0
+  && !store.quantityError && delivery.value.trim().length > 0 && !busy.value
+  && (!isReorder || currentPreview.value))
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 function queueRefresh() {
@@ -37,7 +49,7 @@ function queueRefresh() {
   refreshTimer = setTimeout(() => { store.refreshPreview().catch(() => {}) }, 250)
 }
 
-watch(() => store.spec, () => { if (store.configStatus === 'ready') queueRefresh() }, { deep: true })
+watch(() => store.spec, () => { if (store.configStatus === 'ready' && (!isReorder || reorderDraft.value)) queueRefresh() }, { deep: true })
 
 function syncPendingManager() {
   const pending = pendingManager.value
@@ -58,17 +70,47 @@ async function loadManagers() {
   syncPendingManager()
 }
 
-watch(() => [store.spec?.product_type, store.spec?.quantity], loadManagers)
+watch(() => [store.spec?.product_type, store.spec?.quantity], () => {
+  if (!isReorder || reorderDraft.value) void loadManagers()
+})
+
+onBeforeUnmount(() => {
+  disposed = true
+  if (refreshTimer) clearTimeout(refreshTimer)
+})
 
 onMounted(async () => {
   try {
     await store.loadConfig()
-    const restored = store.restore()
-    const available = (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key))
-    const first = available[0]
-    if (!restored || !available.some(item => item.key === restored.product_type)) {
-      if (first) store.setProduct(first.key)
+    if (disposed) return
+    if (isReorder) {
+      if (typeof reorder !== 'string' || !/^[1-9]\d*$/.test(reorder)) {
+        error.value = 'This reorder link is not valid.'
+        return
+      }
+      const draft = await api<CalculatorDraft>(API.quoteDrafts.detail(reorder))
+      if (disposed) return
+      const inputs = draft.calculator_inputs_snapshot
+      if (draft.id !== Number(reorder) || !draft.source_job_id || draft.raw_status !== 'draft'
+        || draft.generated_request_ids?.length || !isSpec(inputs) || !Number.isSafeInteger(inputs.quantity) || inputs.quantity < 1) {
+        error.value = 'This quote is no longer available to reorder.'
+        return
+      }
+      const product = store.selectableProducts.find(p => p.key === inputs.product_type)
+      if (!product) {
+        error.value = 'This product is not available for reorder right now.'
+        return
+      }
+      // Keep the saved choices, without adding today's product defaults or past prices.
+      store.setQuantityError('')
+      store.spec = normalizeSpec(inputs, { ...product, defaults: {} }, store.config)
+      await store.refreshPreview()
+      if (disposed) return
+      reorderDraft.value = draft.id
+      await loadManagers()
+      return
     }
+    store.restoreSelection()
     await store.refreshPreview()
     await loadManagers()
   } catch (caught) {
@@ -78,6 +120,7 @@ onMounted(async () => {
 
 function chooseManager(next: RecommendedPrintManager | null) {
   manager.value = next
+  if (isReorder) return
   if (next) {
     store.rememberManagerSelection({ publicId: '', id: next.id, name: next.display_name })
   } else if (pendingManager.value) {
@@ -86,6 +129,7 @@ function chooseManager(next: RecommendedPrintManager | null) {
 }
 
 async function submit() {
+  if (busy.value || (isReorder && !canSubmit.value)) return
   error.value = ''
   if (!store.spec) { error.value = 'Choose a product to price first.'; return }
   if (Number(store.spec.quantity) < 1) { error.value = 'Enter how many pieces you need.'; return }
@@ -94,7 +138,7 @@ async function submit() {
 
   busy.value = true
   try {
-    if (manager.value?.id) {
+    if (!isReorder && manager.value?.id) {
       store.rememberManagerSelection({ publicId: '', id: manager.value.id, name: manager.value.display_name })
     }
     let artworkRef: { token: string; filename: string } | null = null
@@ -105,6 +149,10 @@ async function submit() {
     // QA BUG-013 / BUG-023: the address and the "manager has it" claim are
     // stored on the request so every desk sees them.
     const result = await store.requestQuote(store.spec, store.preview, artworkRef, {
+      reorder: reorderDraft.value ? {
+        draftId: reorderDraft.value,
+        manager: manager.value ? { id: manager.value.id, publicId: '', name: manager.value.display_name } : null,
+      } : undefined,
       deliveryAddress: delivery.value,
       artworkWithManager: withManager.value && !artworkRef,
     })
@@ -113,8 +161,8 @@ async function submit() {
     created.value = {
       code: first?.code || first?.request_reference || 'Quote requested',
       id: first?.id ?? null,
-      manager: manager.value?.display_name || assigned?.display_name || 'Your manager',
-      waitingManager: Boolean(assigned?.is_printy_fallback),
+      manager: quoteManagerName(assigned?.display_name || manager.value?.display_name) || 'Your manager',
+      waitingManager: first ? waitingForPrintyManager(first) : false,
     }
   } catch (caught) {
     error.value = getApiErrorMessage(caught, 'We could not send your quote request. Try again.')
@@ -149,7 +197,12 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
     <p class="eyebrow">Buyer desk</p>
     <h1 class="mb-6 text-3xl font-bold">Get a price estimate</h1>
 
-    <UiCard v-if="created">
+    <UiCard v-if="isReorder && !reorderDraft">
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-else role="status">Checking your new price…</p>
+      <UiButton v-if="error" class="mt-4" to="/app/buyer" tone="outline">Back to orders</UiButton>
+    </UiCard>
+    <UiCard v-else-if="created">
       <h2 class="text-xl font-bold">Quotation requested.</h2>
       <p v-if="created.waitingManager" class="my-3 rounded-xl bg-mint p-3 text-sm">
         No manager is free right now. Your request is queued and we will match one within about 30 minutes. You'll be notified when that happens.
@@ -163,11 +216,12 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
     </UiCard>
 
     <template v-else>
+      <p v-if="isReorder" class="mb-4 text-sm text-ink-2">Check the details and the new price before you request a quote. Artwork from the previous job isn’t copied.</p>
       <p v-if="manager" class="mb-4 rounded-xl bg-mint p-3 text-sm">Your selected manager, <strong>{{ manager.display_name }}</strong>, will handle this request.</p>
       <p v-else-if="pendingManager?.name" class="mb-4 rounded-xl bg-mint p-3 text-sm">The manager you picked, <strong>{{ pendingManager.name }}</strong>, will handle this request.</p>
 
       <UiCard>
-        <div v-if="!store.config?.products?.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
+        <div v-if="!store.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
           The live calculator is loading its product list. If this stays empty, refresh to try again.
         </div>
         <template v-else>
@@ -198,7 +252,7 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
         </button>
       </div>
       <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managers…</p>
-      <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. Printy will assign one when you submit.</p>
+      <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. You can still request a quote.</p>
 
       <UiCard class="mt-6">
         <p class="eyebrow">Artwork</p>

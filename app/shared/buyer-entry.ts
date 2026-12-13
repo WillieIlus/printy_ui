@@ -72,7 +72,7 @@ export interface PostAuthRedirectState {
 export function resolvePostAuthRedirect(state: PostAuthRedirectState): string {
   const home = dashboardRouteForRole(state.dashboardRole)
   const target = state.redirect
-  if (!target || !target.startsWith('/')) {
+  if (!target || !target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
     return home
   }
   if (isBuyerEntryPath(target) && mustLeaveBuyerEntry(state.dashboardRole)) {

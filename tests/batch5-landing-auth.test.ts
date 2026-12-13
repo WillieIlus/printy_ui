@@ -31,13 +31,6 @@ vi.mock('~/composables/useApi', () => ({
   useApi: () => ({ api: apiMock, publicApi: apiMock, publicApiNoAuth: apiMock }),
 }))
 
-// Namespace import: these helpers do not exist before batch 5, and the file
-// must still load (and fail per-test) against the old code.
-const sp = speedPricing as Record<string, unknown>
-const usuallyReadyText = sp.usuallyReadyText as ((hours: unknown) => string) | undefined
-const workingDaysFromHours = sp.workingDaysFromHours as ((hours: unknown) => number | null) | undefined
-const tierTurnaroundFrom = sp.tierTurnaroundFrom as ((tiers: unknown) => Record<string, number>) | undefined
-
 // import.meta.glob yields {} when the file is missing (pre-batch-5 code), so
 // the suite still loads and these tests fail one by one instead.
 type AuthErrorsModule = typeof import('~/shared/auth-errors')
@@ -120,42 +113,29 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/* ── BUG-033: speed tiers + "Usually ready in …" ────────────────────────── */
-
-describe('BUG-033 turnaround text', () => {
-  it('turns working hours into working days like the server (ceil(h / 8))', () => {
-    expect(workingDaysFromHours?.(80)).toBe(10)
-    expect(workingDaysFromHours?.(20)).toBe(3)
-    expect(workingDaysFromHours?.(4)).toBe(1)
-    expect(workingDaysFromHours?.(null)).toBeNull()
-    expect(usuallyReadyText?.(80)).toBe('Usually ready in about 10 working days')
-    expect(usuallyReadyText?.(8)).toBe('Usually ready in about 1 working day')
-    expect(usuallyReadyText?.(undefined)).toBe('Timing confirmed with your quote')
+describe('P09 server estimates', () => {
+  it('never turns hours or missing totals into a local promise or price', () => {
+    const preview = businessCardPreview()
+    const option = { ...preview.speed_options[0]!, turnaround_hours: 80, total: null }
+    expect(speedPricing.speedPriceOptions({ ...preview, speed_options: [option] } as never)[0]).toMatchObject({ text: '', ready: 'Ready-by confirmed in your quote' })
   })
 
-  it('reads tier turnaround from /public/recommended-managers/, skipping tiers not offered', () => {
-    expect(tierTurnaroundFrom?.(TIERS_WITH_MANAGERS)).toEqual({ standard: 80, faster: 40, fastest: 20 })
-    expect(tierTurnaroundFrom?.(TIERS_NONE)).toEqual({})
-  })
-
-  it('speed cards and the price panel say "Usually ready in about …" with the estimate note', async () => {
+  it('shows the same server total and ready-by in the headline and Standard card', async () => {
     const store = await calculatorStore()
-    ;(store as unknown as { setTierTurnaround?: (h: Record<string, number>) => void }).setTierTurnaround?.({ standard: 80, faster: 40, fastest: 20 })
-    const speed = await mount(SpeedOptions)
-    const panel = await mount(PricePanel)
-    await flushPromises()
-    expect(speed.find('[data-testid="speed-ready-standard"]').text()).toBe('Usually ready in about 10 working days')
-    expect(speed.find('[data-testid="speed-ready-fastest"]').text()).toBe('Usually ready in about 3 working days')
-    expect(speed.text()).toContain('Estimate, not a guarantee')
-    expect(panel.find('[data-testid="price-speed"]').text()).toBe('Standard speed · Usually ready in about 10 working days · estimate, not a guarantee')
-  })
-
-  it('ManagerCards shares the tier turnaround with the calculator', async () => {
-    const store = await calculatorStore()
-    const ManagerCards = (await import('~/components/marketing/ManagerCards.vue')).default
-    await mount(ManagerCards, { props: { speedId: 'standard' } })
-    await flushPromises()
-    expect((store as unknown as { tierTurnaroundHours?: unknown }).tierTurnaroundHours).toEqual({ standard: 80, faster: 40, fastest: 20 })
+    store.preview!.market_range!.median = '999'
+    store.preview!.source_label = 'Estimated from market median'
+    store.preview!.display_price_text = 'From KES 3,840 to KES 5,120'
+    Object.assign(store.preview!.speed_options![0]!, { total: '4320', ready_label: 'Mon 14 Dec, 12:00' })
+    for (const component of [PricePanel, SpeedOptions]) {
+      const card = await mount(component)
+      expect(card.text()).toContain('4,320')
+      expect(card.text()).toContain('Mon 14 Dec, 12:00')
+      expect(card.text()).not.toContain('working day')
+      if (component === PricePanel) {
+        expect(card.text()).toContain('Estimated from market median')
+        expect(card.text()).toContain('From KES 3,840 to KES 5,120')
+      }
+    }
   })
 
   it('the homepage #price section renders the speed tiers', async () => {
@@ -204,7 +184,6 @@ describe('BUG-032 / empty state: ManagerCards', () => {
     mounted = mounted.filter(item => item !== out)
 
     const auth = useAuthStore()
-    auth.accessToken = 'token' as never
     auth.user = { id: 33, email: 'wanjiku.qa@example.com', role: 'client' } as never
     expect(auth.isAuthenticated).toBe(true)
     const signedIn = await mount(ManagerCards, { props: { speedId: 'standard' } })
@@ -366,5 +345,34 @@ describe('BUG-009 / 036 / 043 auth pages', () => {
     await flushPromises()
     expect(page.text()).toContain("That email and password don't match.")
     expect(page.text()).not.toContain('No active account found')
+  })
+})
+
+describe('P18 new quote products', () => {
+  it('offers only the four remaining products and selects each one', async () => {
+    const store = await calculatorStore()
+    const fields = await mount((await import('~/pages/index.vue')).default)
+    await flushPromises()
+    const chips = fields.findAll('button').filter(b => config.products.some(p => p.label === b.text()))
+    const keys = ['business_card', 'flyer', 'label_sticker', 'letterhead']
+    expect(chips.map(b => b.text())).toEqual(keys.map(key => config.products.find(p => p.key === key)?.label))
+    for (const [index, chip] of chips.entries()) {
+      await chip.trigger('click')
+      expect(store.spec?.product_type).toBe(keys[index])
+    }
+  })
+
+  it.each(['booklet', 'large_format'])('does not restore %s into a new calculator', async key => {
+    const store = await calculatorStore(key)
+    store.$reset() // Keep local storage, as on a fresh page load.
+    apiMock.mockClear()
+    const page = await mount((await import('~/pages/index.vue')).default)
+    await flushPromises()
+    expect(store.spec?.product_type).toBe('business_card')
+    expect(store.config?.products.some(p => p.key === key)).toBe(true)
+    expect(page.find('[data-testid="price-unavailable"]').exists()).toBe(false)
+    expect(apiMock).not.toHaveBeenCalledWith('/calculator/public-preview/', expect.objectContaining({
+      body: expect.objectContaining({ product_type: key }),
+    }))
   })
 })

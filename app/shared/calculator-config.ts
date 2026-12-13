@@ -255,8 +255,8 @@ export function visibleFields(product: CalculatorProductConfig | null, config: C
  * Law 4.5 — the public landing calculator is deliberately narrow. Large Format
  * and Booklets are temporarily hidden for 90 days because they have no usable
  * public price flow: Large Format has no instant price and Booklets lacks page
- * count/binding. Remove a key (or empty the array) to re-enable. Existing quotes
- * and the signed-in manager/buyer calculators are untouched.
+ * count/binding. Remove a key to resume it across all new-quote calculators.
+ * Existing quotes remain available.
  */
 export const PUBLIC_CALCULATOR_HIDDEN_PRODUCTS = ['booklet', 'large_format'] as const
 

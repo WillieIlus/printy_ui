@@ -53,22 +53,14 @@ export function whatsappShareUrl(phoneNormalized: string, message: string): stri
   return `${base}?text=${encodeURIComponent(message)}`
 }
 
-/* ── Send-to-your-client sheet: speed price + markup ─────────────────────── */
-
-/**
- * Markup on the speed card price, in whole KES. A percentage is taken of the
- * speed price, rounded half up exactly as the server rounds it, so the live
- * line in the sheet and the saved quote agree.
- */
-export function sheetMarkupAmount(speedPrice: number, mode: 'percent' | 'fixed', value: number): number {
-  if (!Number.isFinite(speedPrice) || !Number.isFinite(value) || value < 0) return 0
-  if (mode === 'fixed') return Math.round(value)
-  return Math.round(Number(((speedPrice * value) / 100).toFixed(6)))
-}
-
-/** What the client pays: the speed card price plus the markup, in whole KES. */
-export function sheetClientTotal(speedPrice: number, markupAmount: number): number {
-  return Math.round(speedPrice) + Math.round(markupAmount)
+/** Carry the same spec through preview and send; the API revalidates both terms. */
+export function speedSpec(spec: Record<string, unknown> | null, expected?: string | number | null) {
+  return {
+    ...spec,
+    speed_tier: spec?.speed_tier || 'standard',
+    price_basis: 'printer_speed',
+    ...(expected == null ? {} : { expected_client_price: expected }),
+  }
 }
 
 export interface SheetDetails {

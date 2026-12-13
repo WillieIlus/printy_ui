@@ -1,14 +1,12 @@
 ﻿import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { buildPublicPreviewPayload, type CalculatorSpec } from '~/shared/calculator-spec'
-import { configProduct, isPublicCalculatorProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
-import { speedPriceOptions, usuallyReadyText } from '~/shared/calculator-speed-pricing'
+import { configProduct, optionLabel, optionValue, type CalculatorProductConfig } from '~/shared/calculator-config'
 import {
   applyCalculatorTier,
   calculatorTierChoices,
   selectedCalculatorTier,
 } from '~/constants/design/calculator-tiers'
 import { useCalculatorStore } from '~/stores/calculator'
-import { formatKShPerPiece, formatKShTotal } from '~/utils/money'
 
 /**
  * Public calculator wiring for the prototype home page.
@@ -20,43 +18,13 @@ export function usePublicCalculator() {
   const ready = ref(false)
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
-  const products = computed<CalculatorProductConfig[]>(() =>
-    (store.config?.products ?? []).filter(item => isPublicCalculatorProduct(item.key)),
-  )
+  const products = computed<CalculatorProductConfig[]>(() => store.selectableProducts)
   const product = computed<CalculatorProductConfig | null>(() =>
     store.spec ? configProduct(store.config, store.spec.product_type) : null,
   )
   const sizes = computed(() => product.value?.sizes ?? product.value?.size_options ?? [])
   const tiers = computed(() => calculatorTierChoices(product.value, store.config))
   const activeTier = computed(() => selectedCalculatorTier(tiers.value, store.spec))
-  const selectedSpeed = computed(() => store.spec?.speed_tier ?? 'standard')
-  const speeds = computed(() => speedPriceOptions(
-    store.preview,
-    store.previewSpec?.speed_tier ?? selectedSpeed.value,
-    store.config?.speed_tiers ?? [],
-  ))
-  const selectedSpeedOption = computed(() =>
-    speeds.value.find(option => option.key === selectedSpeed.value) ?? speeds.value[0] ?? null,
-  )
-
-  const median = computed(() => {
-    const value = store.preview?.market_range?.median
-    const numeric = value === null || value === undefined || value === '' ? Number.NaN : Number(value)
-    return Number.isFinite(numeric) ? numeric : null
-  })
-  const priceText = computed(() => {
-    if (median.value !== null) return formatKShTotal(median.value)
-    return store.preview?.display_price_text ?? ''
-  })
-  const quantity = computed(() => Number(store.spec?.quantity) || 0)
-  const perPieceText = computed(() => {
-    if (median.value === null || quantity.value <= 1) return ''
-    return `${formatKShPerPiece(median.value / quantity.value)} each`
-  })
-  const turnaroundText = computed(() => {
-    const hours = selectedSpeedOption.value?.turnaroundHours
-    return usuallyReadyText(hours)
-  })
   const payload = computed(() => buildPublicPreviewPayload(store.spec))
   const loading = computed(() => store.previewStatus === 'loading' || store.configStatus === 'loading')
   const error = computed(() => store.previewError || store.configError)
@@ -72,11 +40,7 @@ export function usePublicCalculator() {
     if (ready.value) return
     try {
       await store.loadConfig()
-      const restored = store.restore()
-      const first = products.value[0]
-      if (!restored || !products.value.some(p => p.key === restored.product_type)) {
-        if (first) store.setProduct(first.key)
-      }
+      store.restoreSelection()
       await store.refreshPreview()
     } catch {
       // The store exposes the user-facing error.
@@ -86,6 +50,7 @@ export function usePublicCalculator() {
   }
 
   function setProduct(key: string) {
+    if (!products.value.some(p => p.key === key)) return
     store.setProduct(key)
     queueRefresh()
   }
@@ -126,16 +91,9 @@ export function usePublicCalculator() {
     sizes,
     tiers,
     activeTier,
-    speeds,
-    selectedSpeed,
-    selectedSpeedOption,
-    priceText,
-    perPieceText,
-    turnaroundText,
     payload,
     loading,
     error,
-    quantity,
     setProduct,
     patchSpec,
     chooseTier,

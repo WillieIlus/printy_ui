@@ -66,6 +66,8 @@ const jobDelivery = ref('')
 interface SpeedOption {
   key: string
   label: string
+  ready_by?: string
+  client_price?: string
   price: string
   turnaround_hours: number | null
   ready_label: string
@@ -101,7 +103,8 @@ const sendState = computed(() => managerSendState(quote.value))
 const showPrep = computed(() => !sendState.value.locked || revising.value)
 const math = computed(() => managerQuoteMath(breakdown.value))
 const calcKey = computed(() => `${selectedShopId.value ?? ''}|${markupPct.value}`)
-const calculated = computed(() => Boolean(breakdown.value) && pricedFor.value === calcKey.value)
+const calculated = computed(() => Boolean(breakdown.value) && pricedFor.value === calcKey.value
+  && !speedLoading.value && !speedError.value && (!selectedTerms.value || Boolean(selectedTerms.value.client_price && selectedTerms.value.ready_by)))
 const prepared = computed(() => calculated.value && preparedFor.value === calcKey.value)
 const sendGate = computed(() => managerSendGate({
   prepared: prepared.value,
@@ -115,7 +118,7 @@ const sentResponse = computed(() => (quote.value?.latest_response ?? null) as nu
   status_label?: string | null
   revision_number?: number | null
   human_ready_text?: string | null
-  speed?: { label?: string | null } | null
+  speed?: { ready_label?: string; label?: string | null } | null
 })
 const canDecline = computed(() => {
   const row = quote.value
@@ -256,13 +259,7 @@ watch(calcKey, () => {
 })
 onBeforeUnmount(() => { if (recalcTimer) clearTimeout(recalcTimer) })
 
-function speedClientPrice(option: SpeedOption): string {
-  const production = Number(option.price)
-  const markup = Number(markupPct.value)
-  if (!Number.isFinite(production)) return '—'
-  const rate = Number.isFinite(markup) ? markup : 0
-  return formatKSh(Math.round(production * (1 + rate / 100)))
-}
+const selectedTerms = computed(() => speedOptions.value.find(option => option.key === selectedSpeed.value))
 
 async function loadSpeedOptions() {
   const shop = selectedShop.value
@@ -278,6 +275,7 @@ async function loadSpeedOptions() {
       query: {
         shop: shopKey(shop),
         base_production_cost: base,
+        markup_pct: markupPct.value,
         product_category: prefill.value?.product_type || '',
       },
     })
@@ -342,6 +340,8 @@ async function sendQuote() {
     const body: Record<string, string> = {}
     body.broker_margin_value = markupPct.value
     if (selectedSpeed.value) body.speed_tier = selectedSpeed.value
+    if (selectedTerms.value?.ready_by) body.expected_ready_by = selectedTerms.value.ready_by
+    if (selectedTerms.value?.client_price) body.expected_client_price = selectedTerms.value.client_price
     if (prefill.value?.product_type) body.product_category = prefill.value.product_type
     if (!quote.value?.on_behalf_of_user_id) {
       if (quote.value?.client_name || quote.value?.customer_name) body.client_name = String(quote.value?.client_name || quote.value?.customer_name)
@@ -350,7 +350,9 @@ async function sendQuote() {
     }
     const result = await manager.sendToClient(id.value, body)
     if (!result) {
-      actionError.value = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
+      const message = friendlyQuoteError(manager.error, 'We could not load this quote. Try again.')
+      if (selectedTerms.value) await calculate()
+      actionError.value = message
       return
     }
     sentNote.value = result.already_sent
@@ -463,7 +465,7 @@ onMounted(async () => {
       manager.fetchQuote(id.value),
       manager.fetchPrefill(id.value),
     ])
-    markupPct.value = String(Math.round(manager.defaultMarkupRate * 100))
+    markupPct.value = String(manager.markupPercent)
     if (!manager.activeQuote) {
       actionError.value = OPEN_QUOTE_ERROR
       return
@@ -607,9 +609,9 @@ onMounted(async () => {
               @click="selectedSpeed = option.key"
             >
               <p class="font-bold">{{ option.label }}</p>
-              <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || 'Timing confirmed with your quote' }}</p>
+              <p class="mt-1 text-sm text-ink-2">{{ option.ready_label || 'Ready-by confirmed in your quote' }}</p>
               <p class="mt-2 text-xs text-ink-2">Printer's cost {{ formatKSh(option.price) }}</p>
-              <p class="mt-1 text-lg font-bold tabular-nums">{{ speedClientPrice(option) }}</p>
+              <p class="mt-1 text-lg font-bold tabular-nums">{{ option.client_price != null ? formatKShTotal(option.client_price) : '—' }}</p>
               <p class="text-[11px] text-ink-3">Client price includes your earnings ({{ markupPct }}%)</p>
             </button>
           </div>
@@ -621,18 +623,18 @@ onMounted(async () => {
           <p class="mt-1 text-sm text-ink-2">{{ selectedShop ? `Producing at ${selectedShop.name}.` : 'Pick a printer above.' }} Set your earnings; the price updates by itself.</p>
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <label for="manager-margin" class="text-sm font-semibold">Your earnings</label>
-            <input id="manager-margin" v-model="markupPct" type="range" min="5" max="100" class="w-56" data-testid="margin-slider">
-            <input :value="markupPct" type="number" min="5" max="100" inputmode="numeric" @input="markupPct = ($event.target as HTMLInputElement).value" aria-label="Your earnings in percent" class="h-9 w-20 rounded-lg border border-line bg-card px-2 text-sm tabular-nums outline-none focus:border-role" data-testid="margin-input">
+            <input id="manager-margin" v-model="markupPct" type="range" :min="manager.profile?.markup_min_pct" :max="manager.profile?.markup_max_pct" step="0.01" class="w-56" data-testid="margin-slider">
+            <input :value="markupPct" type="number" :min="manager.profile?.markup_min_pct" :max="manager.profile?.markup_max_pct" step="0.01" inputmode="numeric" @input="markupPct = ($event.target as HTMLInputElement).value" aria-label="Your earnings in percent" class="h-9 w-20 rounded-lg border border-line bg-card px-2 text-sm tabular-nums outline-none focus:border-role" data-testid="margin-input">
             <span class="text-sm font-bold">%</span>
             <span v-if="calculating" class="inline-flex items-center gap-1 text-xs text-ink-2"><Loader2 class="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating…</span>
           </div>
           <dl v-if="breakdown" class="mt-4 grid gap-2 rounded-2xl border border-line bg-paper-2/40 p-4 text-sm" :class="!calculated && 'opacity-60'" data-testid="quote-math">
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
-            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ math.total != null ? formatKShTotal(math.total) : '—' }}</dd></div>
-            <div v-if="math.perPiece != null" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKShPerPiece(math.perPiece) }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-2">Printy service fee {{ math.feeWaived ? '(waived: your client)' : '(from your earnings)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
-            <div class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
+            <div v-if="!selectedTerms || selectedTerms.key === 'standard'" class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="font-semibold tabular-nums">{{ math.production != null ? formatKSh(math.production) : '—' }}</dd></div>
+            <div v-if="!selectedTerms || selectedTerms.key === 'standard'" class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings ({{ breakdown.markup_pct ?? markupPct }}%)</dt><dd class="font-semibold tabular-nums">{{ math.margin != null ? `+ ${formatKSh(math.margin)}` : '—' }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-2 text-base font-bold"><dt>Client pays</dt><dd class="tabular-nums" data-testid="quote-total">{{ selectedTerms ? (selectedTerms.client_price != null ? formatKShTotal(selectedTerms.client_price) : '—') : (math.total != null ? formatKShTotal(math.total) : '—') }}</dd></div>
+            <div v-if="math.perPiece != null && (!selectedTerms || selectedTerms.key === 'standard')" class="flex justify-between gap-3 text-xs text-ink-2"><dt>Per piece</dt><dd class="tabular-nums">{{ formatKShPerPiece(math.perPiece) }}</dd></div>
+            <div v-if="!selectedTerms || selectedTerms.key === 'standard'" class="flex justify-between gap-3"><dt class="text-ink-2">Printy service fee {{ math.feeWaived ? '(waived: your client)' : '(from your earnings)' }}</dt><dd class="font-semibold tabular-nums">{{ math.printyFee != null ? `− ${formatKSh(math.printyFee)}` : '—' }}</dd></div>
+            <div v-if="!selectedTerms || selectedTerms.key === 'standard'" class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
           </dl>
           <div class="mt-4 flex flex-wrap gap-2">
             <DesignButton tone="outline" size="sm" :disabled="preparing || !calculated || prepared || !manager.shopOptions?.pricing_snapshot" data-testid="prepare-quote" @click="prepareQuote">
@@ -667,7 +669,7 @@ onMounted(async () => {
           <div v-if="quote.production_cost" class="flex justify-between gap-3"><dt class="text-ink-2">Printer's cost</dt><dd class="tabular-nums">{{ formatKSh(quote.production_cost) }}</dd></div>
           <div v-if="quote.gross_margin" class="flex justify-between gap-3"><dt class="text-ink-2">Your earnings</dt><dd class="tabular-nums">{{ formatKSh(quote.gross_margin) }}{{ quote.margin_percent ? ` (${Math.round(Number(quote.margin_percent))}%)` : '' }}</dd></div>
           <div v-if="sentResponse?.sent_at" class="flex justify-between gap-3"><dt class="text-ink-2">Sent</dt><dd>{{ new Date(sentResponse.sent_at).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) }}</dd></div>
-          <div v-if="sentResponse?.speed?.label || sentResponse?.human_ready_text" class="flex justify-between gap-3"><dt class="text-ink-2">Timeline</dt><dd>{{ sentResponse?.speed?.label || sentResponse?.human_ready_text }}</dd></div>
+          <div v-if="sentResponse?.speed?.ready_label || sentResponse?.human_ready_text" class="flex justify-between gap-3"><dt class="text-ink-2">Timeline</dt><dd>{{ sentResponse?.speed?.ready_label || sentResponse?.human_ready_text }}</dd></div>
         </dl>
         <p class="mt-3 text-sm text-ink-2">{{ sendState.reason }}</p>
         <div class="mt-3 flex flex-wrap gap-2">

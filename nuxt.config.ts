@@ -137,6 +137,7 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
+    apiUpstream: isDevBuild ? `${devApiProxyTarget}/api` : defaultApiBase,
     public: {
       apiBaseUrl:
         normalizeApiBase(
@@ -190,21 +191,18 @@ export default defineNuxtConfig({
     '/for-shops': { redirect: { to: '/sign-up?role=printer', statusCode: 301 } },
     '/sign-in': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/sign-up': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
-    '/app/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/app': { headers: { 'Cache-Control': 'private, no-store' } },
+    '/app/**': { headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
     // One-client token links (phone-first client portal) are private.
     '/client/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     // Public quote links carry a private token + price; never indexed.
     '/q/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/auth/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
-    // Development only: same-origin proxy to Django so local requests never
-    // cross browser origins (no CORS) and never fall back to a hardcoded
-    // localhost URL. Production talks directly to https://api.printy.ke.
-    '/api/**': isDevBuild
-      ? {
-          headers: { 'X-Robots-Tag': 'noindex, nofollow' },
-          proxy: { to: `${devApiProxyTarget}/api/**` },
-        }
-      : { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    // The browser and Django share one HTTPS origin. Static deployments must
+    // supply this rewrite at the edge (including every Set-Cookie header).
+    '/api/**': {
+      headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' },
+    },
     ...(isDevBuild
       ? { '/media/**': { proxy: { to: `${devApiProxyTarget}/media/**` } } }
       : {}),

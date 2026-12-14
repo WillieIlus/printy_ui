@@ -210,7 +210,6 @@ onBeforeUnmount(() => {
 
     <section id="price" class="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
       <div class="relative">
-        <span class="stamp absolute right-0 top-0 text-brand-deep">No login needed</span>
         <DesignSectionLabel>Estimated buyer price</DesignSectionLabel>
         <h2 class="mt-2 text-3xl font-bold tracking-tight md:text-4xl">Plan your print job</h2>
         <p class="mt-2 max-w-xl text-ink-2">Tell us what you need and see an estimate in seconds. No signup to start.</p>

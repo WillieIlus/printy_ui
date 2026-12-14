@@ -2,6 +2,7 @@ import { $fetch, FetchError } from 'ofetch'
 import { useAuthStore } from '~/stores/auth'
 import type { ApiListResponse } from '~/shared/types'
 import { API } from '~/shared/api-paths'
+import { browserApiBase } from '~/shared/api-upstream'
 import { readAuthCookie } from '~/shared/auth-cookies'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -342,7 +343,8 @@ function xhrUpload<T>(
 // One anonymous bootstrap for the rare first write before a CSRF cookie exists.
 // /me/ also sets CSRF on its signed-out 401. Do not run this on initial paint.
 const bootstrapCsrf = createSingleFlight(async () => {
-  await $fetch.raw(`/api${API.auth.me}`, { credentials: 'same-origin', retry: 0, ignoreResponseError: true, timeout: 4000 })
+  const base = browserApiBase(String(useRuntimeConfig().public.apiBaseUrl || '/api'))
+  await $fetch.raw(`${base}${API.auth.me}`, { credentials: 'include', retry: 0, ignoreResponseError: true, timeout: 4000 })
 })
 
 async function apiRequest<T>(
@@ -364,20 +366,22 @@ async function apiRequest<T>(
       if (role) requestHeaders['X-Printy-Active-Role'] = role
       if (import.meta.server && accessCookie) requestHeaders.cookie = accessCookie
       if (import.meta.client && method !== 'GET') {
-        if (!readAuthCookie('__Host-printy-csrf')) await bootstrapCsrf()
-        const csrf = readAuthCookie('__Host-printy-csrf')
-        if (!csrf) throw createError({ statusCode: 403, message: 'Please enable secure cookies and retry.' })
-        requestHeaders['X-CSRFToken'] = csrf
+        if (!readAuthCookie('__Secure-printy-csrf')) await bootstrapCsrf()
+        const csrf = readAuthCookie('__Secure-printy-csrf') || readAuthCookie('__Host-printy-csrf')
+        // A static build on printy.ke cannot always read an API-host cookie.
+        // Send the proof when available; otherwise let the API's trusted-Origin
+        // and SameSite checks decide instead of blocking the request locally.
+        if (csrf) requestHeaders['X-CSRFToken'] = csrf
       }
     }
     if (privateRequest && options.onUploadProgress && typeof FormData !== 'undefined' && options.body instanceof FormData) {
       const query = new URLSearchParams(options.query as Record<string, string>).toString()
       return await xhrUpload<T>(`${apiBase}${path}${query ? `?${query}` : ''}`, options, requestHeaders)
     }
-    return await $fetch<T>(path, {
-      baseURL: apiBase, method, body: options.body as BodyInit | Record<string, any> | null | undefined,
+    return await $fetch<T>(`${apiBase.replace(/\/+$/, '')}${path}`, {
+      method, body: options.body as BodyInit | Record<string, any> | null | undefined,
       query: options.query, headers: requestHeaders, signal: options.signal,
-      credentials: privateRequest ? 'same-origin' : 'omit',
+      credentials: privateRequest ? 'include' : 'omit',
       retry: 0, timeout: options.timeout, redirect: 'error',
     })
   } catch (error) {

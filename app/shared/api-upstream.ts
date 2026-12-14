@@ -15,3 +15,14 @@ export function djangoProxyTarget(base: string, path: string): string {
   if (!target.pathname.startsWith('/api/')) throw new Error('Invalid API path')
   return target.href
 }
+
+/**
+ * The browser base is either the same-origin dev proxy (`/api`) or an absolute
+ * API origin. Runtime env values are not passed through `normalizeApiBase`, so
+ * accept `https://api.printy.ke` and append `/api` exactly once.
+ */
+export function browserApiBase(value: string | undefined | null): string {
+  const raw = String(value || '').trim().replace(/\/+$/, '')
+  if (!raw) return '/api'
+  return raw.endsWith('/api') ? raw : `${raw}/api`
+}

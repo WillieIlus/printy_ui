@@ -20,6 +20,16 @@ const sides = computed(() => {
   return store.config?.print_sides ?? []
 })
 const lamination = computed(() => product.value?.fields.find(field => field.key === 'lamination')?.options ?? [])
+const paperField = computed(() => product.value?.fields.find(field => field.key === 'requested_paper_category'))
+const paperOptions = computed(() => {
+  const fieldOptions = paperField.value?.options ?? []
+  if (fieldOptions.length) return fieldOptions.map(option => ({ value: optionValue(option), label: optionLabel(option) }))
+  return (product.value?.allowed_paper_categories ?? []).map(value => ({
+    value,
+    label: value.replace(/[-_]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase()),
+  }))
+})
+const selectedPaper = computed(() => String((store.spec as unknown as Record<string, unknown> | null)?.requested_paper_category ?? ''))
 const hasCorners = computed(() => Boolean(product.value?.fields.find(field => field.key === 'corner_rounding')))
 const laminationHeading = computed(() => ['business_card', 'booklet'].includes(product.value?.key || '') ? 'Cover finish' : 'Finish')
 
@@ -100,6 +110,12 @@ function chooseTier(id: string) {
   const choice = tiers.value.find(tier => tier.id === id)
   if (!choice || !store.spec) return
   store.setSpec(applyCalculatorTier(store.spec, choice))
+  store.setPaperError('')
+}
+
+function choosePaper(value: string) {
+  patch({ requested_paper_category: value })
+  store.setPaperError('')
 }
 </script>
 
@@ -179,6 +195,22 @@ function chooseTier(id: string) {
           </DesignChip>
         </div>
         <p v-if="activeTier" class="mt-2 text-xs text-ink-2">{{ activeTier.hint }}</p>
+        <p v-if="store.paperError" class="mt-2 text-xs font-semibold text-red" role="alert">{{ store.paperError }}</p>
+      </div>
+      <div v-else-if="paperOptions.length">
+        <DesignSectionLabel class="mb-2">Paper</DesignSectionLabel>
+        <div class="flex flex-wrap gap-2">
+          <DesignChip
+            v-for="option in paperOptions"
+            :key="option.value"
+            :aria-label="`Paper: ${option.label}`"
+            :selected="selectedPaper === option.value"
+            @click="choosePaper(option.value)"
+          >
+            {{ option.label }}
+          </DesignChip>
+        </div>
+        <p v-if="store.paperError" class="mt-2 text-xs font-semibold text-red" role="alert">{{ store.paperError }}</p>
       </div>
 
       <div v-if="sides.length">

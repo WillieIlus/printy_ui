@@ -205,7 +205,7 @@ function finishingIsAvailable(
  */
 export function calculatorTierChoices(
   product: CalculatorProductConfig | null,
-  _config: CalculatorConfig | null,
+  config: CalculatorConfig | null,
 ): CalculatorTierChoice[] {
   if (!product) {
     return []
@@ -272,4 +272,44 @@ export function applyCalculatorTier(
   choice: CalculatorTierChoice,
 ): CalculatorSpec {
   return { ...spec, ...choice.patch } as CalculatorSpec
+}
+
+/** Paper fields that must have a real selection before a price is requested. */
+const REQUIRED_PAPER_FIELDS = ['requested_paper_category', 'requested_cover_paper_category'] as const
+
+/** The first required paper field with no value, or null when paper is chosen. */
+export function paperSelectionMissing(
+  product: CalculatorProductConfig | null,
+  spec: CalculatorSpec | null,
+): string | null {
+  if (!product || !spec) return null
+  const record = spec as unknown as Record<string, unknown>
+  for (const key of REQUIRED_PAPER_FIELDS) {
+    if (!product.fields.some(field => field.key === key)) continue
+    if (!String(record[key] ?? '').trim()) return key
+  }
+  return null
+}
+
+/**
+ * A real paper choice for a fresh/restored spec. Prefers the Standard tier
+ * (stock + GSM + finishing); otherwise picks the first allowed paper category.
+ * Returns null when the product has no paper field to select.
+ */
+export function defaultPaperPatch(
+  product: CalculatorProductConfig | null,
+  config: CalculatorConfig | null,
+): Record<string, string | number | boolean> | null {
+  if (!product) {
+    return null
+  }
+  const choices = calculatorTierChoices(product, config)
+  const standard = choices.find((choice) => choice.id === 'standard') ?? choices[0]
+  if (standard) {
+    return { ...standard.patch }
+  }
+  const field = configProductField(product, 'requested_paper_category')
+  const first = (field?.options ?? []).map(optionValue)[0]
+    || product.allowed_paper_categories?.[0]
+  return first ? { requested_paper_category: first } : null
 }

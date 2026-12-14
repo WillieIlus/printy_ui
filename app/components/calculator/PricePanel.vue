@@ -41,6 +41,7 @@ const cannotPriceReason = computed(() => {
       <p v-if="store.quantityError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.quantityError }}</p>
       <p v-else-if="store.configStatus === 'error' && !store.preview" class="mt-2 text-sm font-semibold text-red-soft">{{ store.configError || 'We could not load the calculator right now.' }}</p>
       <p v-else-if="store.previewStatus === 'loading'" class="mt-2 text-lg font-semibold text-paper/70">Checking live prices…</p>
+      <p v-else-if="store.paperError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.paperError }}</p>
       <p v-else-if="store.previewError" class="mt-2 text-sm font-semibold text-red-soft">{{ store.previewError }}</p>
       <div v-else-if="cannotPrice" data-testid="price-unavailable">
         <p aria-live="polite" class="mt-2 text-2xl font-bold tracking-tight">No instant price for this job</p>

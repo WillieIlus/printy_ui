@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+﻿import { defineStore } from 'pinia'
 import {
   buildClientSnapshot,
   buildDraftTitle,
@@ -10,7 +10,8 @@ import {
   type CalculatorSpec,
 } from '~/shared/calculator-spec'
 import { buildPublicPreviewPayload } from '~/shared/calculator-spec'
-import { isPublicCalculatorProduct, type CalculatorConfig } from '~/shared/calculator-config'
+import { isPublicCalculatorProduct, type CalculatorConfig, type CalculatorProductConfig } from '~/shared/calculator-config'
+import { defaultPaperPatch, paperSelectionMissing } from '~/constants/design/calculator-tiers'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
 import { API } from '~/shared/api-paths'
@@ -31,6 +32,22 @@ const PENDING_DRAFT_KEY = 'printy_pending_draft'
 const PENDING_MANAGER_KEY = 'printy_pending_manager'
 const PENDING_INTAKE_KEY = 'printy_pending_intake'
 
+function productFor(config: CalculatorConfig | null, spec: CalculatorSpec | null): CalculatorProductConfig | null {
+  if (!config || !spec?.product_type) return null
+  return config.products.find(product => product.key === spec.product_type) ?? null
+}
+
+/** A restored or fresh spec always starts on a real paper, never a hidden default. */
+function ensurePaperSelection(
+  spec: CalculatorSpec,
+  product: CalculatorProductConfig | null,
+  config: CalculatorConfig | null,
+): CalculatorSpec {
+  if (!product || !paperSelectionMissing(product, spec)) return spec
+  const patch = defaultPaperPatch(product, config)
+  return patch ? { ...spec, ...patch } as CalculatorSpec : spec
+}
+
 export type PreviewStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 /** What the buyer adds to a quote request besides the spec. */
@@ -47,7 +64,7 @@ interface PendingDraft {
 }
 
 export interface PendingManagerSelection {
-  /** Public manager UUID — the only identifier a signed-out buyer sees. */
+  /** Public manager UUID â€” the only identifier a signed-out buyer sees. */
   publicId: string
   name: string
   /** Present only when an authenticated surface resolved a numeric id. */
@@ -116,6 +133,8 @@ export const useCalculatorStore = defineStore('calculator', {
     previewError: '' as string,
     /** Validation message for the quantity box; while set, no preview is requested. */
     quantityError: '' as string,
+    /** Validation message for paper; while set, no price is shown. */
+    paperError: '' as string,
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
@@ -156,17 +175,28 @@ export const useCalculatorStore = defineStore('calculator', {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(spec))
         } catch {
-          /* storage unavailable — degrade gracefully */
+          /* storage unavailable â€” degrade gracefully */
         }
       }
     },
     setSpec(spec: CalculatorSpec) {
       this.persist(spec)
+      if (!paperSelectionMissing(productFor(this.config, spec), spec)) this.paperError = ''
     },
     setQuantityError(message: string) {
       this.quantityError = message
       if (message) {
         // Never show a price for a quantity the buyer did not ask for.
+        previewSequence += 1
+        this.preview = null
+        this.previewSpec = null
+        this.previewStatus = 'idle'
+        this.previewError = ''
+      }
+    },
+    setPaperError(message: string) {
+      this.paperError = message
+      if (message) {
         previewSequence += 1
         this.preview = null
         this.previewSpec = null
@@ -181,6 +211,7 @@ export const useCalculatorStore = defineStore('calculator', {
       this.previewStatus = 'idle'
       this.previewError = ''
       this.quantityError = ''
+      this.paperError = ''
       this.editingDraftId = null
       if (import.meta.client) {
         try {
@@ -218,7 +249,12 @@ export const useCalculatorStore = defineStore('calculator', {
     /** Only new calculators use this list; saved quote snapshots retain the full config. */
     restoreSelection() {
       const restored = this.restore()
-      if (this.selectableProducts.some(p => p.key === restored?.product_type)) return
+      if (this.selectableProducts.some(p => p.key === restored?.product_type)) {
+        const product = productFor(this.config, restored)
+        const repaired = restored ? ensurePaperSelection(restored, product, this.config) : restored
+        if (repaired && repaired !== restored) this.persist(repaired)
+        return
+      }
       const first = this.selectableProducts[0]
       if (first) this.setProduct(first.key)
       else this.clear()
@@ -236,9 +272,10 @@ export const useCalculatorStore = defineStore('calculator', {
         return
       }
       const product = this.config.products.find((p) => p.key === productKey) ?? null
-      const next = makeDefaultSpec(product, this.config, previous)
+      const next = ensurePaperSelection(makeDefaultSpec(product, this.config, previous), product, this.config)
       this.persist(next)
       this.quantityError = ''
+      this.paperError = ''
       this.preview = null
       this.previewSpec = null
       this.previewStatus = 'idle'
@@ -253,10 +290,22 @@ export const useCalculatorStore = defineStore('calculator', {
     },
     /**
      * Refreshes the server-verified estimate for the current spec. This is the
-     * only price source — the median of matched production options.
+     * only price source â€” the median of matched production options.
      */
     async refreshPreview(spec?: CalculatorSpec): Promise<ServerCalculatorPreview | null> {
       const target = spec ?? this.spec
+      const product = productFor(this.config, target)
+      if (paperSelectionMissing(product, target)) {
+        // No paper means no price: never let the server price an implicit stock.
+        previewSequence += 1
+        this.preview = null
+        this.previewSpec = null
+        this.previewStatus = 'idle'
+        this.previewError = ''
+        this.paperError = 'Choose paper to see a price.'
+        return null
+      }
+      this.paperError = ''
       const payload = buildPublicPreviewPayload(target)
       if (!payload) {
         this.preview = null
@@ -394,7 +443,7 @@ export const useCalculatorStore = defineStore('calculator', {
     /**
      * Remembers which Print Manager a signed-out visitor picked, so the choice
      * survives login/sign-up and can be applied once the guest draft is claimed
-     * (law 4.10). Every storage access is guarded — a locked-down browser must
+     * (law 4.10). Every storage access is guarded â€” a locked-down browser must
      * never break the calculator.
      */
     pendingManagerSelection(): PendingManagerSelection | null {
@@ -490,7 +539,7 @@ export const useCalculatorStore = defineStore('calculator', {
     },
     /**
      * Saves the visitor's spec as a server-side guest draft so it survives the
-     * public calculator → sign-up journey and can be claimed on register.
+     * public calculator â†’ sign-up journey and can be claimed on register.
      */
     async saveGuestDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
       const { api } = useApi()

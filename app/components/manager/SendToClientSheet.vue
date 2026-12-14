@@ -66,8 +66,9 @@ const selectedSpeed = computed(() => calculator.spec?.speed_tier ?? 'standard')
 const speedPrice = computed(() => terms.value?.printer_price ?? null)
 const speedLabel = computed(() => speedTierLabel(calculator.preview?.speed_options?.find(row => row.key === selectedSpeed.value)?.label || selectedSpeed.value))
 const clientTotal = computed(() => terms.value?.client_price ?? null)
-const canOpen = computed(() => calculator.canPrice)
-const canSubmit = computed(() => !busy.value && !termsLoading.value && Boolean(terms.value?.ready_by && clientTotal.value))
+const pendingVerification = computed(() => Boolean(manager.isUnverified))
+const canOpen = computed(() => calculator.canPrice && !pendingVerification.value)
+const canSubmit = computed(() => !pendingVerification.value && !busy.value && !termsLoading.value && Boolean(terms.value?.ready_by && clientTotal.value))
 const emailSent = computed(() => Boolean(sent.value?.client_email))
 const whatsappHref = computed(() => (sent.value?.share_message
   ? whatsappShareUrl(sent.value.client_phone || '', sent.value.share_message)
@@ -196,11 +197,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
       size="md"
       data-testid="send-to-client-open"
       :disabled="!canOpen"
-      :reason="canOpen ? '' : 'Price the job first, then send it to your client.'"
+      :reason="pendingVerification ? 'Your account is pending verification.' : canOpen ? '' : 'Price the job first, then send it to your client.'"
       @click="openSheet"
     >
       <Send class="h-4 w-4" aria-hidden="true" /> Send to your client
     </DesignButton>
+    <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-sheet-pending-verification">Your account is pending verification.</p>
 
     <Teleport to="body">
       <div

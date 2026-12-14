@@ -74,6 +74,7 @@ const artwork = computed(() => artworkActions({
 }))
 const title = computed(() => jobDisplayTitle(job.value?.title || jobCard.value?.title, (manager.activeJobCanonical?.spec_summary ?? null) as SpecSummaryLike | null))
 const canDispatch = computed(() => Boolean(job.value?.payment_confirmed && (!job.value?.dispatched_at || job.value?.assignment_status === 'reassignment_required')))
+const pendingVerification = computed(() => Boolean(manager.isUnverified))
 const artworkWorkflow = computed(() => job.value?.artwork_workflow ?? null)
 
 // Batch 4 item 1: status, owner and code from the shared helper.
@@ -191,6 +192,10 @@ async function performNext() {
 
 async function dispatch() {
   if (!id.value || !selectedShop.value) return
+  if (pendingVerification.value) {
+    actionError.value = 'Your account is pending verification.'
+    return
+  }
   busy.value = true
   actionError.value = ''
   try {
@@ -300,8 +305,9 @@ onMounted(load)
                   <option v-for="shop in manager.productionShops" :key="shop.id" :value="shop.id">{{ shop.name }}</option>
                 </select>
               </label>
-              <DesignButton tone="primary" :disabled="busy || !selectedShop" @click="dispatch">{{ busy ? 'Dispatching…' : 'Dispatch job' }}</DesignButton>
+              <DesignButton tone="primary" :disabled="busy || !selectedShop || pendingVerification" @click="dispatch">{{ busy ? 'Dispatching…' : 'Dispatch job' }}</DesignButton>
             </div>
+            <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-paper/80" data-testid="dispatch-pending-verification">Your account is pending verification.</p>
           </div>
           <div v-if="canDispatchParcel" class="rounded-xl border border-white/20 p-4" data-testid="manager-dispatch">
             <p class="text-sm font-semibold">Dispatch</p>

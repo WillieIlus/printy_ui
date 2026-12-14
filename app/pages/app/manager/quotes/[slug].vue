@@ -7,9 +7,11 @@ import DesignCard from '~/components/design/Card.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
 import { useApi } from '~/composables/useApi'
+import { useToast } from '~/composables/useToast'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import type { CostLine, ManagerPricingShop, ManagerQuoteRow } from '~/shared/types'
+import { useAuthStore } from '~/stores/auth'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh, formatKShPerPiece, formatKShTotal } from '~/utils/money'
 import { deliveryText, managerQuoteMath, managerSendGate, managerSendState, type DeliveryLike } from '~/shared/quote-flow'
@@ -18,7 +20,9 @@ definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quote' })
 
 const route = useRoute()
-const { api } = useApi()
+const { api, getMediaUrl } = useApi()
+const auth = useAuthStore()
+const toast = useToast()
 const manager = useManagerStore()
 
 const id = computed(() => {
@@ -129,6 +133,54 @@ const canDecline = computed(() => {
 const feeWaived = computed(() => Boolean(breakdown.value?.fee_waived ?? quote.value?.fee_waived))
 
 const artwork = computed(() => quote.value?.artwork ?? null)
+const openingArtworkId = ref<number | string | null>(null)
+
+function artworkFileUrl(file: { download_url?: string | null }): string {
+  const raw = file.download_url
+  if (!raw || !/^(https?:\/\/|\/[^/])/.test(raw)) return ''
+  return getMediaUrl(raw) ?? ''
+}
+
+async function openArtworkFile(file: { id: number | string; name?: string; download_url?: string | null }) {
+  const url = artworkFileUrl(file)
+  if (!url || openingArtworkId.value !== null) return
+  openingArtworkId.value = file.id
+  try {
+    const target = new URL(url, window.location.origin)
+    const apiOrigin = new URL(getMediaUrl('/api/') || '/api/', window.location.origin).origin
+    if (target.origin !== apiOrigin && target.origin !== window.location.origin) throw new Error('Unknown file host')
+    if (!target.pathname.startsWith('/api/')) throw new Error('Invalid file path')
+    const path = target.pathname + target.search
+    const load = () => fetch(path, { credentials: 'same-origin', redirect: 'error' })
+    let response = await load()
+    if (response.status === 401) {
+      await auth.refreshSession()
+      response = await load()
+    }
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        toast.danger('You do not have permission to download that file.')
+      } else {
+        toast.danger('That file could not be downloaded. Try again.')
+      }
+      return
+    }
+    const blob = await response.blob()
+    const objectUrl = URL.createObjectURL(blob)
+    const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = file.name || 'artwork'
+      link.click()
+    }
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+  } catch {
+    toast.danger('That file could not be downloaded. Try again.')
+  } finally {
+    openingArtworkId.value = null
+  }
+}
 
 function shopKey(shop: ManagerPricingShop): number {
   return Number(shop.shop_id ?? shop.id)
@@ -535,10 +587,10 @@ onMounted(async () => {
           {{ artwork.review?.state === 'changes_requested' ? 'You asked the client for changes. Waiting for a new file.' : 'The client cannot pay until you approve the artwork.' }}
         </p>
         <div v-if="artwork.state === 'uploaded' && artwork.files.length" class="mt-3 flex flex-col gap-2">
-          <a v-for="(file, index) in artwork.files" :key="file.id" :href="file.download_url" target="_blank" rel="noopener" class="flex items-center justify-between gap-3 rounded-xl border border-line bg-paper-2 px-4 py-3 text-sm hover:border-role">
+          <button v-for="(file, index) in artwork.files" :key="file.id" type="button" :disabled="openingArtworkId === file.id" class="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper-2 px-4 py-3 text-left text-sm hover:border-role disabled:opacity-60" @click="openArtworkFile(file)">
             <span class="truncate font-semibold">{{ file.name }}<span v-if="index === 0 && artwork.files.length > 1" class="ml-2 text-xs font-normal text-ink-2">latest</span></span>
-            <span class="text-xs font-bold uppercase tracking-wider text-role-deep">Download</span>
-          </a>
+            <span class="text-xs font-bold uppercase tracking-wider text-role-deep">{{ openingArtworkId === file.id ? 'Opening…' : 'Download' }}</span>
+          </button>
         </div>
         <p v-else-if="artwork.state === 'with_manager'" class="mt-3 text-sm text-ink-2">The client says the artwork is already with you. Confirm it before payment; you can still quote now.</p>
         <p v-else class="mt-3 text-sm text-ink-2">No artwork yet. The client adds it before accepting. If you already hold it, say so and the client can pay.</p>

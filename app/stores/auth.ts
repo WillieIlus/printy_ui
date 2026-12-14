@@ -245,19 +245,16 @@ export const useAuthStore = defineStore('auth', {
         || getRawCookie(this, '__Secure-printy-session')
       if (!sessionHint) {
         if (import.meta.client) {
-          const path = useRoute()?.path || ''
-          const authEntry = path === '/sign-in' || path === '/sign-up' || path.startsWith('/auth/')
-          if (!authEntry) {
-            // The session hint may live on the API host and therefore be
-            // unreadable on the static site. Probe once with the HttpOnly access
-            // cookie instead of treating a valid session as signed out. Auth
-            // entry pages stay anonymous and do not make this request.
-            try {
-              await this.refreshSession()
-            } catch {
-              this.user = null
-              this.expired = false
-            }
+          // The session hint may live on the API host and therefore be
+          // unreadable on the static site. Probe once with the HttpOnly access
+          // cookie instead of treating a valid session as signed out. The
+          // route is deliberately not consulted: useRoute() can still point at
+          // the static sign-in shell during hydration.
+          try {
+            await this.refreshSession()
+          } catch {
+            this.user = null
+            this.expired = false
           }
           this.sessionProbed = true
           this.initialized = true

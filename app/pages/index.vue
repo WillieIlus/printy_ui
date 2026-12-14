@@ -116,8 +116,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <section class="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-12 md:py-20">
-      <div class="reveal-up md:col-span-7">
+    <section class="mx-auto grid max-w-7xl gap-10 px-4 py-14 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:py-20">
+      <div class="reveal-up">
         <span class="inline-flex items-center gap-2 rounded-full bg-mint px-4 py-1.5 text-xs font-bold text-brand-deep">
           <Gauge class="h-4 w-4" aria-hidden="true" /> Escrow-protected print from verified managers
         </span>
@@ -138,7 +138,7 @@ onBeforeUnmount(() => {
         <p class="mt-5 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Escrow on every order · Verified managers only · Live price from the network</p>
       </div>
 
-      <div class="reveal-up md:col-span-5">
+      <div class="reveal-up min-w-0">
         <div data-testid="hero-ticket">
           <JobTicket
             example

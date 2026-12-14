@@ -183,14 +183,14 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
         <NuxtLink
           v-if="href"
           :to="href"
-          class="mt-1 block break-words text-xl tracking-tight underline-offset-2 hover:underline"
+          class="mt-1 block break-words text-2xl tracking-tight underline-offset-2 hover:underline"
           :class="[titleClass, completed && 'opacity-60 grayscale']"
           :aria-label="`${title}, ${code}${fallbackNeedsAction ? ', needs your action' : ''}${completed ? ', completed' : ''}`"
           :data-completed="completed ? 'true' : undefined"
           :data-needs-action="fallbackNeedsAction ? 'true' : undefined"
           :data-testid="titleTestId"
         >{{ title }}</NuxtLink>
-        <p v-else class="mt-1 break-words text-xl tracking-tight" :class="titleClass" :data-testid="titleTestId">{{ title }}</p>
+        <p v-else class="mt-1 break-words text-2xl tracking-tight" :class="titleClass" :data-testid="titleTestId">{{ title }}</p>
         <p v-if="spec" class="mt-1 text-xs text-ink-2" data-testid="ticket-spec">{{ spec }}</p>
       </div>
       <span v-if="example" class="stamp shrink-0 self-start text-ink-2" data-testid="ticket-example">Example job</span>
@@ -208,7 +208,7 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
     </div>
 
     <div
-      class="mt-3 h-1.5 overflow-hidden rounded-full bg-paper-3"
+      class="mt-4 h-2 overflow-hidden rounded-full bg-paper-3"
       role="progressbar"
       aria-label="Job progress"
       :aria-valuenow="percent"
@@ -224,7 +224,7 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
       />
     </div>
 
-    <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-ink-2">
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-2 sm:text-[13px]">
       <span data-testid="ticket-started">{{ startedLabel }}</span>
       <span class="tabular-nums" :class="view.overdue_level === 'overdue' ? 'font-bold text-red' : ''" data-testid="ticket-remaining">{{ remainingLabel }}</span>
     </div>

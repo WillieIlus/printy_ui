@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
@@ -91,7 +91,7 @@ function jobTitle(job: ManagerJobRow): string {
 
 function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
   const total = job.pricing?.client_total
-  return total ? formatKSh(total as string) : '—'
+  return total ? formatKSh(total as string) : 'â€”'
 }
 </script>
 
@@ -134,21 +134,21 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         <div class="mt-3 grid gap-3 sm:grid-cols-3">
           <UiCard v-for="card in moneyCards" :key="card.label">
             <p class="eyebrow">{{ card.label }}</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : '—' }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : 'â€”' }}</p>
           </UiCard>
         </div>
         <p v-if="!Number(moneyTotals.job_count)" class="mt-3 text-sm text-ink-2" data-testid="earnings-empty">No earnings in this period yet.</p>
         <p v-else class="mt-3 text-sm text-ink-2" data-testid="earnings-split">
-          Own clients: {{ moneyBySource.own_client?.job_count ?? 0 }} job(s) ·
-          Printy-sourced: {{ moneyBySource.printy_sourced?.job_count ?? 0 }} job(s) · Test jobs excluded
+          Own clients: {{ moneyBySource.own_client?.job_count ?? 0 }} job(s) Â·
+          Printy-sourced: {{ moneyBySource.printy_sourced?.job_count ?? 0 }} job(s) Â· Test jobs excluded
         </p>
       </template>
     </section>
 
     <!-- Batch 4 item 6: grid-cols-1 + min-w-0 so long content cannot widen the page at 390 px. -->
-    <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div class="mt-8 grid grid-cols-1 gap-10">
       <div class="min-w-0 scroll-mt-24" id="manager-calculator">
-        <p class="eyebrow">02 · Detailed calculator</p>
+        <p class="eyebrow">02 Â· Detailed calculator</p>
         <UiCard class="dot-grid mt-3">
           <div v-if="!calculator.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
             The live calculator is loading its product list. If this stays empty, refresh to try again.
@@ -161,18 +161,17 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
           </template>
           <div class="mt-6 flex flex-wrap items-center gap-3">
             <SendToClientSheet />
-            <span class="text-xs text-ink-2">{{ productLabel }} · {{ spec?.quantity ?? 0 }} pieces</span>
+            <span class="text-xs text-ink-2">{{ productLabel }} Â· {{ spec?.quantity ?? 0 }} pieces</span>
           </div>
         </UiCard>
       </div>
 
       <aside aria-label="Waiting to be quoted" class="min-w-0">
-        <p class="eyebrow">01 · Waiting to be quoted</p>
+        <p class="eyebrow">01 Â· Waiting to be quoted</p>
         <div class="mt-3 flex flex-col gap-3">
           <JobTicket
             v-for="quote in waiting"
             :key="quote.id"
-            compact
             :href="`/app/manager/quotes/${quote.id}`"
             :title="configProductLabel(calculator.config, quote.product)"
             :code="quote.code || quote.quote_request_reference || quote.reference"
@@ -191,11 +190,10 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
           <JobTicket
             v-for="job in openJobs.slice(0, 4)"
             :key="job.id"
-            compact
             :href="`/app/manager/jobs/${job.id}`"
             :title="jobTitle(job)"
             :code="jobStatusView('manager', job).code"
-            :spec="job.client_name ? `Client ${job.client_name}${job.is_test_job ? ' · Test' : ''}` : ''"
+            :spec="job.client_name ? `Client ${job.client_name}${job.is_test_job ? ' Â· Test' : ''}` : ''"
             :ticket="job.ticket ?? null"
             viewer-role="manager"
             :fallback-owner-label="jobStatusView('manager', job).ownerLabel"
@@ -208,3 +206,4 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
     </div>
   </div>
 </template>
+

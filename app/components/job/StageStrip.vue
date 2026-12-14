@@ -68,10 +68,10 @@ function duration(stage: JobTicketStage): string {
     <!-- Desktop / wide column: all seven pills with real durations above them. -->
     <ol v-if="!compact" class="hidden grid-cols-7 gap-x-1 sm:grid" aria-label="Job stages">
       <li v-for="stage in stages" :key="stage.key" class="flex min-w-0 flex-col items-center gap-1">
-        <span class="flex min-h-[1.5rem] items-end justify-center whitespace-nowrap text-center text-[9px] font-semibold leading-none tabular-nums text-ink-3 sm:text-[10px]" data-testid="stage-duration">
+        <span class="flex min-h-[1.5rem] items-end justify-center whitespace-nowrap text-center text-[10px] font-semibold leading-none tabular-nums text-ink-2 sm:text-xs" data-testid="stage-duration">
           {{ duration(stage) }}
         </span>
-        <span class="relative flex min-h-[1.75rem] w-full items-center justify-center gap-1 rounded-full border px-1 text-center text-[10px] font-bold leading-tight" :class="chipClass(stage)" :data-state="stage.state">
+        <span class="relative flex min-h-[2rem] w-full items-center justify-center gap-1 rounded-full border px-2 text-center text-[11px] font-bold leading-tight sm:text-xs" :class="chipClass(stage)" :data-state="stage.state">
           <span v-if="stage.state === 'current'" class="h-1.5 w-1.5 shrink-0 rounded-full bg-white" aria-hidden="true" />
           {{ stage.label }}
           <span

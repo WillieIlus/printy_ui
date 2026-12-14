@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
@@ -20,7 +20,7 @@ import { useAuthStore } from '~/stores/auth'
  * - Signed out: job code + the phone number on the job, both required.
  * - Unknown code / wrong phone: one clear message (the server answers both
  *   with the same 404 on purpose, so we never say which part was wrong).
- * - A completed job shows every stage done (never "Quote accepted · Current").
+ * - A completed job shows every stage done (never "Quote accepted Â· Current").
  */
 const props = withDefaults(defineProps<{ initialCode?: string }>(), { initialCode: '' })
 
@@ -52,7 +52,7 @@ function taken(stage: TrackStage): string {
 }
 
 function dateLabel(value: string | null | undefined) {
-  if (!value) return '—'
+  if (!value) return 'â€”'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -109,7 +109,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-12">
+  <div class="mx-auto max-w-5xl px-4 py-12">
     <h1 class="text-4xl font-bold">Where's my job?</h1>
     <p class="mt-2 text-ink-2" data-testid="track-intro">
       <template v-if="signedIn && !needsPhone">Enter the job code. Jobs on your account open straight away.</template>
@@ -121,7 +121,7 @@ onMounted(async () => {
         <label class="field">Job code<input v-model="code" name="code" placeholder="QR-20261204-0001" autocomplete="off" data-testid="track-code"></label>
         <label v-if="showPhone" class="field">Phone number on the job<input v-model="phone" name="phone" type="tel" placeholder="0712 345 678" autocomplete="tel" data-testid="track-phone"></label>
         <UiAlert v-if="error"><span data-testid="track-error">{{ error }}</span></UiAlert>
-        <UiButton type="submit" :disabled="loading">{{ loading ? 'Tracking…' : 'Track' }}</UiButton>
+        <UiButton type="submit" :disabled="loading">{{ loading ? 'Trackingâ€¦' : 'Track' }}</UiButton>
       </form>
     </UiCard>
 
@@ -148,7 +148,7 @@ onMounted(async () => {
       </div>
 
       <p class="mt-3 text-sm">
-        Due {{ dateLabel(view.dueDate) }}<template v-if="view.isLate"> · running late</template>
+        Due {{ dateLabel(view.dueDate) }}<template v-if="view.isLate"> Â· running late</template>
       </p>
       <p class="mt-1 text-sm text-ink-2" data-testid="track-updated">Last updated {{ dateLabel(view.lastUpdated) }}</p>
       <p class="mt-2 text-sm font-semibold" data-testid="track-headline">{{ view.headline }}</p>
@@ -156,7 +156,7 @@ onMounted(async () => {
       <p v-if="totalTaken" class="mt-3 text-sm" data-testid="track-total"><span class="text-ink-2">Time taken so far</span> <strong class="tabular-nums">{{ totalTaken }}</strong></p>
       <ol v-if="view.stages.length" class="mt-4 space-y-2" data-testid="track-stages">
         <li v-for="(stage, index) in view.stages" :key="stage.key" class="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2" :class="stage.state === 'current' ? 'border-role bg-role-soft/50' : 'border-line'" :data-testid="`track-stage-${stage.key}`" :data-state="stage.state">
-          <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'completed' ? 'bg-delivered text-white' : stage.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">{{ stage.state === 'completed' ? '✓' : index + 1 }}</span>
+          <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'completed' ? 'bg-delivered text-white' : stage.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">{{ stage.state === 'completed' ? 'âœ“' : index + 1 }}</span>
           <span class="font-semibold">{{ stage.label }}</span>
           <span v-if="taken(stage)" class="text-xs tabular-nums text-ink-2" :data-testid="`track-taken-${stage.key}`">{{ stage.state === 'completed' ? 'Took' : 'So far' }} {{ taken(stage) }}</span>
           <span class="ml-auto text-xs font-semibold" :class="stage.state === 'current' ? 'text-role-deep' : 'text-ink-2'">{{ stage.state === 'completed' ? 'Done' : stage.state === 'current' ? 'Current' : 'Pending' }}</span>
@@ -167,7 +167,7 @@ onMounted(async () => {
         <summary class="cursor-pointer font-bold">Full timeline</summary>
         <ol class="mt-2 space-y-2">
           <li v-for="stage in view.stages" :key="`line-${stage.key}`" class="text-sm text-ink-2">
-            <strong class="text-ink">{{ stage.label }}</strong> · {{ stage.state === 'completed' ? 'done' : stage.state }}<template v-if="stage.completed_at"> · {{ dateLabel(stage.completed_at) }}</template>
+            <strong class="text-ink">{{ stage.label }}</strong> Â· {{ stage.state === 'completed' ? 'done' : stage.state }}<template v-if="stage.completed_at"> Â· {{ dateLabel(stage.completed_at) }}</template>
           </li>
         </ol>
       </details>
@@ -175,7 +175,7 @@ onMounted(async () => {
       <div class="ticket-divider my-4" />
       <p class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span class="text-ink-2">
-          <template v-if="signedIn && !needsPhone">Signed in · shown for your account.</template>
+          <template v-if="signedIn && !needsPhone">Signed in Â· shown for your account.</template>
           <template v-else>Read-only view. <NuxtLink to="/sign-in" class="text-brand underline">Sign in for more</NuxtLink></template>
         </span>
         <span class="font-semibold tabular-nums tracking-wide" data-testid="job-code">{{ view.status.code }}</span>
@@ -183,3 +183,4 @@ onMounted(async () => {
     </UiCard>
   </div>
 </template>
+

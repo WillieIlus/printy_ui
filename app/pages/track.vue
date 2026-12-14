@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
@@ -41,7 +41,7 @@ const trackTitle = computed(() => {
 })
 
 function dateLabel(value: string | null | undefined) {
-  if (!value) return '—'
+  if (!value) return 'â€”'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -85,7 +85,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-12">
+  <div class="mx-auto max-w-5xl px-4 py-12">
     <h1 class="break-words text-3xl font-bold sm:text-4xl">Where's my job?</h1>
     <p v-if="signedIn" class="mt-2 text-ink-2">You're signed in, so open the job with its number. We won't ask for a phone or email.</p>
     <p v-else class="mt-2 text-ink-2">Enter the job number and the phone number on the job.</p>
@@ -95,7 +95,7 @@ onMounted(async () => {
         <label class="field">Job number<input v-model="code" placeholder="MJ-20261124-0001 or QR-20261124-0001" autocomplete="off"></label>
         <label v-if="!signedIn" class="field">Phone number on the job<input v-model="phone" type="tel" placeholder="0712 000 111" autocomplete="tel"></label>
         <UiAlert v-if="error">{{ error }}</UiAlert>
-        <UiButton type="submit" :disabled="loading">{{ loading ? 'Tracking…' : 'Track' }}</UiButton>
+        <UiButton type="submit" :disabled="loading">{{ loading ? 'Trackingâ€¦' : 'Track' }}</UiButton>
       </form>
     </UiCard>
 
@@ -114,7 +114,7 @@ onMounted(async () => {
 
       <p class="mt-3 text-sm">
         {{ view.completed ? `Completed ${dateLabel(view.completedAt)}` : view.delivered ? 'Delivered' : `Due ${dateLabel(view.dueAt)}` }}
-        <template v-if="view.late && !view.completed"> · running late</template>
+        <template v-if="view.late && !view.completed"> Â· running late</template>
       </p>
       <p v-if="view.ownerLabel" class="mt-1 text-sm text-ink-2">{{ view.ownerLabel }}</p>
       <p v-if="view.nextActionLabel && !view.completed" class="mt-2 break-words text-sm font-semibold">{{ view.nextActionLabel }}</p>
@@ -141,3 +141,4 @@ onMounted(async () => {
     </UiCard>
   </div>
 </template>
+

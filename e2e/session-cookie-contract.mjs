@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Offline P08 contract check. Run with the paired API virtualenv active:
  * node e2e/session-cookie-contract.mjs ../printy_api
  * Only Django's cookie helpers are used. No account, JWT, login or network.
@@ -50,7 +50,7 @@ try {
     for (const path of ['/', '/api/auth/']) {
       await page.goto(origin + path)
       // A readable presence hint rules out a false pass caused by disabled cookies.
-      assert.ok(await page.evaluate(keys => document.cookie.includes('__Host-printy-session=')
+      assert.ok(await page.evaluate(keys => document.cookie.includes('__Secure-printy-session=')
         && !keys.some(key => document.cookie.includes(`${key}=`)), names))
     }
   }
@@ -60,3 +60,4 @@ try {
 } finally {
   await browser.close()
 }
+

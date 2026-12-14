@@ -70,10 +70,13 @@ describe.each(['buyer', 'manager', 'printer'] as const)('hard refresh as %s', ro
   })
 })
 
-it('does no auth I/O for an anonymous visit', async () => {
+it('probes once for a session when the hint lives on the API host', async () => {
   session.hint = false
-  await useAuthStore().initialize()
-  expect(apiMock).not.toHaveBeenCalled()
+  apiMock.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied)
+  const auth = useAuthStore()
+  await auth.initialize()
+  expect(auth.isAuthenticated).toBe(false)
+  expect(apiMock.mock.calls.map(([url]) => url)).toEqual([API.auth.me, API.auth.refresh, API.auth.me])
 })
 it('recovers from a competing rotation without clearing cookies', async () => {
   apiMock.mockRejectedValueOnce(denied).mockRejectedValueOnce({ statusCode: 409 }).mockResolvedValueOnce(userFor('buyer'))

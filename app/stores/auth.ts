@@ -68,9 +68,16 @@ const initializeInFlight = new WeakMap<object, Promise<void>>()
 const refreshInFlight = new WeakMap<object, Promise<void>>()
 const check = { skipAuthRefresh: true, timeout: 4000 }
 
+function assertUser(value: unknown): AuthUser {
+  if (!value || typeof value !== 'object' || !('id' in value) || !(value as { id?: unknown }).id) {
+    throw createError({ statusCode: 401, message: 'No active session.' })
+  }
+  return value as AuthUser
+}
+
 // Never rotate until the lock holder has checked the current browser cookies.
 async function restore(api: ApiClient): Promise<AuthUser> {
-  const me = () => api<AuthUser>(API.auth.me, check)
+  const me = async () => assertUser(await api<AuthUser>(API.auth.me, check))
   try {
     return await me()
   } catch (error) {
@@ -78,7 +85,7 @@ async function restore(api: ApiClient): Promise<AuthUser> {
   }
   try {
     const result = await api<{ user: AuthUser }>(API.auth.refresh, { ...check, method: 'POST' })
-    return result.user
+    return assertUser(result?.user)
   } catch (error) {
     if (status(error) !== 409 && status(error) !== 401) throw error
     // An unsupported lock or separate browser context may have raced us.
@@ -232,9 +239,27 @@ export const useAuthStore = defineStore('auth', {
       const running = initializeInFlight.get(this)
       if (running) return running
       this.hydrateActiveRole()
-      if (!getRawCookie(this, '__Host-printy-session')) {
-        // A prerendered anonymous page cannot decide the browser's session.
-        if (import.meta.client) this.initialized = true
+      const sessionHint = getRawCookie(this, '__Host-printy-session')
+        || getRawCookie(this, '__Secure-printy-session')
+      if (!sessionHint) {
+        if (import.meta.client) {
+          const path = useRoute()?.path || ''
+          const authEntry = path === '/sign-in' || path === '/sign-up' || path.startsWith('/auth/')
+          if (!authEntry) {
+            // The session hint may live on the API host and therefore be
+            // unreadable on the static site. Probe once with the HttpOnly access
+            // cookie instead of treating a valid session as signed out. Auth
+            // entry pages stay anonymous and do not make this request.
+            try {
+              await this.refreshSession()
+            } catch {
+              this.user = null
+              this.expired = false
+            }
+          }
+          this.initialized = true
+          return
+        }
         return
       }
       if (import.meta.server) {

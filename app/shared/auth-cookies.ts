@@ -2,7 +2,7 @@
 // browser-readable. Never infer a user or grant access from these values.
 import { setCookie as setResponseCookie } from 'h3'
 
-export type AuthCookieName = '__Host-printy-session' | '__Host-printy-csrf' | '__Secure-printy-csrf' | 'printy_active_role'
+export type AuthCookieName = '__Host-printy-session' | '__Secure-printy-session' | '__Host-printy-csrf' | '__Secure-printy-csrf' | 'printy_active_role'
 
 export interface AuthCookieBackend {
   read(name: string): string | null

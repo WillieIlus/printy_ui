@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { BadgeCheck } from 'lucide-vue-next'
+import { BadgeCheck, CloudUpload, FileImage, FileText } from 'lucide-vue-next'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
@@ -33,6 +33,15 @@ const artwork = ref<File | null>(null)
 const withManager = ref(false)
 const error = ref('')
 const busy = ref(false)
+const fileError = ref('')
+const dragOver = ref(false)
+const isTouch = ref(false)
+const inputRef = ref<HTMLInputElement | null>(null)
+const thumbnailUrl = ref('')
+const multiFileNote = ref('')
+const uploadProgress = ref<number | null>(null)
+const uploadAbort = ref<AbortController | null>(null)
+const submitPhase = ref<'' | 'uploading' | 'sending'>('')
 const created = ref<{ code: string; id: number | null; manager: string; waitingManager: boolean } | null>(null)
 const pendingManager = computed(() => isReorder ? null : store.pendingManagerSelection())
 
@@ -40,7 +49,7 @@ const pendingManager = computed(() => isReorder ? null : store.pendingManagerSel
 const currentPreview = computed(() => store.previewStatus === 'ready'
   && JSON.stringify(store.spec) === JSON.stringify(store.previewSpec))
 const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0
-  && !store.quantityError && delivery.value.trim().length > 0 && !busy.value
+  && !store.quantityError && !store.paperError && delivery.value.trim().length > 0 && !busy.value
   && (!isReorder || currentPreview.value))
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -77,9 +86,16 @@ watch(() => [store.spec?.product_type, store.spec?.quantity], () => {
 onBeforeUnmount(() => {
   disposed = true
   if (refreshTimer) clearTimeout(refreshTimer)
+  window.removeEventListener('dragover', preventWindowDrop)
+  window.removeEventListener('drop', preventWindowDrop)
+  revokeThumbnail()
+  uploadAbort.value?.abort()
 })
 
 onMounted(async () => {
+  isTouch.value = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  window.addEventListener('dragover', preventWindowDrop)
+  window.addEventListener('drop', preventWindowDrop)
   try {
     await store.loadConfig()
     if (disposed) return
@@ -137,14 +153,27 @@ async function submit() {
   if (!delivery.value.trim()) { error.value = 'Tell us where to deliver.'; return }
 
   busy.value = true
+  error.value = ''
   try {
     if (!isReorder && manager.value?.id) {
       store.rememberManagerSelection({ publicId: '', id: manager.value.id, name: manager.value.display_name })
     }
     let artworkRef: { token: string; filename: string } | null = null
     if (artwork.value) {
-      const uploaded = await store.uploadGuestArtwork(artwork.value)
+      submitPhase.value = 'uploading'
+      uploadProgress.value = 0
+      const controller = new AbortController()
+      uploadAbort.value = controller
+      const uploaded = await store.uploadGuestArtwork(
+        artwork.value,
+        percent => { uploadProgress.value = percent },
+        controller.signal,
+      )
       artworkRef = { token: uploaded.artwork_token, filename: uploaded.filename }
+      submitPhase.value = 'sending'
+      uploadProgress.value = null
+    } else {
+      submitPhase.value = 'sending'
     }
     // QA BUG-013 / BUG-023: the address and the "manager has it" claim are
     // stored on the request so every desk sees them.
@@ -165,31 +194,94 @@ async function submit() {
       waitingManager: first ? waitingForPrintyManager(first) : false,
     }
   } catch (caught) {
-    error.value = getApiErrorMessage(caught, 'We could not send your quote request. Try again.')
+    const aborted = (caught as { name?: string })?.name === 'AbortError'
+    error.value = aborted ? 'Upload cancelled.' : getApiErrorMessage(caught, 'We could not send your quote request. Try again.')
   } finally {
     busy.value = false
+    submitPhase.value = ''
+    uploadProgress.value = null
+    uploadAbort.value = null
   }
 }
 
-const fileError = ref('')
+function revokeThumbnail() {
+  if (thumbnailUrl.value) URL.revokeObjectURL(thumbnailUrl.value)
+  thumbnailUrl.value = ''
+}
 
-function onFile(event: Event) {
+function setPickedFile(picked: File | null) {
+  const problem = artworkFileError(picked)
+  fileError.value = problem
+  artwork.value = problem ? null : picked
+  revokeThumbnail()
+  if (!problem && picked && /\.(png|jpe?g)$/i.test(picked.name) && typeof URL.createObjectURL === 'function') {
+    try { thumbnailUrl.value = URL.createObjectURL(picked) } catch { thumbnailUrl.value = '' }
+  }
+  if (!problem && picked) withManager.value = false
+}
+
+function chooseFile(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0] ?? null
-  // QA BUG-024: check the type as well as the size before uploading.
-  const problem = artworkFileError(file)
-  if (problem) {
-    fileError.value = problem
-    artwork.value = null
-    input.value = ''
-    return
-  }
-  fileError.value = ''
-  artwork.value = file
-  if (file) withManager.value = false
+  setPickedFile(input.files?.[0] ?? null)
+  if (fileError.value) input.value = ''
 }
 
-watch(withManager, (value) => { if (value) { artwork.value = null; fileError.value = '' } })
+function openPicker() {
+  if (busy.value) return
+  inputRef.value?.click()
+}
+
+function onZoneKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    openPicker()
+  }
+}
+
+function onDragOver(event: DragEvent) {
+  event.preventDefault()
+  if (!busy.value) dragOver.value = true
+}
+
+function onDrop(event: DragEvent) {
+  event.preventDefault()
+  dragOver.value = false
+  if (busy.value) return
+  const files = Array.from(event.dataTransfer?.files ?? [])
+  if (!files.length) return
+  multiFileNote.value = files.length > 1 ? 'Only the first file was used.' : ''
+  setPickedFile(files[0] ?? null)
+}
+
+function removeFile() {
+  setPickedFile(null)
+  multiFileNote.value = ''
+  if (inputRef.value) inputRef.value.value = ''
+}
+
+function cancelUpload() {
+  uploadAbort.value?.abort()
+}
+
+function preventWindowDrop(event: DragEvent) {
+  event.preventDefault()
+}
+
+const fileSizeLabel = computed(() => {
+  if (!artwork.value) return ''
+  return `${(artwork.value.size / (1024 * 1024)).toFixed(1)} MB`
+})
+const isImageFile = computed(() => /\.(png|jpe?g)$/i.test(artwork.value?.name || ''))
+
+watch(withManager, (value) => {
+  if (value) {
+    artwork.value = null
+    fileError.value = ''
+    multiFileNote.value = ''
+    revokeThumbnail()
+    if (inputRef.value) inputRef.value.value = ''
+  }
+})
 </script>
 
 <template>
@@ -256,17 +348,100 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
 
       <UiCard class="mt-6">
         <p class="eyebrow">Artwork</p>
-        <label class="mt-3 block">
-          <span class="font-bold">{{ artwork ? artwork.name : 'Choose an artwork file' }}</span>
-          <span class="mt-1 block text-xs text-ink-2">{{ ARTWORK_HINT }}</span>
-          <input type="file" :accept="ARTWORK_ACCEPT" :disabled="withManager" class="mt-3 block max-w-full text-sm" data-testid="artwork-file" @change="onFile">
-        </label>
-        <p v-if="fileError" role="alert" class="mt-2 text-xs font-semibold text-red">{{ fileError }}</p>
-        <label class="mt-4 flex items-center gap-2 text-sm">
-          <input v-model="withManager" type="checkbox" data-testid="artwork-with-manager">
-          My manager already has the artwork
-        </label>
-        <p class="mt-1 text-xs text-ink-2">Not ready? Add it on the quote page before you accept. Your manager approves the artwork before you pay.</p>
+
+        <div v-if="artwork && !withManager" class="mt-3" data-testid="artwork-selected">
+          <div class="flex items-center gap-3 rounded-2xl border border-line bg-paper-2/50 p-4">
+            <img v-if="thumbnailUrl && isImageFile" :src="thumbnailUrl" alt="" class="h-14 w-14 shrink-0 rounded-lg border border-line object-cover">
+            <FileImage v-else-if="isImageFile" class="h-9 w-9 shrink-0 text-role" aria-hidden="true" />
+            <FileText v-else class="h-9 w-9 shrink-0 text-role" aria-hidden="true" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-bold" data-testid="artwork-file-name">{{ artwork.name }}</p>
+              <p class="text-xs text-ink-2">{{ fileSizeLabel }}</p>
+            </div>
+            <template v-if="submitPhase !== 'uploading'">
+              <UiButton tone="ghost" size="sm" data-testid="artwork-remove" :disabled="busy" @click="removeFile">Remove</UiButton>
+              <UiButton tone="outline" size="sm" data-testid="artwork-replace" :disabled="busy" @click="openPicker">Replace</UiButton>
+            </template>
+          </div>
+          <div v-if="submitPhase === 'uploading'" class="mt-3" aria-live="polite" data-testid="artwork-progress-wrap">
+            <div class="h-2 overflow-hidden rounded-full bg-paper-2" role="progressbar" :aria-valuenow="uploadProgress ?? 0" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress">
+              <div class="h-full rounded-full bg-role transition-all" :style="{ width: `${uploadProgress ?? 0}%` }" />
+            </div>
+            <div class="mt-2 flex items-center justify-between gap-3">
+              <p class="text-xs font-semibold text-ink-2">Uploading… {{ uploadProgress ?? 0 }}%</p>
+              <UiButton tone="ghost" size="sm" data-testid="artwork-cancel" @click="cancelUpload">Cancel</UiButton>
+            </div>
+          </div>
+          <p v-if="multiFileNote" role="status" aria-live="polite" class="mt-2 text-xs font-semibold text-ink-2">{{ multiFileNote }}</p>
+          <input
+            id="buyer-artwork-input"
+            ref="inputRef"
+            type="file"
+            :accept="ARTWORK_ACCEPT"
+            class="sr-only"
+            data-testid="artwork-file"
+            :disabled="busy"
+            @change="chooseFile"
+          >
+        </div>
+
+        <div v-else-if="withManager" class="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-delivered/30 bg-delivered-soft/50 p-4" data-testid="artwork-with-manager-note">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-delivered text-white" aria-hidden="true">✓</span>
+          <div class="min-w-0 flex-1">
+            <p class="font-bold">Your manager already has the artwork</p>
+            <p class="text-xs text-ink-2">You can add a file later on the quote page before you accept.</p>
+          </div>
+          <UiButton tone="outline" size="sm" :disabled="busy" @click="withManager = false">Upload a file instead</UiButton>
+        </div>
+
+        <div v-else class="mt-3" data-testid="artwork-dropzone-wrap">
+          <label
+            for="buyer-artwork-input"
+            tabindex="0"
+            role="button"
+            aria-label="Choose your artwork file"
+            aria-describedby="buyer-artwork-hint"
+            class="flex min-h-[170px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 bg-role-soft/30 px-6 py-7 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-role focus-visible:ring-offset-2 sm:min-h-[200px]"
+            :class="fileError ? 'border-red bg-red-soft/40' : dragOver ? 'border-solid border-role bg-role-soft/70' : 'border-dashed border-line-strong hover:border-role hover:bg-role-soft/50'"
+            data-testid="artwork-dropzone"
+            @keydown="onZoneKeydown"
+            @dragenter.prevent="onDragOver"
+            @dragover.prevent="onDragOver"
+            @dragleave.prevent="dragOver = false"
+            @drop="onDrop"
+          >
+            <CloudUpload class="h-11 w-11 text-role" :class="dragOver && 'animate-bounce'" aria-hidden="true" />
+            <span class="mt-3 text-lg font-bold" role="status" aria-live="polite">
+              {{ dragOver ? 'Drop to upload' : isTouch ? 'Tap to choose your artwork' : 'Drag your artwork here' }}
+            </span>
+            <span v-if="!isTouch" class="mt-1 text-sm text-ink-2">or click to browse</span>
+            <span id="buyer-artwork-hint" class="mt-3 text-xs text-ink-3">{{ ARTWORK_HINT }}</span>
+            <input
+              id="buyer-artwork-input"
+              ref="inputRef"
+              type="file"
+              :accept="ARTWORK_ACCEPT"
+              class="sr-only"
+              data-testid="artwork-file"
+              :disabled="busy"
+              @change="chooseFile"
+            >
+          </label>
+          <p v-if="fileError" role="alert" class="mt-2 text-sm font-semibold text-red" data-testid="artwork-file-error">{{ fileError }}</p>
+          <p v-if="multiFileNote" role="status" aria-live="polite" class="mt-1 text-xs font-semibold text-ink-2">{{ multiFileNote }}</p>
+          <div class="mt-4 flex items-center gap-3 text-xs font-bold uppercase tracking-wider text-ink-3" aria-hidden="true">
+            <span class="h-px flex-1 bg-line" /> or <span class="h-px flex-1 bg-line" />
+          </div>
+          <UiButton
+            tone="outline"
+            class="mt-3 w-full sm:w-auto"
+            data-testid="artwork-with-manager"
+            :disabled="busy"
+            @click="withManager = true"
+          >My manager already has it</UiButton>
+        </div>
+
+        <p class="mt-3 text-xs text-ink-2">Not ready? Add it on the quote page before you accept. Your manager approves the artwork before you pay.</p>
       </UiCard>
 
       <UiCard class="mt-6">
@@ -277,7 +452,21 @@ watch(withManager, (value) => { if (value) { artwork.value = null; fileError.val
       </UiCard>
 
       <UiAlert v-if="error" class="mt-4">{{ error }}</UiAlert>
-      <UiButton class="mt-6" :disabled="!canSubmit" @click="submit">{{ busy ? 'Sending…' : 'Request quote' }}</UiButton>
+      <div v-if="submitPhase === 'uploading'" class="mt-4 max-w-md" aria-live="polite" data-testid="submit-progress-wrap">
+        <div class="h-2 overflow-hidden rounded-full bg-paper-2" role="progressbar" :aria-valuenow="uploadProgress ?? 0" aria-valuemin="0" aria-valuemax="100" aria-label="Artwork upload progress">
+          <div class="h-full rounded-full bg-role transition-all" :style="{ width: `${uploadProgress ?? 0}%` }" />
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-3">
+          <p class="text-xs font-semibold text-ink-2">Uploading artwork… {{ uploadProgress ?? 0 }}%</p>
+          <UiButton tone="ghost" size="sm" data-testid="submit-cancel" @click="cancelUpload">Cancel</UiButton>
+        </div>
+      </div>
+      <p v-if="submitPhase === 'sending'" class="mt-3 text-sm font-semibold text-ink-2" role="status" aria-live="polite" data-testid="submit-sending">
+        Sending your request to your manager…
+      </p>
+      <UiButton class="mt-6" :disabled="!canSubmit" data-testid="request-quote-submit" @click="submit">
+        {{ submitPhase === 'uploading' ? `Uploading artwork… ${uploadProgress ?? 0}%` : busy ? 'Sending…' : 'Request quote' }}
+      </UiButton>
     </template>
   </div>
 </template>

@@ -688,7 +688,11 @@ export const useCalculatorStore = defineStore('calculator', {
      * Uploads artwork for a guest spec. The returned token is attached to the
      * draft/quote request so the print manager receives the production file.
      */
-    async uploadGuestArtwork(file: File): Promise<GuestArtworkUpload> {
+    async uploadGuestArtwork(
+      file: File,
+      onUploadProgress?: (percent: number) => void,
+      signal?: AbortSignal,
+    ): Promise<GuestArtworkUpload> {
       const { api } = useApi()
       const form = new FormData()
       form.append('file', file)
@@ -697,6 +701,8 @@ export const useCalculatorStore = defineStore('calculator', {
         method: 'POST',
         auth: false,
         body: form,
+        ...(onUploadProgress ? { onUploadProgress } : {}),
+        ...(signal ? { signal } : {}),
       })
     },
     async fetchGuestArtwork(token: string): Promise<GuestArtworkUpload> {

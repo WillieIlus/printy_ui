@@ -106,7 +106,7 @@ describe('request form — artwork options (BUG-023, BUG-024)', () => {
 
   it('"My manager already has the artwork" is recorded on the new request', async () => {
     const wrapper = await mountForm()
-    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-testid="artwork-with-manager"]').trigger('click')
     await wrapper.find('[data-testid="deliver-to"], input[placeholder="Westlands, near Sarit Centre"]').setValue('Westlands')
     const submit = wrapper.findAll('button').find(button => button.text() === 'Request quote')!
     await submit.trigger('click')

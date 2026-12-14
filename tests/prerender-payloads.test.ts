@@ -30,4 +30,9 @@ describe('prerendered routes ship their payload', () => {
     const rules = await getRouteRules({ path: '/track/ABC123' })
     expect(rules.prerender).toBe(false)
   })
+
+  it.each(['/app', '/app/buyer', '/app/buyer/new', '/app/manager', '/app/manager/quotes', '/app/manager/jobs', '/app/printer', '/notifications', '/client/abc', '/q/token'])('%s is never prerendered into a signed-out redirect stub', async (route) => {
+    const rules = await getRouteRules({ path: route })
+    expect(rules.prerender).toBe(false)
+  })
 })

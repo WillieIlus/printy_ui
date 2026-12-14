@@ -191,12 +191,16 @@ export default defineNuxtConfig({
     '/for-shops': { redirect: { to: '/sign-up?role=printer', statusCode: 301 } },
     '/sign-in': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/sign-up': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
-    '/app': { headers: { 'Cache-Control': 'private, no-store' } },
-    '/app/**': { headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
+    // Auth-gated workspaces must never be prerendered: the build is signed out,
+    // so the route middleware redirect would be written as a static meta-refresh
+    // stub that shadows the SPA fallback for signed-in users on direct visits.
+    '/app': { prerender: false, headers: { 'Cache-Control': 'private, no-store' } },
+    '/app/**': { prerender: false, headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/notifications': { prerender: false, headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
     // One-client token links (phone-first client portal) are private.
-    '/client/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    '/client/**': { prerender: false, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     // Public quote links carry a private token + price; never indexed.
-    '/q/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    '/q/**': { prerender: false, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/auth/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     // The browser and Django share one HTTPS origin. Static deployments must
     // supply this rewrite at the edge (including every Set-Cookie header).

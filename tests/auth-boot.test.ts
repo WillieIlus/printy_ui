@@ -5,6 +5,7 @@ import { useAuthStore } from '~/stores/auth'
 import type { AuthUser, DashboardRole } from '~/shared/types'
 import { API } from '~/shared/api-paths'
 import { resolvePostAuthRedirect } from '~/shared/buyer-entry'
+import { resolveGuestRedirect } from '~/shared/guest-redirect'
 import roleGuard from '~/middleware/proto-role'
 
 const { apiMock, session, navigate } = vi.hoisted(() => ({
@@ -123,4 +124,27 @@ it('explains the wrong desk without redirecting to sign-in', async () => {
 })
 it('rejects external redirect targets', () => {
   expect(resolvePostAuthRedirect({ redirect: '//example.org', dashboardRole: 'client' })).toBe('/app/buyer')
+})
+it('sends an already signed-in user to the requested safe route, not their dashboard', () => {
+  expect(resolveGuestRedirect({
+    isAuthenticated: true,
+    homeRoute: '/app/buyer',
+    dashboardRole: 'client',
+    redirect: '/app/buyer/new',
+  })).toBe('/app/buyer/new')
+})
+it('falls back to the dashboard for unsafe or looping guest redirects', () => {
+  const base = { isAuthenticated: true, homeRoute: '/app/buyer', dashboardRole: 'client' as const }
+  expect(resolveGuestRedirect({ ...base, redirect: '//evil.example/app' })).toBe('/app/buyer')
+  expect(resolveGuestRedirect({ ...base, redirect: '/sign-in' })).toBe('/app/buyer')
+  expect(resolveGuestRedirect({ ...base, redirect: '/sign-up?role=printer' })).toBe('/app/buyer')
+  expect(resolveGuestRedirect({ ...base, redirect: null })).toBe('/app/buyer')
+})
+it('leaves signed-out visitors on guest pages untouched', () => {
+  expect(resolveGuestRedirect({
+    isAuthenticated: false,
+    homeRoute: '/app/buyer',
+    dashboardRole: 'client',
+    redirect: '/app/buyer/new',
+  })).toBeNull()
 })

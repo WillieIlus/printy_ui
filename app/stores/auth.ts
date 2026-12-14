@@ -111,6 +111,8 @@ export const useAuthStore = defineStore('auth', {
     user: null as AuthUser | null,
     activeRole: null as DashboardRole | null,
     initialized: false,
+    /** A client session probe has run (hydration may claim initialized without a user). */
+    sessionProbed: false,
     pending: false,
     expired: false,
     logoutFailed: false,
@@ -235,7 +237,7 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     async initialize() {
-      if (this.initialized) return
+      if (this.initialized && (this.user || this.sessionProbed)) return
       const running = initializeInFlight.get(this)
       if (running) return running
       this.hydrateActiveRole()
@@ -257,6 +259,7 @@ export const useAuthStore = defineStore('auth', {
               this.expired = false
             }
           }
+          this.sessionProbed = true
           this.initialized = true
           return
         }
@@ -313,6 +316,7 @@ export const useAuthStore = defineStore('auth', {
       this.user = user
       this.syncActiveRoleFromUser(user)
       this.initialized = true
+      this.sessionProbed = true
       this.pending = this.expired = false
     },
     async claimClientInvite(payload: ClientInviteClaimPayload, options: { rememberMe?: boolean } = {}) {

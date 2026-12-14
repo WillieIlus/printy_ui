@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
+import ManagerBanner from '~/components/layout/ManagerBanner.vue'
 import { useAuthStore } from '~/stores/auth'
+import { useManagerStore } from '~/stores/manager'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { activeRoleLabel, activeWorkspaceLabel } from '~/shared/vocabulary'
 import { dashboardRouteForRole, isRoleAccessible } from '~/shared/workspace'
@@ -25,6 +27,7 @@ const props = withDefaults(defineProps<{
 
 const route = useRoute()
 const auth = useAuthStore()
+const manager = useManagerStore()
 const printerJobs = usePrinterJobsStore()
 
 const code = ref('')
@@ -41,6 +44,7 @@ const displayName = computed(() => auth.user?.name || auth.user?.email?.split('@
 const workspaceLabel = computed(() => activeWorkspaceLabel(dataRole.value))
 const deskHref = computed(() => dashboardRouteForRole(dataRole.value))
 const showManagerBanner = computed(() => props.role === 'manager' && auth.user?.is_email_verified === false)
+const showManagerVerificationBanner = computed(() => props.role === 'manager' && manager.isUnverified)
 const pendingCount = computed(() => props.role === 'printer' ? printerJobs.pendingCount : 0)
 
 /* Batch 4 item 4: one nav model for the side nav, the mobile tabs and the crumbs. */
@@ -71,6 +75,9 @@ function signOut() {
 }
 
 onMounted(() => {
+  // Managers need their verification status on every desk page for the
+  // pending-verification notice and disabled action states.
+  if (props.role === 'manager' && !manager.profile) void manager.fetchProfile()
   // QA BUG-038: only a printer account may read the shop queue. A buyer or
   // manager opening /app/printer/shop (to open a shop) got a 403 from
   // GET /shop/assignments/ and a console error.
@@ -160,6 +167,7 @@ onMounted(() => {
         <div v-if="showManagerBanner" class="mb-4 rounded-xl bg-amber-soft p-4 text-sm">
           Your account is being verified. Clients can't see you until you're verified.
         </div>
+        <ManagerBanner :unverified="showManagerVerificationBanner" />
         <div v-if="pendingCount" class="mb-4 rounded-xl bg-amber-soft p-4 text-sm">
           {{ pendingCount }} update{{ pendingCount === 1 ? '' : 's' }} waiting to send. Nothing was lost.
           <button type="button" class="underline" @click="printerJobs.syncQueue()">Retry now</button>

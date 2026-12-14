@@ -91,6 +91,7 @@ const speedError = ref('')
 
 const quote = computed<ManagerQuoteRow | null>(() => manager.activeQuote)
 const prefill = computed(() => manager.prefill)
+const pendingVerification = computed(() => Boolean(manager.isUnverified))
 const quoteTitle = computed(() => {
   const p = prefill.value
   const raw = p?.product_type || quote.value?.product || 'print job'
@@ -354,6 +355,10 @@ function chooseShop(shop: ManagerPricingShop) {
 
 async function prepareQuote() {
   if (!id.value) return
+  if (pendingVerification.value) {
+    actionError.value = 'Your account is pending verification.'
+    return
+  }
   if (!selectedShopId.value || !manager.shopOptions?.pricing_snapshot) {
     actionError.value = 'Choose a printer and calculate the price before preparing the quote.'
     return
@@ -384,6 +389,10 @@ async function prepareQuote() {
 async function sendQuote() {
   // QA BUG-021 (UI side): one send per click; a sent quote is locked.
   if (!id.value || sending.value || !sendGate.value.allowed) return
+  if (pendingVerification.value) {
+    actionError.value = 'Your account is pending verification.'
+    return
+  }
   sending.value = true
   actionError.value = ''
   actionNote.value = ''
@@ -433,7 +442,7 @@ async function sendQuote() {
 }
 
 function startRevision() {
-  if (!sendState.value.canRevise) return
+  if (!sendState.value.canRevise || pendingVerification.value) return
   revising.value = true
   sentNote.value = ''
   actionNote.value = ''
@@ -467,6 +476,10 @@ async function declineQuote() {
 
 async function reviewArtwork(action: 'approve' | 'request_changes' | 'manager_holds') {
   if (!id.value || artworkBusy.value) return
+  if (pendingVerification.value) {
+    artworkError.value = 'Your account is pending verification.'
+    return
+  }
   const note = artworkNote.value.trim()
   if (action === 'request_changes' && !note) {
     artworkError.value = 'Tell the client what to change.'
@@ -574,6 +587,10 @@ onMounted(async () => {
       <DesignAlert v-if="sentNote" kind="success">{{ sentNote }}</DesignAlert>
       <DesignAlert v-if="actionNote" kind="success">{{ actionNote }}</DesignAlert>
       <DesignAlert v-if="actionError" kind="error">{{ actionError }}</DesignAlert>
+      <DesignAlert v-if="pendingVerification" kind="warning" data-testid="quote-pending-verification">
+        <p class="font-bold">Pending verification</p>
+        <p class="mt-0.5">Your account is pending verification. You can review this quote, but you can't prepare, send, or resend quotes until Printy verifies you.</p>
+      </DesignAlert>
 
       <DesignCard v-if="artwork" class="p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -598,14 +615,14 @@ onMounted(async () => {
           <input v-model="artworkNote" placeholder="Note to the client (needed when asking for changes)" aria-label="Artwork note" class="h-10 rounded-lg border border-line bg-card px-3 text-sm outline-none focus:border-role">
           <div class="flex flex-wrap gap-2">
             <template v-if="artwork.state === 'uploaded'">
-              <DesignButton tone="primary" size="sm" :disabled="artworkBusy" data-testid="artwork-approve" @click="reviewArtwork('approve')">Approve latest file</DesignButton>
-              <DesignButton tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">Ask for changes</DesignButton>
+              <DesignButton tone="primary" size="sm" :disabled="artworkBusy || pendingVerification" :reason="pendingVerification ? 'Your account is pending verification.' : ''" data-testid="artwork-approve" @click="reviewArtwork('approve')">Approve latest file</DesignButton>
+              <DesignButton tone="outline" size="sm" :disabled="artworkBusy || pendingVerification" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">Ask for changes</DesignButton>
             </template>
             <template v-else-if="artwork.state === 'with_manager'">
-              <DesignButton tone="primary" size="sm" :disabled="artworkBusy" data-testid="artwork-approve" @click="reviewArtwork('approve')">Confirm I have the artwork</DesignButton>
-              <DesignButton tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">I don't have it</DesignButton>
+              <DesignButton tone="primary" size="sm" :disabled="artworkBusy || pendingVerification" :reason="pendingVerification ? 'Your account is pending verification.' : ''" data-testid="artwork-approve" @click="reviewArtwork('approve')">Confirm I have the artwork</DesignButton>
+              <DesignButton tone="outline" size="sm" :disabled="artworkBusy || pendingVerification" data-testid="artwork-changes" @click="reviewArtwork('request_changes')">I don't have it</DesignButton>
             </template>
-            <DesignButton v-else tone="outline" size="sm" :disabled="artworkBusy" data-testid="artwork-manager-holds" @click="reviewArtwork('manager_holds')">I already hold the artwork</DesignButton>
+            <DesignButton v-else tone="outline" size="sm" :disabled="artworkBusy || pendingVerification" data-testid="artwork-manager-holds" @click="reviewArtwork('manager_holds')">I already hold the artwork</DesignButton>
           </div>
         </div>
         <p v-if="artworkError" class="mt-2 text-xs font-semibold text-red">{{ artworkError }}</p>
@@ -689,18 +706,19 @@ onMounted(async () => {
             <div v-if="!selectedTerms || selectedTerms.key === 'standard'" class="flex justify-between gap-3 font-semibold text-role-deep"><dt>You keep</dt><dd class="tabular-nums" data-testid="quote-keep">{{ math.managerKeeps != null ? formatKSh(math.managerKeeps) : '—' }}</dd></div>
           </dl>
           <div class="mt-4 flex flex-wrap gap-2">
-            <DesignButton tone="outline" size="sm" :disabled="preparing || !calculated || prepared || !manager.shopOptions?.pricing_snapshot" data-testid="prepare-quote" @click="prepareQuote">
+            <DesignButton tone="outline" size="sm" :disabled="pendingVerification || preparing || !calculated || prepared || !manager.shopOptions?.pricing_snapshot" data-testid="prepare-quote" @click="prepareQuote">
               <Loader2 v-if="preparing" class="h-4 w-4 animate-spin" aria-hidden="true" />
               {{ preparing ? 'Preparing…' : prepared ? 'Prepared' : 'Prepare quote' }}
             </DesignButton>
-            <DesignButton tone="primary" size="sm" :disabled="!sendGate.allowed" data-testid="send-quote" @click="sendQuote">
+            <DesignButton tone="primary" size="sm" :disabled="pendingVerification || !sendGate.allowed" data-testid="send-quote" @click="sendQuote">
               <Loader2 v-if="sending" class="h-4 w-4 animate-spin" aria-hidden="true" />
               {{ sending ? 'Sending…' : revising ? 'Resend to client' : 'Send to client' }}
             </DesignButton>
             <DesignButton v-if="revising" tone="ghost" size="sm" :disabled="sending" @click="cancelRevision">Cancel revision</DesignButton>
-            <DesignButton v-if="canDecline && !revising" tone="ghost" size="sm" @click="showDecline = !showDecline">Decline request</DesignButton>
+            <DesignButton v-if="canDecline && !revising" tone="ghost" size="sm" :disabled="pendingVerification" @click="showDecline = !showDecline">Decline request</DesignButton>
           </div>
-          <p v-if="!sendGate.allowed && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendGate.reason }}</p>
+          <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">Your account is pending verification.</p>
+          <p v-else-if="!sendGate.allowed && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendGate.reason }}</p>
           <p v-if="actionError" role="alert" class="mt-2 rounded-xl border border-red/30 bg-red-soft px-3 py-2 text-sm font-semibold text-red" data-testid="send-feedback">{{ actionError }}</p>
           <p v-else-if="sentNote" role="status" class="mt-2 rounded-xl border border-delivered/30 bg-delivered-soft px-3 py-2 text-sm font-semibold text-delivered" data-testid="send-feedback">{{ sentNote }}</p>
           <div v-if="showDecline" class="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-paper-2 p-3">
@@ -724,8 +742,9 @@ onMounted(async () => {
           <div v-if="sentResponse?.speed?.ready_label || sentResponse?.human_ready_text" class="flex justify-between gap-3"><dt class="text-ink-2">Timeline</dt><dd>{{ sentResponse?.speed?.ready_label || sentResponse?.human_ready_text }}</dd></div>
         </dl>
         <p class="mt-3 text-sm text-ink-2">{{ sendState.reason }}</p>
+        <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-ink-2" data-testid="revise-pending-verification">Your account is pending verification.</p>
         <div class="mt-3 flex flex-wrap gap-2">
-          <DesignButton v-if="sendState.canRevise" tone="primary" size="sm" data-testid="revise-quote" @click="startRevision">Revise and resend</DesignButton>
+          <DesignButton v-if="sendState.canRevise" tone="primary" size="sm" :disabled="pendingVerification" data-testid="revise-quote" @click="startRevision">Revise and resend</DesignButton>
           <DesignButton href="/app/manager/quotes" tone="outline" size="sm">Back to quote board</DesignButton>
         </div>
       </DesignCard>

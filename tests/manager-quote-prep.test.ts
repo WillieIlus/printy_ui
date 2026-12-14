@@ -12,11 +12,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 
-const { store } = vi.hoisted(() => ({ store: { current: null as null | Record<string, unknown> } }))
+const { store, apiMock } = vi.hoisted(() => ({
+  store: { current: null as null | Record<string, unknown> },
+  apiMock: vi.fn(async (_url: string, _options?: Record<string, unknown>): Promise<Record<string, unknown>> => ({ options: [] })),
+}))
 mockNuxtImport('useRoute', () => () => ({ params: { slug: '2' }, query: {}, path: '/app/manager/quotes/2', fullPath: '/app/manager/quotes/2', meta: {} }))
 
 vi.mock('~/composables/useApi', () => ({
-  useApi: () => ({ api: vi.fn(async () => ({ options: [] })) }),
+  useApi: () => ({ api: apiMock }),
 }))
 
 const BREAKDOWN = {
@@ -82,7 +85,12 @@ const PREFILL = {
   finishing: [], turnaround: '', client_notes: '', uploaded_artwork_url: '', builder_payload: {},
 }
 
-async function mountWith(row: Record<string, unknown>) {
+async function mountWith(
+  row: Record<string, unknown>,
+  apiHandler?: (url: string, options?: Record<string, unknown>) => Promise<Record<string, unknown>>,
+) {
+  apiMock.mockReset()
+  apiMock.mockImplementation(apiHandler ?? (async () => ({ options: [] })))
   const { useManagerStore } = await import('~/stores/manager')
   const manager = useManagerStore() as unknown as Manager
   manager.quotes = [row]
@@ -131,6 +139,38 @@ describe('mini calculator (item 7)', () => {
     const slider = wrapper.get('[data-testid="margin-slider"]')
     await slider.setValue('75.25')
     expect((wrapper.get('[data-testid="margin-input"]').element as HTMLInputElement).value).toBe('75.25')
+  })
+
+  it('uses the server client price and ready time for the selected printer timeline', async () => {
+    const { wrapper, manager } = await mountWith(unsentRow, async (url: string) => {
+      if (url.includes('/pricing/speed-options/')) {
+        return {
+          options: [{
+            key: 'standard', label: 'Standard', ready_label: '4h',
+            ready_by: '2026-12-15T12:00:00+03:00', price: '570.00', client_price: '855',
+            turnaround_hours: 4, surcharge_percent: 0,
+          }],
+        }
+      }
+      return { options: [] }
+    })
+    expect(apiMock.mock.calls.some(([url]) => String(url).includes('/pricing/speed-options/'))).toBe(true)
+    const speedCall = apiMock.mock.calls.find(([url]) => String(url).includes('/pricing/speed-options/'))
+    expect(speedCall?.[1]).toMatchObject({ query: expect.objectContaining({ quote_request: 2, markup_pct: '50' }) })
+    expect(wrapper.find('[data-testid="quote-total"]').text()).toContain('855')
+    expect(wrapper.find('[data-testid="prepare-quote"]').attributes('disabled')).toBeUndefined()
+    await wrapper.find('[data-testid="prepare-quote"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="send-quote"]').attributes('disabled')).toBeUndefined()
+    await wrapper.find('[data-testid="send-quote"]').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await flushPromises()
+    expect((manager.sendToClient as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toMatchObject({
+      broker_margin_value: '50',
+      speed_tier: 'standard',
+      expected_ready_by: '2026-12-15T12:00:00+03:00',
+      expected_client_price: '855',
+    })
   })
 
   it('re-prices by itself when the margin changes', async () => {

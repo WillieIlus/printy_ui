@@ -1037,6 +1037,8 @@ export interface ManagerQuoteRow extends ServerListMeta {
   production_cost?: string | null
   gross_margin?: string | null
   margin_percent?: string | null
+  /** True when the request belongs to a Printy client account (even if contact details stay private). */
+  client_has_account?: boolean
   /** The client on this request, when one is already linked. */
   on_behalf_of_user_id?: number | null
   /** Server decision: this is the manager's own client, so the Printy fee is 0%. */

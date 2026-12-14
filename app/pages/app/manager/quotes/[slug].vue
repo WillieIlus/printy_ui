@@ -54,6 +54,9 @@ const sentNote = ref('')
 const claimUrl = ref('')
 const declineReason = ref('')
 const showDecline = ref(false)
+const offlineClientName = ref('')
+const offlineClientPhone = ref('')
+const offlineClientEmail = ref('')
 const artworkBusy = ref(false)
 const artworkError = ref('')
 const artworkNote = ref('')
@@ -117,6 +120,23 @@ const sendGate = computed(() => managerSendGate({
   sending: sending.value,
   locked: sendState.value.locked && !revising.value,
 }))
+const isOfflineClient = computed(() => Boolean(quote.value && quote.value.client_has_account === false && !quote.value.on_behalf_of_user_id))
+const offlineContactMissing = computed(() => isOfflineClient.value
+  && !offlineClientName.value.trim() && !offlineClientPhone.value.trim() && !offlineClientEmail.value.trim())
+const sendReason = computed(() => {
+  if (speedError.value) return 'Could not load printer timelines. Check the printer and try again.'
+  if (calculating.value || speedLoading.value) return 'Calculating the price…'
+  if (offlineContactMissing.value) return "Add the client's name, phone, or email before sending."
+  return sendGate.value.reason
+})
+
+function syncOfflineClient() {
+  const row = quote.value
+  if (!row || row.client_has_account !== false) return
+  offlineClientName.value = String(row.client_name || row.customer_name || '')
+  offlineClientPhone.value = String(row.client_phone || '')
+  offlineClientEmail.value = String(row.client_email || '')
+}
 const sentResponse = computed(() => (quote.value?.latest_response ?? null) as null | {
   total?: number | string | null
   sent_at?: string | null
@@ -330,6 +350,7 @@ async function loadSpeedOptions() {
         base_production_cost: base,
         markup_pct: markupPct.value,
         product_category: prefill.value?.product_type || '',
+        ...(id.value ? { quote_request: id.value } : {}),
       },
     })
     speedOptions.value = Array.isArray(payload.options) ? payload.options : []
@@ -404,7 +425,11 @@ async function sendQuote() {
     if (selectedTerms.value?.ready_by) body.expected_ready_by = selectedTerms.value.ready_by
     if (selectedTerms.value?.client_price) body.expected_client_price = selectedTerms.value.client_price
     if (prefill.value?.product_type) body.product_category = prefill.value.product_type
-    if (!quote.value?.on_behalf_of_user_id) {
+    if (isOfflineClient.value) {
+      if (offlineClientName.value.trim()) body.client_name = offlineClientName.value.trim()
+      if (offlineClientPhone.value.trim()) body.client_phone = offlineClientPhone.value.trim()
+      if (offlineClientEmail.value.trim()) body.client_email = offlineClientEmail.value.trim()
+    } else if (!quote.value?.on_behalf_of_user_id) {
       if (quote.value?.client_name || quote.value?.customer_name) body.client_name = String(quote.value?.client_name || quote.value?.customer_name)
       if (quote.value?.client_phone) body.client_phone = String(quote.value.client_phone)
       if (quote.value?.client_email) body.client_email = String(quote.value.client_email)
@@ -535,6 +560,7 @@ onMounted(async () => {
       actionError.value = OPEN_QUOTE_ERROR
       return
     }
+    syncOfflineClient()
     void loadJobDelivery()
     await loadOptions()
   } catch (caught) {
@@ -581,6 +607,26 @@ onMounted(async () => {
         <div class="mt-4" data-testid="manager-deliver-to">
           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Deliver to</p>
           <p class="mt-0.5 text-sm">{{ jobDelivery || 'Shown here once the client pays.' }}</p>
+        </div>
+        <div class="mt-4" data-testid="manager-client-info">
+          <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">Client</p>
+          <p class="mt-0.5 text-sm font-semibold">{{ quote.client_name || quote.customer_name || 'Client' }}</p>
+          <p v-if="quote.client_has_account" class="text-xs text-ink-2" data-testid="client-delivery-note">Printy account client — sending delivers this quote to their account and notifications.</p>
+          <template v-else-if="isOfflineClient">
+            <p class="mt-0.5 text-xs text-ink-2" data-testid="client-delivery-note">Your own client: enter the contact Printy should use to deliver this quote.</p>
+            <div class="mt-3 grid gap-3 sm:grid-cols-3" data-testid="offline-client-fields">
+              <label class="field text-xs">Client name
+                <input v-model="offlineClientName" class="w-full" placeholder="e.g. Asha Mwangi" autocomplete="off">
+              </label>
+              <label class="field text-xs">Phone
+                <input v-model="offlineClientPhone" class="w-full" type="tel" placeholder="07XX XXX XXX" autocomplete="off">
+              </label>
+              <label class="field text-xs">Email (optional)
+                <input v-model="offlineClientEmail" class="w-full" type="email" placeholder="client@company.co.ke" autocomplete="off">
+              </label>
+            </div>
+          </template>
+          <p v-else-if="quote.client_email || quote.client_phone" class="text-xs text-ink-2">{{ [quote.client_phone, quote.client_email].filter(Boolean).join(' · ') }}</p>
         </div>
       </DesignCard>
 
@@ -710,7 +756,7 @@ onMounted(async () => {
               <Loader2 v-if="preparing" class="h-4 w-4 animate-spin" aria-hidden="true" />
               {{ preparing ? 'Preparing…' : prepared ? 'Prepared' : 'Prepare quote' }}
             </DesignButton>
-            <DesignButton tone="primary" size="sm" :disabled="pendingVerification || !sendGate.allowed" data-testid="send-quote" @click="sendQuote">
+            <DesignButton tone="primary" size="sm" :disabled="pendingVerification || !sendGate.allowed || offlineContactMissing" data-testid="send-quote" @click="sendQuote">
               <Loader2 v-if="sending" class="h-4 w-4 animate-spin" aria-hidden="true" />
               {{ sending ? 'Sending…' : revising ? 'Resend to client' : 'Send to client' }}
             </DesignButton>
@@ -718,7 +764,7 @@ onMounted(async () => {
             <DesignButton v-if="canDecline && !revising" tone="ghost" size="sm" :disabled="pendingVerification" @click="showDecline = !showDecline">Decline request</DesignButton>
           </div>
           <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">Your account is pending verification.</p>
-          <p v-else-if="!sendGate.allowed && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendGate.reason }}</p>
+          <p v-else-if="(!sendGate.allowed || offlineContactMissing) && !sending" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-reason">{{ sendReason }}</p>
           <p v-if="actionError" role="alert" class="mt-2 rounded-xl border border-red/30 bg-red-soft px-3 py-2 text-sm font-semibold text-red" data-testid="send-feedback">{{ actionError }}</p>
           <p v-else-if="sentNote" role="status" class="mt-2 rounded-xl border border-delivered/30 bg-delivered-soft px-3 py-2 text-sm font-semibold text-delivered" data-testid="send-feedback">{{ sentNote }}</p>
           <div v-if="showDecline" class="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-paper-2 p-3">

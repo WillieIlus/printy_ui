@@ -7,6 +7,7 @@ import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
 import ManagerQuoteSendPanel from '~/components/manager/ManagerQuoteSendPanel.vue'
 import SendToClientSheet from '~/components/manager/SendToClientSheet.vue'
+import JobTicket from '~/components/job/JobTicket.vue'
 import DesignChip from '~/components/design/Chip.vue'
 import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
@@ -168,42 +169,39 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       <aside aria-label="Waiting to be quoted" class="min-w-0">
         <p class="eyebrow">01 · Waiting to be quoted</p>
         <div class="mt-3 flex flex-col gap-3">
-          <NuxtLink
+          <JobTicket
             v-for="quote in waiting"
             :key="quote.id"
-            :to="`/app/manager/quotes/${quote.id}`"
-            class="rounded-2xl border border-line bg-card p-4 shadow-card transition hover:-translate-y-0.5"
-          >
-            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2 tabular-nums" data-testid="waiting-code">{{ quote.code || quote.quote_request_reference || quote.reference }}</p>
-            <p class="mt-1 font-bold" data-testid="waiting-product">{{ configProductLabel(calculator.config, quote.product) }}</p>
-            <p class="text-sm text-ink-2">{{ quote.customer_name || quote.client_name || 'Client' }}</p>
-            <div class="mt-2 flex items-center gap-2">
-              <span class="rounded-full bg-amber-soft px-3 py-1 text-xs font-bold text-amber">{{ quote.status_label || quote.status }}</span>
-              <span class="ml-auto text-xs text-ink-2 tabular-nums">{{ new Date(quote.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span>
-            </div>
-          </NuxtLink>
+            compact
+            :href="`/app/manager/quotes/${quote.id}`"
+            :title="configProductLabel(calculator.config, quote.product)"
+            :code="quote.code || quote.quote_request_reference || quote.reference"
+            :counterpart="quote.customer_name || quote.client_name || 'Client'"
+            :ticket="quote.ticket ?? null"
+            viewer-role="manager"
+            :fallback-owner-label="quote.status_label || quote.status"
+            :fallback-action-label="quote.next_step?.next_action?.label || quote.status_label || quote.status"
+            :fallback-needs-action="Boolean(quote.next_step?.is_mine)"
+          />
           <p v-if="!waiting.length" class="rounded-2xl border border-line p-4 text-sm text-ink-2">No quotes waiting.</p>
         </div>
 
         <p class="eyebrow mt-8">Jobs in progress</p>
         <div class="mt-3 flex flex-col gap-2">
-          <NuxtLink
+          <JobTicket
             v-for="job in openJobs.slice(0, 4)"
             :key="job.id"
-            :to="`/app/manager/jobs/${job.id}`"
-            class="block rounded-xl border border-line bg-card px-4 py-3 text-sm hover:bg-paper-2"
-          >
-            <span class="flex items-start justify-between gap-3">
-              <span class="min-w-0">
-                <span class="block truncate font-semibold">{{ jobTitle(job) }}</span>
-                <span class="block text-xs text-ink-2">{{ job.client_name || 'Client' }}<span v-if="job.is_test_job"> · Test</span></span>
-              </span>
-              <span class="shrink-0 text-xs tabular-nums text-ink-2">{{ jobAmount(job) }}</span>
-            </span>
-            <span class="mt-1 block text-xs font-semibold" data-testid="job-status">{{ jobStatusView('manager', job).label }}</span>
-            <span class="block text-xs text-ink-2" data-testid="job-owner">{{ jobStatusView('manager', job).ownerLabel }}</span>
-            <span class="mt-1 block border-t border-dashed border-line pt-1 text-[11px] font-semibold tabular-nums tracking-wide" data-testid="job-code">{{ jobStatusView('manager', job).code }}</span>
-          </NuxtLink>
+            compact
+            :href="`/app/manager/jobs/${job.id}`"
+            :title="jobTitle(job)"
+            :code="jobStatusView('manager', job).code"
+            :spec="job.client_name ? `Client ${job.client_name}${job.is_test_job ? ' · Test' : ''}` : ''"
+            :ticket="job.ticket ?? null"
+            viewer-role="manager"
+            :fallback-owner-label="jobStatusView('manager', job).ownerLabel"
+            :fallback-action-label="jobStatusView('manager', job).label"
+            :fallback-needs-action="Boolean(job.next_step?.is_mine)"
+          />
           <p v-if="!openJobs.length" class="rounded-2xl border border-line p-4 text-sm text-ink-2">No jobs in progress.</p>
         </div>
       </aside>

@@ -155,6 +155,8 @@ onMounted(() => { manager.fetchJobs() })
             :completed="groupOf(job) === 'completed' || Boolean(job.muted)"
             :late="late(job)"
             :next-step="job.next_step ?? null"
+            :ticket="job.ticket ?? null"
+            role="manager"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No jobs here.</DesignEmptyNote>
         </div>
@@ -162,3 +164,4 @@ onMounted(() => { manager.fetchJobs() })
     </div>
   </div>
 </template>
+

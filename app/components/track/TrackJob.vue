@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
+import JobTicket from '~/components/job/JobTicket.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -125,7 +126,17 @@ onMounted(async () => {
     </UiCard>
 
     <UiCard v-if="view" class="mt-5" data-testid="track-result">
-      <div class="flex flex-wrap items-start justify-between gap-2">
+      <JobTicket
+        v-if="view.ticket"
+        :ticket="view.ticket"
+        :title="view.title"
+        :code="view.status.code"
+        :counterpart="view.status.ownerLabel"
+        :due-label="view.dueDate ? `Due ${dateLabel(view.dueDate)}` : ''"
+        :viewer-role="viewer === 'public' ? 'buyer' : viewer"
+        :completed="view.status.completed"
+      />
+      <div class="mt-4 flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
           <p class="eyebrow">Job ticket</p>
           <h2 class="mt-1 text-xl font-bold" data-testid="job-status">{{ view.status.label }}</h2>

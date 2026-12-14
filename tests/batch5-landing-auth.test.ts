@@ -235,7 +235,18 @@ describe('BUG-041 / BUG-042 landing chrome', () => {
     expect(text).not.toContain('Your job code')
     expect(text).not.toContain('Your print job')
     expect(text).not.toMatch(/\bYm\b/)
-    expect(page.find('[data-testid="hero-code"]').text()).toMatch(/^QR-\d{8}-\d{4}$/)
+    expect(page.find('[data-testid="ticket-code"]').text()).toMatch(/^QR-\d{8}-\d{4}$/)
+    expect(page.find('[data-testid="job-ticket"]').exists()).toBe(true)
+    expect(page.find('[data-testid="ticket-example"]').text()).toContain('Example job')
+    // A determinate progress bar under the seven chips, not an indeterminate spinner.
+    expect(page.findAll('[data-testid="stage-duration"]')).toHaveLength(7)
+    const bar = page.find('[data-testid="ticket-progress"]')
+    expect(bar.attributes('role')).toBe('progressbar')
+    expect(bar.attributes('aria-valuenow')).toBe('80')
+    expect(bar.find('div').attributes('style')).toContain('width: 80%')
+    expect(text).toContain('Started 2 hours ago')
+    expect(text).toContain('Remaining 30 min')
+    expect(text).toContain('Waiting for you')
     // .reg-mark carries position:relative in main.css, so it must sit inside
     // an absolutely positioned wrapper, never carry `absolute` itself.
     for (const mark of page.findAll('.reg-mark')) {

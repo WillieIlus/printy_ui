@@ -165,6 +165,8 @@ onMounted(async () => {
             :pill-label="quote.status_label || quote.status"
             :due-label="`Updated ${dateLabel(quote.updated_at)}`"
             :amount="quoteAmount(quote.client_total)"
+            :ticket="quote.ticket ?? null"
+            role="manager"
           />
           <DesignEmptyNote v-if="!clientQuotes.length">No quotes for this client yet.</DesignEmptyNote>
         </div>
@@ -187,6 +189,8 @@ onMounted(async () => {
             :completed="jobStatusView('manager', job).completed"
             :due-label="`Updated ${dateLabel(job.updated_at)}`"
             :amount="jobAmount(job.pricing)"
+            :ticket="job.ticket ?? null"
+            role="manager"
           />
           <DesignEmptyNote v-if="!clientJobs.length">No jobs for this client yet.</DesignEmptyNote>
         </div>

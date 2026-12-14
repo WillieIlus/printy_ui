@@ -38,6 +38,27 @@ export function minutesBetween(start: unknown, end: unknown): number | null {
   return Math.floor((to - from) / 60000)
 }
 
+/**
+ * A determinate percentage for a running job: the time already spent against
+ * the time spent plus the time still remaining. Returns null when there is not
+ * enough recorded time to draw an honest bar, so callers never fall back to a
+ * guessed or indeterminate spinner.
+ */
+export function determinatePercent(startedMinutes: unknown, remainingMinutes: unknown): number | null {
+  const started = readMinutes(startedMinutes)
+  const remaining = readMinutes(remainingMinutes)
+  if (started === null || remaining === null) return null
+  const total = started + remaining
+  if (total <= 0) return null
+  return Math.max(0, Math.min(100, Math.round((started / total) * 100)))
+}
+
+function readMinutes(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const minutes = Number(value)
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : null
+}
+
 /** Absolute local time for a recorded timestamp ("4 Dec, 10:40"). */
 export function stampLabel(value: unknown): string {
   const time = toTime(value)

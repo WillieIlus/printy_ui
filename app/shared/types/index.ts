@@ -364,6 +364,7 @@ export interface QuoteRequestSummary {
   attachments?: unknown[]
   created_at: string
   updated_at: string
+  ticket?: JobTicketProjection | null
 }
 
 export type BuyerQuoteItem =
@@ -648,6 +649,7 @@ export interface JobAssignment extends ServerListMeta {
   printer_workflow?: PrinterWorkflow | null
   can_undo?: boolean
   undo_expires_at?: string | null
+  ticket?: JobTicketProjection | null
 }
 
 /* ── user profile (settings) ── */
@@ -1027,6 +1029,7 @@ export interface ManagerQuoteRow extends ServerListMeta {
   updated_at: string
   managed_job: Record<string, unknown> | null
   artwork?: ManagerQuoteArtwork | null
+  ticket?: JobTicketProjection | null
   client_name?: string
   client_email?: string
   client_phone?: string | null
@@ -1327,6 +1330,46 @@ export interface NextStep {
   completed?: boolean
 }
 
+/** P10/P23: the one server-computed ticket shape for jobs and quote requests. */
+export interface JobTicketStage {
+  key: 'quote' | 'artwork' | 'payment' | 'production' | 'finishing' | 'qc' | 'delivery' | string
+  label: string
+  state: 'done' | 'current' | 'upcoming' | string
+  entered_at: string | null
+  exited_at: string | null
+  duration_seconds: number | null
+}
+
+export interface JobTicketProjection {
+  stage_count: number
+  current_stage_key: JobTicketStage['key']
+  stage_index: number
+  stages: JobTicketStage[]
+  started_at: string | null
+  due_at: string | null
+  server_now: string | null
+  progress: {
+    mode: 'time' | 'stage' | string
+    percent: number
+    elapsed_seconds: number | null
+    remaining_seconds: number | null
+    overdue_seconds: number
+    paused: boolean
+  }
+  owner: {
+    role: 'buyer' | 'manager' | 'printer' | 'admin' | 'public' | 'none' | string
+    label: string
+    is_mine: boolean
+  }
+  next_action: {
+    label: string
+    target: string | null
+  }
+  waiting_since: string | null
+  overdue_level: 'on_track' | 'overdue' | 'waiting_on_buyer' | 'done' | 'cancelled' | string
+  clock_rule?: string
+}
+
 export interface TrackedJob {
   id: number
   job_code: string
@@ -1367,6 +1410,7 @@ export interface TrackedJob {
     payment_block_reason?: string | null
     stage_owner?: string
   } | null
+  ticket?: JobTicketProjection | null
 }
 
 export interface JobStageTimeline {
@@ -1423,6 +1467,7 @@ export interface ManagerJobRow extends ServerListMeta {
   dispatched_at?: string | null
   timing?: JobTiming | null
   timeline?: JobStageTimeline | null
+  ticket?: JobTicketProjection | null
   [key: string]: unknown
 }
 
@@ -1712,6 +1757,7 @@ export interface ClientJobRecord extends ServerListMeta {
   pricing: ClientJobPricing
   timing?: JobTiming | null
   next_step?: NextStep
+  ticket?: JobTicketProjection | null
   [key: string]: unknown
 }
 

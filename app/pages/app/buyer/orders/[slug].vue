@@ -9,6 +9,7 @@ import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
 import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
 import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
+import JobTicket from '~/components/job/JobTicket.vue'
 import { jobStatusView, trackHref } from '~/shared/job-status'
 import { useBreadcrumbLeaf } from '~/composables/useBreadcrumbLeaf'
 import QuoteWorkflow from '~/components/buyer/QuoteWorkflow.vue'
@@ -334,6 +335,17 @@ onMounted(load)
     <UiAlert v-else-if="error" class="mt-5">{{ error }}</UiAlert>
 
     <template v-else-if="mode === 'request' && request">
+      <JobTicket
+        v-if="request.ticket"
+        class="mt-5"
+        :ticket="request.ticket"
+        :title="requestTitle"
+        :code="request.code || request.request_reference"
+        :counterpart="quoteManagerLabel(request)"
+        :amount="request.latest_response?.total != null ? formatKShTotal(request.latest_response.total) : ''"
+        :due-label="request.latest_response?.human_ready_text || ''"
+        viewer-role="buyer"
+      />
       <UiCard class="mt-5 p-5 md:p-8" data-testid="quote-card">
         <p class="eyebrow">Quote request</p>
         <h1 class="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{{ requestTitle }}</h1>
@@ -403,6 +415,18 @@ onMounted(load)
     </template>
 
     <template v-else>
+      <JobTicket
+        v-if="job?.ticket || jobCard?.ticket"
+        class="mt-5"
+        :ticket="job?.ticket ?? jobCard?.ticket ?? null"
+        :title="jobTitle"
+        :code="statusView.code"
+        :counterpart="job?.next_step?.headline || jobCard?.owner?.label || ''"
+        :amount="total ? formatKShTotal(total) : ''"
+        :due-label="tracked?.due_at ? `Due ${stampLabel(tracked.due_at)}` : ''"
+        viewer-role="buyer"
+        :completed="completed"
+      />
       <UiCard class="mt-5 p-5 md:p-8" data-testid="job-card">
         <!-- Batch 4 item 1: the shared status, owner and code (same words as the other desks). -->
         <JobStatusHeader :view="statusView" :title="jobTitle" :late="late">

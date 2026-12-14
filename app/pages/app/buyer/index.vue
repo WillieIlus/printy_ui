@@ -10,7 +10,7 @@ import { useShopStore } from '~/stores/shop'
 import { formatKShTotal } from '~/utils/money'
 import { quoteManagerLabel } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
-import type { BuyerQuoteItem, ClientJobRecord, NextStep } from '~/shared/types'
+import type { BuyerQuoteItem, ClientJobRecord, JobTicketProjection, NextStep } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
 useHead({ title: 'Your orders' })
@@ -37,6 +37,7 @@ interface OrderRow {
   section: string
   muted: boolean
   nextStep?: NextStep | null
+  ticket?: JobTicketProjection | null
 }
 
 const clientJobs = useClientJobsStore()
@@ -140,6 +141,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     section: String(job.section || (completed ? 'completed' : 'in_progress')),
     muted: completed,
     nextStep: job.next_step ?? null,
+    ticket: job.ticket ?? null,
   }
 }
 
@@ -170,6 +172,7 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     section: String(item.section || 'new'),
     muted: completed,
     nextStep: step,
+    ticket: request.ticket ?? null,
   }
 }
 
@@ -282,6 +285,8 @@ onMounted(async () => {
           :completed="row.completed"
           :late="row.late"
           :next-step="row.nextStep"
+          :ticket="row.ticket"
+          role="buyer"
         />
         <ReorderButton v-if="row.reorderId" list class="mt-2 text-right" :job-id="row.reorderId" />
       </div>

@@ -3,10 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
+import JobTicket from '~/components/job/JobTicket.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { buildTrackView, trackingLookup } from '~/shared/job-view'
 import { useAuthStore } from '~/stores/auth'
+import type { JobTicketProjection } from '~/shared/types'
 
 definePageMeta({ layout: 'default' })
 usePageSeo({
@@ -26,6 +28,17 @@ const result = ref<Record<string, unknown> | null>(null)
 
 const signedIn = computed(() => auth.isAuthenticated)
 const view = computed(() => buildTrackView({ payload: result.value, viewer: 'buyer' }))
+const ticket = computed(() => {
+  const source = result.value
+  if (!source) return null
+  const job = source.job as Record<string, unknown> | undefined
+  return ((source.ticket ?? job?.ticket) as JobTicketProjection | null) ?? null
+})
+const trackTitle = computed(() => {
+  const source = result.value
+  const job = source?.job as Record<string, unknown> | undefined
+  return String(source?.title || source?.job_title || job?.title || 'Print job')
+})
 
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
@@ -65,8 +78,9 @@ async function track() {
   }
 }
 
-onMounted(() => {
-  if (signedIn.value && code.value.trim()) track()
+onMounted(async () => {
+  await auth.initialize()
+  if (signedIn.value && code.value.trim()) await track()
 })
 </script>
 
@@ -86,7 +100,8 @@ onMounted(() => {
     </UiCard>
 
     <UiCard v-if="result" class="mt-5 p-4 sm:p-5">
-      <div class="flex flex-wrap items-start justify-between gap-2">
+      <JobTicket v-if="ticket" :ticket="ticket" :title="trackTitle" :code="view.code" viewer-role="buyer" />
+      <div class="mt-4 flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
           <p class="eyebrow">Job ticket</p>
           <h2 class="mt-1 break-words text-xl font-bold">{{ view.statusLabel }}</h2>

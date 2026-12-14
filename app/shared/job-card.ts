@@ -1,5 +1,6 @@
 /** Types for the one role-aware job card envelope (law 23-24). */
 import type { ViewerRole } from './vocabulary'
+import type { JobTicketProjection } from './types'
 
 export interface JobCardStage {
   key: string
@@ -90,6 +91,7 @@ export interface JobCardJob {
   shop?: JobCardParty
   internal_status?: string
   internal_status_label?: string
+  ticket?: JobTicketProjection | null
 }
 
 export interface JobCardEnvelope {

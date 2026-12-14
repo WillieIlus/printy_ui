@@ -16,6 +16,7 @@
  * that stage is current and the rest are pending.
  */
 import { jobStatusView, type JobStatusView, type JobViewer } from './job-status'
+import type { JobTicketProjection } from './types'
 
 export interface TrackStage {
   key: string
@@ -29,6 +30,7 @@ export interface TrackStage {
 
 export interface TrackView {
   status: JobStatusView
+  title: string
   stages: TrackStage[]
   dueDate: string | null
   isLate: boolean
@@ -36,6 +38,7 @@ export interface TrackView {
   totalTakenMinutes: number | null
   headline: string
   badge: 'Completed' | 'Running late' | 'On track' | 'Cancelled' | 'Disputed'
+  ticket: JobTicketProjection | null
 }
 
 type Dict = Record<string, unknown>
@@ -120,6 +123,7 @@ export function trackView(payload: unknown, viewer: JobViewer, now: Date = new D
       : `${status.label}. ${status.ownerLabel}.`
   return {
     status,
+    title: str(source.title) || str(obj(source.job)?.title) || 'Print job',
     stages,
     dueDate: str(timeline?.due_date) || str(source.due_date) || str(timing?.due_date) || null,
     isLate,
@@ -127,6 +131,7 @@ export function trackView(payload: unknown, viewer: JobViewer, now: Date = new D
     totalTakenMinutes: num(timeline?.total_taken_minutes),
     headline,
     badge: status.completed ? 'Completed' : status.cancelled ? 'Cancelled' : status.disputed ? 'Disputed' : isLate ? 'Running late' : 'On track',
+    ticket: (source.ticket as JobTicketProjection | null | undefined) ?? null,
   }
 }
 

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import DesignButton from '~/components/design/Button.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
@@ -56,7 +56,7 @@ const rateCardConfirmed = ref<boolean | null>(null)
 const setupNeeded = computed(() => !shopReady.value || rateCardConfirmed.value === false)
 const setupHref = computed(() => (shopReady.value ? '/app/printer/rates' : '/app/printer/shop'))
 const setupMessage = computed(() => (shopReady.value
-  ? 'Finish your price list — you are not visible to managers until it is saved and confirmed.'
+  ? 'Finish your price list â€” you are not visible to managers until it is saved and confirmed.'
   : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
 const groups = computed(() => groupBySection(items.value))
@@ -82,7 +82,7 @@ function dueLabel(item: JobAssignment): string {
 }
 
 function amount(item: JobAssignment): string {
-  return item.payout_amount ? formatKSh(item.payout_amount) : '—'
+  return item.payout_amount ? formatKSh(item.payout_amount) : 'â€”'
 }
 
 onMounted(async () => {
@@ -124,7 +124,7 @@ onMounted(async () => {
 
     <div v-else class="mt-8 flex flex-col gap-8">
       <section v-for="group in groups" :key="group.key" :aria-label="group.label" :data-section="group.key">
-        <DesignSectionLabel>{{ group.label }} · {{ group.items.length }}</DesignSectionLabel>
+        <DesignSectionLabel>{{ group.label }} Â· {{ group.items.length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="item in group.items"
@@ -143,6 +143,8 @@ onMounted(async () => {
             :completed="isDone(item)"
             :late="late(item)"
             :next-step="item.next_step ?? null"
+            :ticket="item.ticket ?? null"
+            role="printer"
           />
           <DesignEmptyNote v-if="!group.items.length">Nothing here.</DesignEmptyNote>
         </div>
@@ -150,3 +152,4 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+

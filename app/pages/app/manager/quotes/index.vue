@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { humanProductLabel } from '~/shared/calculator-config'
 import { computed, onMounted, ref } from 'vue'
 import { Search } from 'lucide-vue-next'
@@ -43,7 +43,7 @@ const resendingId = ref<number | null>(null)
 const rowNotes = ref<Record<number, string>>({})
 
 function calcEarnings(row: CalcQuoteRow): string {
-  return row.manager_earnings == null ? '' : ` · You earn ${formatKSh(row.manager_earnings)}`
+  return row.manager_earnings == null ? '' : ` Â· You earn ${formatKSh(row.manager_earnings)}`
 }
 
 function calcTitle(row: CalcQuoteRow): string {
@@ -119,13 +119,13 @@ const groups = computed(() => [
 ] as const)
 
 function amount(row: ManagerQuoteRow): string {
-  return row.client_total ? formatKShTotal(row.client_total) : '—'
+  return row.client_total ? formatKShTotal(row.client_total) : 'â€”'
 }
 
 function counterpart(row: ManagerQuoteRow): string {
   const client = row.client_name || row.customer_name || 'Client'
   const shop = row.shop_name || ''
-  return `Client ${client}${shop ? ` · ${shop}` : ''}`
+  return `Client ${client}${shop ? ` Â· ${shop}` : ''}`
 }
 
 function dueLabel(row: ManagerQuoteRow): string {
@@ -156,7 +156,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
     </div>
 
     <section aria-label="Calculator quotes" class="mt-6">
-      <DesignSectionLabel>Sent from calculator · {{ calcRows.length }}</DesignSectionLabel>
+      <DesignSectionLabel>Sent from calculator Â· {{ calcRows.length }}</DesignSectionLabel>
       <div v-if="manager.calculatorQuotesLoading && !calcRows.length" class="mt-3 flex flex-col gap-3" data-testid="calc-loading">
         <div v-for="i in 2" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
       </div>
@@ -170,17 +170,17 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold">{{ calcTitle(row) }}</p>
-              <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> · Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
+              <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> Â· Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
               <NextStepLine class="mt-2" :next-step="row.next_step ?? null" />
             </div>
             <div class="flex flex-col items-end gap-1">
               <DesignStatusPill :kind="calculatorQuoteChip(row.status).kind" :icon="calculatorQuoteChip(row.status).icon">{{ calculatorQuoteChip(row.status).label }}</DesignStatusPill>
-              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKShTotal(row.client_price) : '—' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
+              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKShTotal(row.client_price) : 'â€”' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
             </div>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">
             <DesignButton v-if="row.quote_request_id" :href="`/app/manager/quotes/${row.quote_request_id}`" tone="outline" size="sm">View</DesignButton>
-            <DesignButton v-if="['sent', 'viewed'].includes(row.status)" tone="outline" size="sm" :disabled="resendingId === row.id" data-testid="calc-resend" @click="resendCalc(row)">{{ resendingId === row.id ? 'Resending…' : 'Resend' }}</DesignButton>
+            <DesignButton v-if="['sent', 'viewed'].includes(row.status)" tone="outline" size="sm" :disabled="resendingId === row.id" data-testid="calc-resend" @click="resendCalc(row)">{{ resendingId === row.id ? 'Resendingâ€¦' : 'Resend' }}</DesignButton>
             <DesignButton v-if="['sent', 'viewed', 'expired'].includes(row.status)" tone="primary" size="sm" data-testid="calc-edit" @click="editCalc(row)">Edit</DesignButton>
           </div>
           <p v-if="rowNotes[row.id]" class="mt-2 text-xs font-semibold text-ink-2" role="status">{{ rowNotes[row.id] }}</p>
@@ -195,7 +195,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
 
     <div v-else class="mt-6 flex flex-col gap-8">
       <section v-for="group in groups" :key="group.key" :aria-label="group.name">
-        <DesignSectionLabel>{{ group.name }} · {{ filtered.filter(row => groupOf(row) === group.key).length }}</DesignSectionLabel>
+        <DesignSectionLabel>{{ group.name }} Â· {{ filtered.filter(row => groupOf(row) === group.key).length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="row in filtered.filter(item => groupOf(item) === group.key)"
@@ -213,6 +213,8 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             :needs-action="Boolean(row.next_step?.is_mine)"
             :completed="groupOf(row) === 'done'"
             :next-step="row.next_step ?? null"
+            :ticket="row.ticket ?? null"
+            role="manager"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No quotes here.</DesignEmptyNote>
         </div>
@@ -220,3 +222,4 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
     </div>
   </div>
 </template>
+

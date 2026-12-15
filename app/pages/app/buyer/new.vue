@@ -57,7 +57,8 @@ const calculatorSummary = computed(() => {
   const label = store.config?.products?.find(product => product.key === spec.product_type)?.label || 'Print job'
   const quantity = Number(spec.quantity)
   const pieces = Number.isFinite(quantity) && quantity > 0 ? ` · ${quantity.toLocaleString('en-KE')} pieces` : ''
-  return `${label}${pieces} — tap to change product, paper or quantity`
+  const price = store.previewStatus === 'ready' ? String(store.preview?.display_price_text || '').trim() : ''
+  return `${label}${pieces}${price ? ` · ${price}` : ''} — tap to change product, paper or quantity`
 })
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null

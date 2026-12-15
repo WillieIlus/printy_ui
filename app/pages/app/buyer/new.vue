@@ -314,7 +314,7 @@ watch(withManager, (value) => {
 
       <UiCard>
         <div v-if="!store.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
-          The live calculator is loading its product list. If this stays empty, refresh to try again.
+          {{ store.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
         </div>
         <template v-else>
           <CalculatorFields />

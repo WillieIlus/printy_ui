@@ -386,4 +386,42 @@ describe('P18 new quote products', () => {
       body: expect.objectContaining({ product_type: key }),
     }))
   })
+
+  it('mutes a product no printer can price and removes it from the calculator even when already selected', async () => {
+    const gatedConfig = {
+      ...config,
+      products: config.products.map(product => product.key === 'letterhead'
+        ? { ...product, available: false, muted: true, unavailable_reason: 'No printer on Printy can price this product yet.' }
+        : { ...product, available: true, muted: false }),
+    } as unknown as CalculatorConfig
+
+    // A spec already in the calculator (e.g. restored from storage) is moved
+    // away from the muted product instead of staying on a dead product.
+    const store = useCalculatorStore()
+    store.$reset()
+    window.localStorage.clear()
+    store.config = config as unknown as CalculatorConfig
+    store.configStatus = 'ready'
+    store.setProduct('letterhead')
+    expect(store.spec?.product_type).toBe('letterhead')
+
+    apiMock.mockImplementation(async (url: string, options?: { body?: { product_type?: string } }) => {
+      if (url === '/calculator/config/') return gatedConfig
+      if (url === '/calculator/public-preview/') return businessCardPreview()
+      if (url === '/public/recommended-managers/') return recommended
+      return {}
+    })
+    await store.loadConfig(true)
+    expect(store.selectableProducts.map(p => p.key)).not.toContain('letterhead')
+    expect(store.spec?.product_type).toBe('business_card')
+    store.setProduct('letterhead')
+    expect(store.spec?.product_type).toBe('business_card')
+
+    apiMock.mockClear()
+    const page = await mount((await import('~/pages/index.vue')).default)
+    await flushPromises()
+    const labels = page.findAll('button').map(button => button.text())
+    expect(labels).not.toContain('Letterheads / Conqueror')
+    expect(labels).toContain('Business Cards')
+  })
 })

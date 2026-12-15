@@ -10,7 +10,7 @@ import {
   type CalculatorSpec,
 } from '~/shared/calculator-spec'
 import { buildPublicPreviewPayload } from '~/shared/calculator-spec'
-import { isPublicCalculatorProduct, type CalculatorConfig, type CalculatorProductConfig } from '~/shared/calculator-config'
+import { isCalculatorProductAvailable, type CalculatorConfig, type CalculatorProductConfig } from '~/shared/calculator-config'
 import { defaultPaperPatch, paperSelectionMissing } from '~/constants/design/calculator-tiers'
 import { useApi } from '~/composables/useApi'
 import { useAuthStore } from '~/stores/auth'
@@ -140,7 +140,7 @@ export const useCalculatorStore = defineStore('calculator', {
     editingDraftId: null as number | null,
   }),
   getters: {
-    selectableProducts: state => (state.config?.products ?? []).filter(p => isPublicCalculatorProduct(p.key)),
+    selectableProducts: state => (state.config?.products ?? []).filter(p => isCalculatorProductAvailable(p)),
     canPrice: (state): boolean => Boolean(state.preview?.can_calculate && state.preview.display_price_text),
     previewMedian: (state): number | null => {
       const median = state.preview?.market_range?.median
@@ -240,11 +240,24 @@ export const useCalculatorStore = defineStore('calculator', {
         const config = await api<CalculatorConfig>(API.calculator.config, { auth: false })
         this.config = config
         this.configStatus = 'ready'
+        this.ensureAvailableProduct()
       } catch (error) {
         this.configStatus = 'error'
         this.configError = 'We could not load the calculator right now.'
         throw error
       }
+    },
+    /**
+     * If the product already in the calculator is no longer offered (paused
+     * or no printer can price it), move to the first priceable product rather
+     * than leaving a dead product active. Historical quotes keep their data.
+     */
+    ensureAvailableProduct() {
+      if (!this.config || !this.spec) return
+      if (this.selectableProducts.some(p => p.key === this.spec?.product_type)) return
+      const first = this.selectableProducts[0]
+      if (first) this.setProduct(first.key)
+      else this.clear()
     },
     /** Only new calculators use this list; saved quote snapshots retain the full config. */
     restoreSelection() {
@@ -271,7 +284,11 @@ export const useCalculatorStore = defineStore('calculator', {
       if (!this.config) {
         return
       }
-      const product = this.config.products.find((p) => p.key === productKey) ?? null
+      const candidate = this.config.products.find((p) => p.key === productKey) ?? null
+      if (!candidate || candidate.available === false || candidate.muted === true) {
+        return
+      }
+      const product = candidate
       const next = ensurePaperSelection(makeDefaultSpec(product, this.config, previous), product, this.config)
       this.persist(next)
       this.quantityError = ''

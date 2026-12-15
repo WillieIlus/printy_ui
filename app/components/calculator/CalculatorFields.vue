@@ -134,7 +134,7 @@ function choosePaper(value: string) {
       </button>
     </div>
     <div v-else-if="!products.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
-      The live calculator is loading its product list…
+      {{ store.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list…' }}
     </div>
     <template v-else>
       <div>

@@ -151,7 +151,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         <p class="eyebrow">02 Â· Detailed calculator</p>
         <UiCard class="dot-grid mt-3">
           <div v-if="!calculator.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
-            The live calculator is loading its product list. If this stays empty, refresh to try again.
+            {{ calculator.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
           </div>
           <template v-else>
             <CalculatorFields />

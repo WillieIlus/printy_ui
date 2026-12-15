@@ -56,6 +56,10 @@ export interface CalculatorProductConfig {
   size_options?: CalculatorSizeOption[] | null
   fields: CalculatorConfigField[]
   color_mode_options?: CalculatorFieldOption[] | null
+  /** Server capability: false when no active printer can price this product. */
+  available?: boolean
+  muted?: boolean
+  unavailable_reason?: string
 }
 
 export interface CalculatorSpeedTierConfig {
@@ -310,6 +314,18 @@ export const KNOWN_FINISHING_FIELD_KEYS = [
 
 export function isPublicCalculatorProduct(productKey: string): boolean {
   return !(PUBLIC_CALCULATOR_HIDDEN_PRODUCTS as readonly string[]).includes(productKey)
+}
+
+/**
+ * A product is offered in the calculator only when it is not paused AND the
+ * server says at least one printer can price it. The server sets available /
+ * muted per product in /calculator/config/; older payloads without those fields
+ * stay available.
+ */
+export function isCalculatorProductAvailable(
+  product: Pick<CalculatorProductConfig, 'key' | 'available' | 'muted'>,
+): boolean {
+  return isPublicCalculatorProduct(product.key) && product.available !== false && product.muted !== true
 }
 
 /** True when a field is finishing that the public calculator must hide. */

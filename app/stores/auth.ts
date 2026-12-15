@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { API } from '~/shared/api-paths'
 import type { AuthUser, ClientInviteClaimPayload, ClientInviteClaimResult, DashboardRole, LoginPayload, RegisterPayload, RegisterResponse, ResetPasswordPayload } from '~/shared/types'
 import { authCookies, tryAuthCookies, type AuthCookieBackend } from '~/shared/auth-cookies'
+import { notifyAuthChanged } from '~/shared/auth-sync'
 import type { ApiClient } from '~/shared/api'
 import { dashboardRoleFromPath, dashboardRouteForRole, isRoleAccessible, normalizeDashboardRole, resolveAccessibleRoles, resolveDashboardRole } from '~/shared/workspace'
 
@@ -14,11 +15,7 @@ function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
 }
 
 function notifyOtherTabs() {
-  if (import.meta.client && typeof BroadcastChannel !== 'undefined') {
-    const channel = new BroadcastChannel('printy-identity')
-    channel.postMessage('changed')
-    channel.close()
-  }
+  if (import.meta.client) notifyAuthChanged()
 }
 
 function wait(ms: number) {

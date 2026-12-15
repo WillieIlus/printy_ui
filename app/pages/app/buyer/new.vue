@@ -51,6 +51,14 @@ const currentPreview = computed(() => store.previewStatus === 'ready'
 const canSubmit = computed(() => Boolean(store.spec) && Number(store.spec?.quantity) > 0
   && !store.quantityError && !store.paperError && delivery.value.trim().length > 0 && !busy.value
   && (!isReorder || currentPreview.value))
+const calculatorSummary = computed(() => {
+  const spec = store.spec
+  if (!spec) return 'Tap to choose a product'
+  const label = store.config?.products?.find(product => product.key === spec.product_type)?.label || 'Print job'
+  const quantity = Number(spec.quantity)
+  const pieces = Number.isFinite(quantity) && quantity > 0 ? ` · ${quantity.toLocaleString('en-KE')} pieces` : ''
+  return `${label}${pieces} — tap to change product, paper or quantity`
+})
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 function queueRefresh() {
@@ -312,16 +320,26 @@ watch(withManager, (value) => {
       <p v-if="manager" class="mb-4 rounded-xl bg-mint p-3 text-sm">Your selected manager, <strong>{{ manager.display_name }}</strong>, will handle this request.</p>
       <p v-else-if="pendingManager?.name" class="mb-4 rounded-xl bg-mint p-3 text-sm">The manager you picked, <strong>{{ pendingManager.name }}</strong>, will handle this request.</p>
 
-      <UiCard>
-        <div v-if="!store.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
-          {{ store.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
+      <details class="group rounded-2xl border border-line bg-card shadow-card" data-testid="buyer-calculator-fold">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 [&::-webkit-details-marker]:hidden">
+          <span class="min-w-0">
+            <span class="block font-bold">Calculator</span>
+            <span class="mt-0.5 block truncate text-xs text-ink-2">{{ calculatorSummary }}</span>
+          </span>
+          <span class="shrink-0 text-xs font-bold uppercase tracking-wider text-role group-open:hidden">Open</span>
+          <span class="hidden shrink-0 text-xs font-bold uppercase tracking-wider text-ink-2 group-open:inline">Close</span>
+        </summary>
+        <div class="border-t border-line p-5">
+          <div v-if="!store.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
+            {{ store.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
+          </div>
+          <template v-else>
+            <CalculatorFields />
+            <div class="mt-6"><PricePanel /></div>
+            <div class="mt-6"><SpeedOptions /></div>
+          </template>
         </div>
-        <template v-else>
-          <CalculatorFields />
-          <div class="mt-6"><PricePanel /></div>
-          <div class="mt-6"><SpeedOptions /></div>
-        </template>
-      </UiCard>
+      </details>
 
       <h2 class="mt-8 text-2xl font-bold">Choose your manager</h2>
       <p class="mt-1 text-sm text-ink-2">Your managers rank first. Pick one, or let Printy assign a verified manager.</p>

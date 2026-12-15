@@ -54,6 +54,14 @@ describe('public links', () => {
     expect(links.find(link => link.text() === 'Sign up')?.attributes('href')).toBe('/sign-up')
   })
 
+  it('the public header has no dead price shortcut', async () => {
+    const DefaultLayout = (await import('~/layouts/default.vue')).default
+    const wrapper = await mountSuspended(DefaultLayout, { slots: { default: '<div />' } })
+    const links = wrapper.findAll('a')
+    expect(links.some(link => /price/i.test(link.text()))).toBe(false)
+    expect(links.some(link => link.attributes('href') === '/#price')).toBe(false)
+  })
+
   it('every footer link lands on a real page', async () => {
     const wrapper = await mountSuspended(SiteFooter)
     const hrefs = wrapper.findAll('a').map(anchor => anchor.attributes('href') ?? '')

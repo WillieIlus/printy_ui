@@ -6,6 +6,7 @@ import UiButton from '~/components/UiButton.vue'
 import { useAuthStore } from '~/stores/auth'
 import { SITE_FOOTER_LINKS } from '~/utils/design/nav'
 import { dashboardRouteForRole } from '~/shared/workspace'
+import AccountMenu from '~/components/layout/AccountMenu.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -25,15 +26,22 @@ const deskHref = computed(() => dashboardRouteForRole(auth.dashboardRole))
 
     <header class="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-        <NuxtLink to="/" aria-label="Printy home"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
-        <NuxtLink to="/track" class="hidden text-sm font-semibold md:block">Track a job</NuxtLink>
+        <NuxtLink to="/" aria-label="Printy home" class="shrink-0"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
+        <nav class="hidden items-center gap-7 md:flex" aria-label="Public">
+          <NuxtLink to="/track" class="text-sm font-semibold text-ink transition-colors hover:text-role">Track a job</NuxtLink>
+          <NuxtLink to="/#how-it-works" class="text-sm font-semibold text-ink transition-colors hover:text-role">How it works</NuxtLink>
+        </nav>
         <div class="flex items-center gap-1 sm:gap-2">
           <!-- QA BUG-042: the mobile header had no way to track a job. -->
-          <NuxtLink to="/track" class="px-2 text-sm font-semibold md:hidden" data-testid="header-track">Track</NuxtLink>
-          <UiButton v-if="!signedIn" to="/sign-in" tone="ghost" class="!px-3 sm:!px-5">Sign in</UiButton>
-          <UiButton v-if="!signedIn" to="/sign-up" tone="outline" class="!px-3 sm:!px-5">Sign up</UiButton>
-          <UiButton v-else :to="deskHref" tone="outline" class="!px-3 sm:!px-5">Open desk</UiButton>
-          <UiButton to="/#price" class="!px-3 sm:!px-5"><span class="sm:hidden">Price →</span><span class="hidden sm:inline">Instant price →</span></UiButton>
+          <NuxtLink to="/track" class="px-2 py-2 text-sm font-semibold text-ink md:hidden" data-testid="header-track">Track</NuxtLink>
+          <template v-if="!signedIn">
+            <UiButton to="/sign-in" tone="ghost" class="!px-3 sm:!px-5">Sign in</UiButton>
+            <UiButton to="/sign-up" class="!px-3 sm:!px-5">Sign up</UiButton>
+          </template>
+          <template v-else>
+            <UiButton :to="deskHref" tone="outline" class="!px-3 sm:!px-5">Open desk</UiButton>
+            <AccountMenu compact />
+          </template>
         </div>
       </div>
     </header>

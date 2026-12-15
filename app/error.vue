@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { NuxtError } from '#app'
 import { PackageSearch } from 'lucide-vue-next'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import DesignButton from '~/components/design/Button.vue'
 import { safeTrim } from '~/shared/text'
 import { SITE_FOOTER_LINKS } from '~/utils/design/nav'
+import { useAuthStore } from '~/stores/auth'
 
 const props = defineProps<{ error: NuxtError }>()
 const route = useRoute()
+const auth = useAuthStore()
+const mounted = ref(false)
+const signedIn = computed(() => mounted.value && auth.isAuthenticated)
+const homeHref = computed(() => (signedIn.value ? auth.homeRoute : '/'))
 
 const code = computed(() => String(props.error?.statusCode || 404))
 // API failures are thrown as createError({ statusCode, message }) — only
@@ -46,6 +51,8 @@ const DYNAMIC_ROUTES = [
 ]
 
 onMounted(() => {
+  mounted.value = true
+  void auth.initialize().catch(() => {})
   if (Number(props.error?.statusCode) !== 404) return
   const current = route.path
   if (!DYNAMIC_ROUTES.some(pattern => pattern.test(current))) return
@@ -64,12 +71,17 @@ function retry() { window.location.reload() }
 function go(redirect: string) {
   return clearError({ redirect })
 }
+
+async function signOut() {
+  await auth.logout()
+}
 </script>
 
 <template>
   <div class="min-h-screen bg-paper paper-noise">
     <header class="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
-      <NuxtLink to="/" aria-label="Printy home"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
+      <NuxtLink :to="homeHref" aria-label="Printy home"><PrintyLogo variant="logo" :height="32" /></NuxtLink>
+      <DesignButton v-if="signedIn" tone="outline" size="sm" data-testid="error-sign-out" @click="signOut">Sign out</DesignButton>
     </header>
 
     <main class="mx-auto max-w-xl px-4 py-20 text-center">
@@ -80,7 +92,7 @@ function go(redirect: string) {
 
       <div class="mt-7 flex flex-wrap justify-center gap-3">
         <DesignButton v-if="code === '503'" @click="retry">Retry</DesignButton>
-        <DesignButton tone="primary" size="lg" @click="go('/')">Back to home</DesignButton>
+        <DesignButton tone="primary" size="lg" data-testid="error-home" @click="go(homeHref)">Back to home</DesignButton>
         <DesignButton tone="outline" size="lg" @click="go('/track')"><PackageSearch class="h-4 w-4" aria-hidden="true" /> Track a job</DesignButton>
       </div>
     </main>

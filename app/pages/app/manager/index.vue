@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
@@ -23,6 +23,22 @@ useHead({ title: 'Calculator' })
 
 const manager = useManagerStore()
 const calculator = useCalculatorStore()
+const route = useRoute()
+const calculatorFold = ref<HTMLDetailsElement | null>(null)
+const calculatorOpen = ref(false)
+
+function syncCalculatorFold(event: Event) {
+  calculatorOpen.value = (event.target as HTMLDetailsElement).open
+}
+
+async function openCalculator() {
+  calculatorOpen.value = true
+  await nextTick()
+  const fold = calculatorFold.value
+  if (!fold) return
+  fold.open = true
+  fold.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 /** One definition for "waiting on manager": the quote projection owns it. */
 const waiting = computed(() => manager.quotes
@@ -67,6 +83,11 @@ onMounted(() => {
   void manager.fetchClients()
   void manager.fetchProfile()
   void loadCalculator()
+  if (route.hash === '#manager-calculator') void openCalculator()
+})
+
+watch(() => route.hash, (hash) => {
+  if (hash === '#manager-calculator') void openCalculator()
 })
 
 async function loadCalculator() {
@@ -103,7 +124,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         <h1 class="mt-1 text-3xl font-bold">Calculator</h1>
         <p class="mt-1 text-sm text-ink-2">Price the work, then pick up the requests waiting on you.</p>
       </div>
-      <UiButton to="#manager-calculator" data-testid="new-quote-home">New quote</UiButton>
+      <UiButton data-testid="new-quote-home" @click="openCalculator">New quote</UiButton>
     </div>
 
     <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -148,22 +169,37 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
     <!-- Batch 4 item 6: grid-cols-1 + min-w-0 so long content cannot widen the page at 390 px. -->
     <div class="mt-8 grid grid-cols-1 gap-10">
       <div class="min-w-0 scroll-mt-24" id="manager-calculator">
-        <p class="eyebrow">02 Â· Detailed calculator</p>
-        <UiCard class="dot-grid mt-3">
-          <div v-if="!calculator.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
-            {{ calculator.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
+        <details
+          ref="calculatorFold"
+          class="group mt-3 scroll-mt-24 rounded-2xl border border-line bg-card shadow-card"
+          data-testid="manager-calculator-fold"
+          @toggle="syncCalculatorFold"
+        >
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 [&::-webkit-details-marker]:hidden">
+            <span class="min-w-0">
+              <span class="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-2">02 &middot; Detailed calculator</span>
+              <span class="mt-1 block font-bold">Price a custom job</span>
+              <span class="mt-0.5 block truncate text-xs text-ink-2">{{ productLabel }} &middot; {{ spec?.quantity ?? 0 }} pieces — tap to open</span>
+            </span>
+            <span class="shrink-0 text-xs font-bold uppercase tracking-wider text-role group-open:hidden">Open</span>
+            <span class="hidden shrink-0 text-xs font-bold uppercase tracking-wider text-ink-2 group-open:inline">Close</span>
+          </summary>
+          <div class="dot-grid border-t border-line p-5">
+            <div v-if="!calculator.selectableProducts.length" class="rounded-xl border border-dashed border-line-strong bg-card/60 p-5 text-sm text-ink-2">
+              {{ calculator.configStatus === 'ready' ? 'No product can be priced right now. Check back shortly.' : 'The live calculator is loading its product list. If this stays empty, refresh to try again.' }}
+            </div>
+            <template v-else>
+              <CalculatorFields />
+              <div class="mt-6"><PricePanel /></div>
+              <div class="mt-6"><SpeedOptions /></div>
+              <ManagerQuoteSendPanel />
+            </template>
+            <div class="mt-6 flex flex-wrap items-center gap-3">
+              <SendToClientSheet />
+              <span class="text-xs text-ink-2">{{ productLabel }} &middot; {{ spec?.quantity ?? 0 }} pieces</span>
+            </div>
           </div>
-          <template v-else>
-            <CalculatorFields />
-            <div class="mt-6"><PricePanel /></div>
-            <div class="mt-6"><SpeedOptions /></div>
-            <ManagerQuoteSendPanel />
-          </template>
-          <div class="mt-6 flex flex-wrap items-center gap-3">
-            <SendToClientSheet />
-            <span class="text-xs text-ink-2">{{ productLabel }} Â· {{ spec?.quantity ?? 0 }} pieces</span>
-          </div>
-        </UiCard>
+        </details>
       </div>
 
       <aside aria-label="Waiting to be quoted" class="min-w-0">

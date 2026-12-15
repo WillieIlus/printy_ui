@@ -21,18 +21,20 @@ const deskHref = computed(() => dashboardRouteForRole(auth.dashboardRole))
         <PrintyLogo variant="logo" :height="32" />
       </NuxtLink>
 
-      <nav class="hidden items-center gap-6 md:flex" aria-label="Public">
-        <NuxtLink to="/track" class="text-sm font-semibold text-ink hover:text-role">Track a job</NuxtLink>
+      <nav class="hidden items-center gap-7 md:flex" aria-label="Public">
+        <NuxtLink to="/track" class="text-sm font-semibold text-ink transition-colors hover:text-role">Track a job</NuxtLink>
+        <NuxtLink to="/#how-it-works" class="text-sm font-semibold text-ink transition-colors hover:text-role">How it works</NuxtLink>
       </nav>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1 sm:gap-2">
+        <NuxtLink to="/track" class="px-2 py-2 text-sm font-semibold text-ink md:hidden" data-testid="header-track">Track</NuxtLink>
         <template v-if="signedIn">
           <DesignButton :href="deskHref" tone="outline" size="sm">Open desk</DesignButton>
           <AccountMenu compact />
         </template>
         <template v-else>
           <DesignButton href="/sign-in" tone="ghost" size="sm">Sign in</DesignButton>
-          <DesignButton href="/#price" tone="primary" size="sm">Instant price →</DesignButton>
+          <DesignButton href="/sign-up" tone="primary" size="sm">Sign up</DesignButton>
         </template>
       </div>
     </div>

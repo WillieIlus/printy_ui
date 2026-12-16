@@ -25,12 +25,16 @@ export const useAdminStore = defineStore('admin', {
     analytics: null as AdminDashboardPayload['analytics'] | null,
     reporting: null as Record<string, any> | null,
     loading: false,
+    reportingLoading: false,
+    countsLoaded: false,
+    reportingLoaded: false,
     error: '' as string,
     /** Label of the record currently drilled into — becomes the breadcrumb leaf. */
     focus: null as string | null,
   }),
   getters: {
     hasCounts: (state) => Object.values(state.counts).some((value) => value > 0),
+    busy: (state) => state.loading || state.reportingLoading,
   },
   actions: {
     setFocus(label: string) {
@@ -47,6 +51,7 @@ export const useAdminStore = defineStore('admin', {
         const payload = await api<AdminDashboardPayload>(API.admin.home)
         this.counts = { ...EMPTY_COUNTS, ...(payload?.counts ?? {}) }
         this.analytics = payload?.analytics ?? null
+        this.countsLoaded = true
       } catch {
         this.error = "We couldn't load platform totals."
       } finally {
@@ -55,10 +60,14 @@ export const useAdminStore = defineStore('admin', {
     },
     async fetchReporting() {
       const { api } = useApi()
+      this.reportingLoading = true
       try {
         this.reporting = await api<Record<string, any>>(API.admin.reporting)
+        this.reportingLoaded = true
       } catch {
         this.error = "We couldn't load admin reporting."
+      } finally {
+        this.reportingLoading = false
       }
     },
   },

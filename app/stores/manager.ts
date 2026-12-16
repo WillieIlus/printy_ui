@@ -82,6 +82,14 @@ export const useManagerStore = defineStore('manager', {
   }),
   getters: {
     markupPercent: state => Number(state.profile?.default_markup_pct ?? (state.defaultMarkupRate * 100).toFixed(2)),
+    /** True only once the server explicitly reports this manager as unverified. */
+    isUnverified: (state) => {
+      const profile = state.profile
+      if (!profile) return false
+      if (typeof profile.manager_verified === 'boolean') return !profile.manager_verified
+      const status = String(profile.verification_status || '').toLowerCase()
+      return status === 'pending' || status === 'rejected'
+    },
 
     hasQuotes: (state) => state.quotes.length > 0,
     hasJobs: (state) => state.jobs.length > 0,

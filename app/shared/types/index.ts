@@ -1204,6 +1204,8 @@ export interface PartnerProfileRecord {
   default_markup_pct?: string | number
   id?: number
   default_markup_rate?: string | number | null
+  manager_verified?: boolean
+  verification_status?: string
   display_name?: string
   brand_name?: string
   [key: string]: unknown

@@ -76,7 +76,8 @@ const liveClientPrice = computed(() => {
   const value = Number(moneyPreview.value?.client_price)
   return Number.isFinite(value) && value > 0 ? value : null
 })
-const canSend = computed(() => calculator.canPrice && Boolean(moneyPreview.value?.ready_by && liveClientPrice.value) && !matchesLoading.value && !matchesError.value)
+const pendingVerification = computed(() => Boolean(manager.isUnverified))
+const canSend = computed(() => !pendingVerification.value && calculator.canPrice && Boolean(moneyPreview.value?.ready_by && liveClientPrice.value) && !matchesLoading.value && !matchesError.value)
 
 function lineLabel(line: Record<string, unknown>): string {
   return String(line.label || line.component || line.name || 'Cost')
@@ -322,7 +323,8 @@ watch(editing, (record) => {
           <Send class="h-4 w-4" aria-hidden="true" /> Send to client
         </DesignButton>
       </div>
-      <p v-if="!calculator.canPrice" class="mt-2 text-xs font-semibold text-ink-2">Price the job first — sending unlocks once a live price is shown.</p>
+      <p v-if="pendingVerification" class="mt-2 text-xs font-semibold text-ink-2" data-testid="send-pending-verification">Your account is pending verification.</p>
+      <p v-else-if="!calculator.canPrice" class="mt-2 text-xs font-semibold text-ink-2">Price the job first — sending unlocks once a live price is shown.</p>
       <p v-else-if="calculator.canPrice && !moneyPreview && !matchesLoading" class="mt-2 text-xs font-semibold text-ink-2">Sending unlocks once a printer prices this job.</p>
 
       <form v-if="open" class="mt-4 flex flex-col gap-3" data-testid="send-form" @submit.prevent="submit">

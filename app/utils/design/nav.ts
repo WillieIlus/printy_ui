@@ -127,6 +127,9 @@ export const DESIGN_NAV_SECTIONS: Record<DesignWorkspaceRole, DesignNavSection[]
       label: 'Oversight',
       items: [
         { label: 'Overview', href: '/app/admin', icon: 'dashboard' },
+        { label: 'Users', href: '/app/admin/users', icon: 'clients' },
+        { label: 'Shops', href: '/app/admin/shops', icon: 'shops' },
+        { label: 'Quote requests', href: '/app/admin/quote-requests', icon: 'quotes' },
         { label: 'Quotes', href: '/app/admin/quotes', icon: 'quotes' },
         { label: 'All jobs', href: '/app/admin/jobs', icon: 'jobs' },
         // Design-source section anchors kept so the overview stays addressable.
@@ -144,6 +147,8 @@ export const DESIGN_NAV_SECTIONS: Record<DesignWorkspaceRole, DesignNavSection[]
     {
       label: 'Money & risk',
       items: [
+        { label: 'Payments', href: '/app/admin/payments', icon: 'ledger' },
+        { label: 'Payouts', href: '/app/admin/payouts', icon: 'payouts' },
         { label: 'Custody', href: '/app/admin/custody', icon: 'escrow' },
         { label: 'Disputes', href: '/app/admin/disputes', icon: 'flag' },
       ],

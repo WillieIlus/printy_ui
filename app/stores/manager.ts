@@ -128,6 +128,7 @@ export const useManagerStore = defineStore('manager', {
         this.markReadLocally('quotes', id, this.activeQuote)
         return this.activeQuote
       } catch (error) {
+        this.activeQuote = null
         this.error = getApiErrorMessage(error, "We couldn't load that quote.")
         return null
       } finally {
@@ -161,6 +162,7 @@ export const useManagerStore = defineStore('manager', {
         this.prefill = await api<ManagerQuotePrefill>(API.partner.prefill(id))
         return this.prefill
       } catch (error) {
+        this.prefill = null
         this.error = getApiErrorMessage(error, "We couldn't load the request details.")
         return null
       }
@@ -176,6 +178,7 @@ export const useManagerStore = defineStore('manager', {
         })
         return this.shopOptions
       } catch (error) {
+        this.shopOptions = null
         this.error = getApiErrorMessage(error, "We couldn't fetch production options.")
         return null
       } finally {
@@ -193,6 +196,7 @@ export const useManagerStore = defineStore('manager', {
         })
         return this.pricingPreview
       } catch (error) {
+        this.pricingPreview = null
         this.error = getApiErrorMessage(error, "We couldn't calculate the margin.")
         return null
       } finally {

@@ -542,13 +542,18 @@ async function loadJobDelivery() {
   }
 }
 
-onMounted(async () => {
+async function loadQuote() {
   if (!id.value) {
     loading.value = false
     actionError.value = 'That quote link is missing a valid id.'
     return
   }
   loading.value = true
+  actionError.value = ''
+  // Never keep a previous quote's printer quotes or margin breakdown.
+  manager.shopOptions = null
+  manager.pricingPreview = null
+  manager.error = ''
   try {
     await Promise.all([
       manager.fetchProfile(),
@@ -568,6 +573,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+}
+
+onMounted(loadQuote)
+watch(id, (value, previous) => {
+  if (value && value !== previous) void loadQuote()
 })
 </script>
 

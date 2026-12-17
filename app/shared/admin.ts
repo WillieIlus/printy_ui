@@ -8,6 +8,7 @@ export type AdminResourceKey =
   | 'jobs'
   | 'payments'
   | 'payouts'
+  | 'payout-run'
   | 'disputes'
   | 'managers'
   | 'printers'
@@ -24,6 +25,7 @@ export const ADMIN_LIST_PATHS: Record<AdminResourceKey, string> = {
   jobs: `${ADMIN_ROOT}/jobs`,
   payments: `${ADMIN_ROOT}/payments`,
   payouts: `${ADMIN_ROOT}/payouts`,
+  'payout-run': `${ADMIN_ROOT}/payout-run`,
   disputes: `${ADMIN_ROOT}/disputes`,
   managers: `${ADMIN_ROOT}/managers`,
   printers: `${ADMIN_ROOT}/printers`,
@@ -46,6 +48,7 @@ export const ADMIN_NAV_LINKS: AdminNavLink[] = [
   { label: 'Jobs', to: ADMIN_LIST_PATHS.jobs, prefixes: [ADMIN_LIST_PATHS.jobs] },
   { label: 'Payments', to: ADMIN_LIST_PATHS.payments, prefixes: [ADMIN_LIST_PATHS.payments] },
   { label: 'Payouts', to: ADMIN_LIST_PATHS.payouts, prefixes: [ADMIN_LIST_PATHS.payouts] },
+  { label: 'Payout run', to: ADMIN_LIST_PATHS['payout-run'], prefixes: [ADMIN_LIST_PATHS['payout-run']] },
   { label: 'Disputes', to: ADMIN_LIST_PATHS.disputes, prefixes: [ADMIN_LIST_PATHS.disputes] },
   { label: 'Custody', to: ADMIN_LIST_PATHS.custody, prefixes: [ADMIN_LIST_PATHS.custody] },
   { label: 'Managers', to: ADMIN_LIST_PATHS.managers, prefixes: [ADMIN_LIST_PATHS.managers] },

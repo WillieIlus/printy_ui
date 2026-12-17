@@ -149,6 +149,7 @@ export const DESIGN_NAV_SECTIONS: Record<DesignWorkspaceRole, DesignNavSection[]
       items: [
         { label: 'Payments', href: '/app/admin/payments', icon: 'ledger' },
         { label: 'Payouts', href: '/app/admin/payouts', icon: 'payouts' },
+        { label: 'Payout run', href: '/app/admin/payout-run', icon: 'payouts' },
         { label: 'Custody', href: '/app/admin/custody', icon: 'escrow' },
         { label: 'Disputes', href: '/app/admin/disputes', icon: 'flag' },
       ],

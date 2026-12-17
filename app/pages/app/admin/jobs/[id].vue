@@ -11,11 +11,13 @@ import AdminStatusBadge from '~/components/admin/StatusBadge.vue'
 import AdminEventTimeline from '~/components/admin/EventTimeline.vue'
 import AdminJsonDetails from '~/components/admin/JsonDetails.vue'
 import AdminConfirmModal from '~/components/admin/ConfirmModal.vue'
+import AdminPayoutExternalSheet from '~/components/admin/PayoutExternalSheet.vue'
 import DesignAlert from '~/components/design/Alert.vue'
 import { useAdminDetail } from '~/composables/useAdminDetail'
 import { useAdminStore } from '~/stores/admin'
 import { API } from '~/shared/api-paths'
 import { getApiErrorMessage } from '~/shared/api'
+import { blockerText, generateIdempotencyToken } from '~/shared/payout-run'
 import { formatKSh } from '~/utils/money'
 import {
   ADMIN_LIST_PATHS,
@@ -214,22 +216,135 @@ const paymentColumns: AdminColumn<Record<string, any>>[] = [
   { key: 'method', label: 'Method', format: (row) => row.method_label || humanizeKey(row.method) },
   { key: 'created_at', label: 'Date', format: (row) => formatAdminDate(row.created_at) },
 ]
-const payoutColumns: AdminColumn<Record<string, any>>[] = [
-  { key: 'reference', label: 'Payout', primary: true, format: (row) => `Payout #${row.id}` },
-  { key: 'recipient_role', label: 'Recipient', format: (row) => humanizeKey(row.recipient_role) },
-  { key: 'status', label: 'Status' },
-  { key: 'amount', label: 'Amount', align: 'right', format: (row) => formatKSh(row.amount) },
-  { key: 'transfer_reference', label: 'Transfer ref', hideOnMobile: true },
-]
+const payoutSplit = computed(() => {
+  const job = data.value ?? {}
+  const totals = job.money_summary?.totals ?? {}
+  const amounts = job.custody?.amounts ?? {}
+  return {
+    shop: totals.shop_payout ?? amounts.shop_payout ?? job.shop_payout ?? '',
+    manager: totals.manager_payout ?? amounts.manager_payout ?? job.manager_payout ?? '',
+    retained: job.retained_by_printy ?? job.money_summary?.retained_by_printy ?? totals.printy_fee ?? amounts.printy_fee ?? '',
+    clientTotal: totals.client_total ?? amounts.client_total ?? job.client_total ?? '',
+  }
+})
+
+const custodyBlockers = computed<Array<{ code?: string; detail?: string }>>(() => {
+  const blockers = data.value?.custody?.release_blockers
+  return Array.isArray(blockers) ? blockers : []
+})
+
+function payoutName(line: Record<string, any>) {
+  return String(line.name || line.recipient_name || humanizeKey(line.role || line.recipient_role || '') || 'recipient')
+}
+
+function payoutReceipt(line: Record<string, any>) {
+  return String(line.receipt || line.b2c_transaction_id || line.transfer_reference || '')
+}
+
+function payoutLineBlockedText(line: Record<string, any>) {
+  const own = blockerText(Array.isArray(line.blockers) ? line.blockers : [])
+  if (own) return own
+  if (line.waiting_detail) return String(line.waiting_detail)
+  if (line.failure_reason) return String(line.failure_reason)
+  if (line.waiting_reason) return humanizeKey(line.waiting_reason)
+  if (String(line.status || '').toLowerCase() !== 'released' && custodyBlockers.value.length) {
+    return blockerText(custodyBlockers.value)
+  }
+  return ''
+}
+
+function canActOnPayout(line: Record<string, any>) {
+  const status = String(line.status || '').toLowerCase()
+  return status !== 'released' && status !== 'cancelled'
+}
 
 function paymentTo(row: Record<string, any>) { return adminDetailLocation('payments', row.id, route.fullPath) }
-function payoutTo(row: Record<string, any>) { return adminDetailLocation('payouts', row.id, route.fullPath) }
 
 const releaseOpen = ref(false)
 const releaseReason = ref('')
 const actionBusy = ref(false)
 const actionError = ref('')
 const actionSuccess = ref('')
+
+// Payout line actions (server-authoritative: no optimistic status updates).
+const singleReleaseBusyId = ref<number | null>(null)
+const payoutActionMessage = ref('')
+const payoutActionError = ref('')
+const externalSheetOpen = ref(false)
+const externalTarget = ref<Record<string, any> | null>(null)
+const externalBusy = ref(false)
+const externalError = ref('')
+const externalTargetLabel = computed(() => (externalTarget.value ? payoutName(externalTarget.value) : ''))
+
+async function releaseSinglePayout(line: Record<string, any>) {
+  if (singleReleaseBusyId.value !== null) return
+  const id = Number(line.id ?? line.payout_id)
+  if (!Number.isFinite(id) || id <= 0) return
+  singleReleaseBusyId.value = id
+  payoutActionMessage.value = ''
+  payoutActionError.value = ''
+  const token = generateIdempotencyToken('payout-single')
+  try {
+    const response = await api<Record<string, any>>(API.admin.payoutRunExecute, {
+      method: 'POST',
+      body: { payout_ids: [id], job_ids: [], idempotency_token: token },
+    })
+    const outcomes = Array.isArray(response?.outcomes)
+      ? response.outcomes
+      : (Array.isArray(response?.results) ? response.results : [])
+    const outcome = outcomes[0] ?? {}
+    const status = String(outcome.status || '').toLowerCase()
+    const reason = String(outcome.reason || blockerText(Array.isArray(outcome.blockers) ? outcome.blockers : []) || '')
+    if (status === 'rejected' || status === 'failed' || status === 'needs_review') {
+      payoutActionError.value = reason || 'The server did not send this payout.'
+    } else {
+      payoutActionMessage.value = `Payment requested for ${payoutName(line)}. Status updates from the server.`
+    }
+    await load(true)
+    await Promise.allSettled([admin.fetchHome(), admin.fetchReporting()])
+  } catch (err: unknown) {
+    payoutActionError.value = getApiErrorMessage(err, "We couldn't release this payout.")
+  } finally {
+    singleReleaseBusyId.value = null
+  }
+}
+
+function openExternal(line: Record<string, any>) {
+  externalTarget.value = line
+  externalError.value = ''
+  externalSheetOpen.value = true
+}
+
+function closeExternal() {
+  if (externalBusy.value) return
+  externalSheetOpen.value = false
+  externalError.value = ''
+}
+
+async function submitExternal(reference: string) {
+  if (externalBusy.value) return
+  const target = externalTarget.value
+  if (!target) return
+  const id = Number(target.id ?? target.payout_id)
+  if (!Number.isFinite(id) || id <= 0) return
+  externalBusy.value = true
+  externalError.value = ''
+  try {
+    await api(API.admin.payoutRunMarkPaidExternally, {
+      method: 'POST',
+      body: { payout_ids: [id], reference },
+    })
+    externalSheetOpen.value = false
+    payoutActionError.value = ''
+    payoutActionMessage.value = `Marked paid externally to ${payoutName(target)}. Status updated from the server.`
+    await load(true)
+    await Promise.allSettled([admin.fetchHome(), admin.fetchReporting()])
+  } catch (err: unknown) {
+    externalError.value = getApiErrorMessage(err, "We couldn't mark this payout paid externally.")
+  } finally {
+    externalBusy.value = false
+  }
+}
 
 function openRelease() {
   actionError.value = ''
@@ -442,10 +557,88 @@ async function confirmRelease() {
         </AdminSection>
 
         <AdminSection title="Payouts" eyebrow="Money">
-          <AdminTable v-if="payouts.length" :columns="payoutColumns" :rows="payouts" :row-key="(row) => row.id" :row-to="payoutTo">
-            <template #cell-status="{ row }"><AdminStatusBadge :status="row.status" :label="humanizeKey(row.status)" /></template>
-          </AdminTable>
-          <p v-else class="text-[13px] text-ink-2">No payout records exist for this job yet.</p>
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="min-w-0 rounded-xl border border-line bg-paper-2/30 p-3" data-testid="payout-split-shop">
+                <p class="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-ink-3">Shop</p>
+                <p class="mt-1 break-words font-mono text-sm font-semibold text-ink">{{ formatKSh(payoutSplit.shop) || '—' }}</p>
+              </div>
+              <div class="min-w-0 rounded-xl border border-line bg-paper-2/30 p-3" data-testid="payout-split-manager">
+                <p class="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-ink-3">Manager</p>
+                <p class="mt-1 break-words font-mono text-sm font-semibold text-ink">{{ formatKSh(payoutSplit.manager) || '—' }}</p>
+              </div>
+              <div class="min-w-0 rounded-xl border border-line bg-paper-2/30 p-3" data-testid="payout-split-retained">
+                <p class="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-ink-3">Retained by Printy</p>
+                <p class="mt-1 break-words font-mono text-sm font-semibold text-ink">{{ formatKSh(payoutSplit.retained) || '—' }}</p>
+              </div>
+              <div class="min-w-0 rounded-xl border border-line bg-paper-2/30 p-3" data-testid="payout-split-client-total">
+                <p class="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-ink-3">Client total</p>
+                <p class="mt-1 break-words font-mono text-sm font-semibold text-ink">{{ formatKSh(payoutSplit.clientTotal) || '—' }}</p>
+              </div>
+            </div>
+
+            <DesignAlert v-if="payoutActionMessage" kind="success">{{ payoutActionMessage }}</DesignAlert>
+            <DesignAlert v-if="payoutActionError" kind="error">{{ payoutActionError }}</DesignAlert>
+
+            <ul v-if="payouts.length" class="space-y-3">
+              <li
+                v-for="line in payouts"
+                :key="line.id ?? line.payout_id"
+                class="min-w-0 rounded-xl border border-line bg-card p-4"
+                data-testid="payout-line"
+              >
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="break-words text-sm font-bold text-ink">{{ payoutName(line) }}</p>
+                    <p class="mt-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-3">{{ humanizeKey(line.role || line.recipient_role) }} · Payout #{{ line.id ?? line.payout_id }}</p>
+                  </div>
+                  <AdminStatusBadge :status="line.status" :label="humanizeKey(line.status)" />
+                </div>
+                <p class="mt-2 font-mono text-base font-semibold text-ink">{{ formatKSh(line.amount) || '—' }}</p>
+                <p v-if="String(line.status || '').toLowerCase() === 'released' && payoutReceipt(line)" class="mt-1 break-all font-mono text-xs text-ink-2">
+                  Receipt: {{ payoutReceipt(line) }}
+                </p>
+                <p v-if="payoutLineBlockedText(line)" class="mt-2 break-words rounded-lg border border-red/25 bg-red-soft px-2.5 py-2 text-xs text-red" role="status">
+                  {{ payoutLineBlockedText(line) }}
+                </p>
+
+                <div v-if="canActOnPayout(line)" class="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <div class="min-w-0 sm:flex-1">
+                    <button
+                      type="button"
+                      class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-ink px-4 text-sm font-semibold text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                      :disabled="singleReleaseBusyId === Number(line.id ?? line.payout_id)"
+                      :data-testid="`payout-release-${line.id ?? line.payout_id}`"
+                      @click="releaseSinglePayout(line)"
+                    >
+                      {{ singleReleaseBusyId === Number(line.id ?? line.payout_id) ? 'Sending…' : `Release to ${payoutName(line)}` }}
+                    </button>
+                    <p class="mt-1 text-[11px] text-ink-3">Sends one payment now (a fee applies per send)</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-card px-4 text-sm font-semibold text-ink hover:bg-paper-2 disabled:opacity-50 sm:w-auto"
+                    :disabled="externalBusy && externalTarget === line"
+                    :data-testid="`payout-external-${line.id ?? line.payout_id}`"
+                    @click="openExternal(line)"
+                  >
+                    Mark paid externally
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <p v-else class="text-[13px] text-ink-2">No payout records exist for this job yet.</p>
+          </div>
+
+          <AdminPayoutExternalSheet
+            :open="externalSheetOpen"
+            :recipient-label="externalTargetLabel"
+            :busy="externalBusy"
+            :error="externalError"
+            sheet-id="job-payout-external-sheet"
+            @close="closeExternal"
+            @submit="submitExternal"
+          />
         </AdminSection>
 
         <AdminSection title="Files" eyebrow="Artwork and proofs">

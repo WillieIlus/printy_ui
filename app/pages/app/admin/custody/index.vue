@@ -12,6 +12,7 @@ import { useAdminList } from '~/composables/useAdminList'
 import { API } from '~/shared/api-paths'
 import { formatKSh } from '~/utils/money'
 import { ADMIN_ROOT, adminDetailLocation, formatAdminDate, humanizeKey, type AdminColumn, type AdminCrumb } from '~/shared/admin'
+import { custodyPayBadge } from '~/shared/payout-run'
 
 definePageMeta({ layout: false, middleware: 'proto-role' })
 useHead({ title: 'Custody · Admin desk' })
@@ -24,6 +25,9 @@ interface CustodyRow {
   custody_status: string
   payout_hold: boolean
   can_release: boolean
+  release_blockers?: Array<{ code?: string; detail?: string }>
+  payout_badge?: string
+  custody_badge?: string
   amounts: { client_total: string | null; manager_payout: string | null; shop_payout: string | null; printy_fee: string | null }
   updated_at: string
 }
@@ -52,6 +56,7 @@ const statusOptions = [
 
 const columns: AdminColumn<CustodyRow>[] = [
   { key: 'code', label: 'Job', primary: true },
+  { key: 'payBadge', label: 'Payout' },
   { key: 'jobStatus', label: 'Job status' },
   { key: 'payment', label: 'Payment status' },
   { key: 'custody', label: 'Custody' },
@@ -112,6 +117,9 @@ function rowTo(row: CustodyRow) {
         <AdminTable :columns="columns" :rows="items" :row-key="(row) => row.job_id" :row-to="rowTo" :dimmed="refreshing">
           <template #cell-code="{ row }">
             <span class="block font-mono text-[12.5px] font-semibold text-ink">{{ row.code }}</span>
+          </template>
+          <template #cell-payBadge="{ row }">
+            <AdminStatusBadge :status="custodyPayBadge(row).status" :label="custodyPayBadge(row).label" />
           </template>
           <template #cell-jobStatus="{ row }"><AdminStatusBadge :status="row.status" :label="humanizeKey(row.status)" /></template>
           <template #cell-payment="{ row }"><AdminStatusBadge :status="row.payment_status" :label="humanizeKey(row.payment_status)" /></template>

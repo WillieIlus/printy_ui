@@ -7,6 +7,8 @@ import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useShopStore } from '~/stores/shop'
+import { useApi } from '~/composables/useApi'
+import { API } from '~/shared/api-paths'
 import { formatKShTotal } from '~/utils/money'
 import { quoteManagerLabel } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
@@ -36,6 +38,7 @@ interface OrderRow {
   /** Law 7.5 section from the server (quotes count as "new"). */
   section: string
   muted: boolean
+  unread: boolean
   nextStep?: NextStep | null
   ticket?: JobTicketProjection | null
 }
@@ -43,6 +46,7 @@ interface OrderRow {
 const clientJobs = useClientJobsStore()
 const calculator = useCalculatorStore()
 const shop = useShopStore()
+const { api } = useApi()
 /* Hidden until buyer-to-printer switching is approved. Keep the implementation
  * here so the card can be restored by flipping this flag. */
 const SHOW_BUYER_SHOP_CTA = false
@@ -140,6 +144,7 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
     section: String(job.section || (completed ? 'completed' : 'in_progress')),
     muted: completed,
+    unread: Boolean(job.unread),
     nextStep: job.next_step ?? null,
     ticket: job.ticket ?? null,
   }
@@ -171,6 +176,7 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     group: completed ? 'completed' : needsAction ? 'needs' : step?.owner_role === 'manager' ? 'quotes' : 'progress',
     section: String(item.section || 'new'),
     muted: completed,
+    unread: Boolean(item.unread),
     nextStep: step,
     ticket: request.ticket ?? null,
   }
@@ -224,6 +230,25 @@ async function load() {
   ])
 }
 
+/** Touch a job or quote card: clear its New badge now and persist via the detail endpoint. */
+function markRowRead(row: OrderRow) {
+  if (row.key.startsWith('job-')) {
+    const id = Number(row.key.slice('job-'.length))
+    const job = clientJobs.jobs.find(item => item.id === id)
+    if (!job) return
+    job.unread = false
+    void api(API.client.job(id)).catch(() => {})
+    return
+  }
+  if (row.key.startsWith('request-')) {
+    const id = Number(row.key.slice('request-'.length))
+    const item = quoteItems.value.find(entry => entry.item_type === 'quote_request' && entry.quote_request.id === id)
+    if (!item) return
+    item.unread = false
+    void api(API.client.quote(id)).catch(() => {})
+  }
+}
+
 onMounted(async () => {
   await load()
   if (SHOW_BUYER_SHOP_CTA) {
@@ -243,10 +268,10 @@ onMounted(async () => {
     <p class="mt-2 text-sm text-ink-2">Review your quotations and follow your orders in one place.</p>
 
     <section v-if="latestCompleted?.reorderId" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4">
-      <div>
+      <NuxtLink :to="latestCompleted.href" class="group min-w-0 flex-1" :aria-label="`Open last completed job ${latestCompleted.code}`">
         <p class="text-sm text-ink-2">Last completed job · {{ latestCompleted.code }}</p>
-        <p class="font-semibold">{{ latestCompleted.title }}</p>
-      </div>
+        <p class="font-semibold group-hover:underline">{{ latestCompleted.title }}</p>
+      </NuxtLink>
       <ReorderButton list :job-id="latestCompleted.reorderId" />
     </section>
 
@@ -286,7 +311,9 @@ onMounted(async () => {
           :late="row.late"
           :next-step="row.nextStep"
           :ticket="row.ticket"
+          :unread="row.unread"
           role="buyer"
+          @read="markRowRead(row)"
         />
         <ReorderButton v-if="row.reorderId" list class="mt-2 text-right" :job-id="row.reorderId" />
       </div>

@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
 import { humanProductLabel } from '~/shared/calculator-config'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Search } from 'lucide-vue-next'
 import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
@@ -22,8 +22,13 @@ const FILTERS = ['All', 'Unresponded', 'Sent', 'Replied', 'Done'] as const
 type Filter = (typeof FILTERS)[number]
 
 const manager = useManagerStore()
+const route = useRoute()
 const query = ref('')
-const filter = ref<Filter>('All')
+function normalizeFilter(value: unknown): Filter {
+  return FILTERS.includes(value as Filter) ? value as Filter : 'All'
+}
+const filter = ref<Filter>(normalizeFilter(route.query.filter))
+watch(() => route.query.filter, value => { filter.value = normalizeFilter(value) })
 
 interface CalcQuoteRow {
   id: number
@@ -70,6 +75,13 @@ async function resendCalc(row: CalcQuoteRow) {
 async function editCalc(row: CalcQuoteRow) {
   manager.editingCalculatorQuote = row as unknown as Record<string, unknown>
   await navigateTo('/app/manager#manager-calculator')
+}
+
+function openCalcCard(event: MouseEvent, row: CalcQuoteRow) {
+  if (!row.quote_request_id) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, input, select, textarea, label')) return
+  void navigateTo(`/app/manager/quotes/${row.quote_request_id}`)
 }
 
 type QuoteGroup = 'unresponded' | 'sent' | 'replied' | 'done'
@@ -166,7 +178,14 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
       </div>
       <DesignEmptyNote v-else-if="!calcRows.length" class="mt-3">No calculator quotes yet. Use New quote to price and send one.</DesignEmptyNote>
       <div v-else class="mt-3 flex flex-col gap-3">
-        <DesignCard v-for="row in calcRows" :key="row.id" class="p-4" data-testid="calc-quote-row">
+        <DesignCard
+          v-for="row in calcRows"
+          :key="row.id"
+          class="p-4"
+          :class="row.quote_request_id && 'cursor-pointer transition-all hover:-translate-y-0.5 hover:border-line-strong'"
+          data-testid="calc-quote-row"
+          @click="openCalcCard($event, row)"
+        >
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold">{{ calcTitle(row) }}</p>
@@ -214,7 +233,9 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             :completed="groupOf(row) === 'done'"
             :next-step="row.next_step ?? null"
             :ticket="row.ticket ?? null"
+            :unread="row.unread === true"
             role="manager"
+            @read="manager.markRead('quotes', row.id)"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No quotes here.</DesignEmptyNote>
         </div>

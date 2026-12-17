@@ -113,6 +113,33 @@ describe('P23 JobTicket', () => {
     expect(wrapper.find('[data-testid="ticket-expand"]').attributes('aria-expanded')).toBe('false')
   })
 
+  it('opens details when the whole card is clicked and emits read', async () => {
+    const wrapper = await mountSuspended(JobTicket, {
+      props: { ticket: ticket(), title: 'Job', code: 'QR-1', viewerRole: 'buyer', href: '/app/buyer/orders/1' },
+    })
+    expect(wrapper.find('[data-testid="ticket-expand"]').attributes('aria-expanded')).toBe('false')
+    await wrapper.find('[data-testid="job-ticket"]').trigger('click')
+    expect(wrapper.find('[data-testid="ticket-expand"]').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.emitted('read')).toHaveLength(1)
+  })
+
+  it('shows a New badge on an untouched unread card and clears it when touched', async () => {
+    const wrapper = await mountSuspended(JobTicket, {
+      props: { ticket: ticket(), title: 'Job', code: 'QR-1', viewerRole: 'buyer', href: '/app/buyer/orders/1', unread: true },
+    })
+    expect(wrapper.find('[data-testid="ticket-unread"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="ticket-unread"]').text()).toContain('New')
+    expect(wrapper.find('[data-testid="job-ticket"]').attributes('data-unread')).toBe('true')
+    await wrapper.find('[data-testid="job-ticket"]').trigger('click')
+    expect(wrapper.find('[data-testid="ticket-unread"]').exists()).toBe(false)
+    expect(wrapper.emitted('read')).toHaveLength(1)
+
+    const alreadyRead = await mountSuspended(JobTicket, {
+      props: { ticket: ticket(), title: 'Job', code: 'QR-1', viewerRole: 'buyer', unread: false },
+    })
+    expect(alreadyRead.find('[data-testid="ticket-unread"]').exists()).toBe(false)
+  })
+
   it('omits durations when the server has no real timestamp', async () => {
     const wrapper = await mountSuspended(JobTicket, {
       props: {

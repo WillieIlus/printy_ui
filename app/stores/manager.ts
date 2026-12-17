@@ -144,6 +144,16 @@ export const useManagerStore = defineStore('manager', {
       row.unread = source?.unread ?? false
       row.viewer_read_at = source?.viewer_read_at ?? row.viewer_read_at ?? null
     },
+    /** Touch/tap a card: clear the badge now and let the detail endpoint persist the read state. */
+    async markRead(collection: 'quotes' | 'jobs', id: number) {
+      this.markReadLocally(collection, id, { unread: false })
+      try {
+        const { api } = useApi()
+        await api(collection === 'quotes' ? API.partner.quote(id) : API.partner.job(id))
+      } catch {
+        /* Read tracking is best-effort; the list remains usable offline. */
+      }
+    },
     async fetchPrefill(id: number) {
       const { api } = useApi()
       this.error = ''

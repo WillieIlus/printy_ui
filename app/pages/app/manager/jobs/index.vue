@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Search } from 'lucide-vue-next'
 import DesignChip from '~/components/design/Chip.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
@@ -17,8 +17,13 @@ const FILTERS = ['All', 'New', 'Paid', 'In progress', 'Finished', 'Completed'] a
 type Filter = (typeof FILTERS)[number]
 
 const manager = useManagerStore()
+const route = useRoute()
 const query = ref('')
-const filter = ref<Filter>('All')
+function normalizeFilter(value: unknown): Filter {
+  return FILTERS.includes(value as Filter) ? value as Filter : 'All'
+}
+const filter = ref<Filter>(normalizeFilter(route.query.filter))
+watch(() => route.query.filter, value => { filter.value = normalizeFilter(value) })
 
 type Group = 'new' | 'paid' | 'progress' | 'finished' | 'completed'
 
@@ -156,7 +161,9 @@ onMounted(() => { manager.fetchJobs() })
             :late="late(job)"
             :next-step="job.next_step ?? null"
             :ticket="job.ticket ?? null"
+            :unread="job.unread === true"
             role="manager"
+            @read="manager.markRead('jobs', job.id)"
           />
           <DesignEmptyNote v-if="!filtered.some(item => groupOf(item) === group.key)">No jobs here.</DesignEmptyNote>
         </div>

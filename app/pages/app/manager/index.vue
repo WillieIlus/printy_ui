@@ -53,17 +53,56 @@ const moneyRange = ref<'7d' | '30d' | 'all'>('30d')
 const moneyTotals = computed(() => (manager.moneySummary?.totals ?? {}) as Record<string, string | number>)
 const moneyBySource = computed(() => (manager.moneySummary?.by_source ?? {}) as Record<string, Record<string, string | number>>)
 const moneyCards = computed(() => [
-  { label: 'Released', value: moneyTotals.value.earnings_released },
-  { label: 'Held in escrow', value: moneyTotals.value.earnings_held_in_escrow },
-  { label: 'Fees paid', value: moneyTotals.value.fees_paid },
+  {
+    label: 'Released',
+    value: moneyTotals.value.earnings_released,
+    to: '/app/manager/jobs?filter=Completed',
+    ariaLabel: 'Open jobs with released earnings',
+  },
+  {
+    label: 'Held in escrow',
+    value: moneyTotals.value.earnings_held_in_escrow,
+    to: '/app/manager/jobs',
+    ariaLabel: 'Open jobs with earnings held in escrow',
+  },
+  {
+    label: 'Fees paid',
+    value: moneyTotals.value.fees_paid,
+    to: '/app/manager/jobs?filter=Completed',
+    ariaLabel: 'Open jobs with fees paid',
+  },
 ])
 watch(moneyRange, range => { void manager.fetchMoneySummary(range) })
 
 const stats = computed(() => [
-  { label: 'Waiting quotes', value: String(waiting.value.length), hint: 'Requests to price' },
-  { label: 'Jobs in progress', value: String(openJobs.value.length), hint: 'Paid or assigned work' },
-  { label: 'Clients', value: String(manager.clients.length), hint: 'Your client list' },
-  { label: 'Default earnings', value: `${manager.markupPercent}%`, hint: 'Applied to new quotes' },
+  {
+    label: 'Waiting quotes',
+    value: String(waiting.value.length),
+    hint: 'Requests to price',
+    to: '/app/manager/quotes?filter=Unresponded',
+    ariaLabel: 'Open waiting quotes',
+  },
+  {
+    label: 'Jobs in progress',
+    value: String(openJobs.value.length),
+    hint: 'Paid or assigned work',
+    to: '/app/manager/jobs',
+    ariaLabel: 'Open jobs in progress',
+  },
+  {
+    label: 'Clients',
+    value: String(manager.clients.length),
+    hint: 'Your client list',
+    to: '/app/manager/clients',
+    ariaLabel: 'Open clients',
+  },
+  {
+    label: 'Default earnings',
+    value: `${manager.markupPercent}%`,
+    hint: 'Applied to new quotes',
+    to: '/app/manager/setup#default-earnings',
+    ariaLabel: 'Open default earnings settings',
+  },
 ])
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -127,8 +166,14 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       <UiButton data-testid="new-quote-home" @click="openCalculator">New quote</UiButton>
     </div>
 
-    <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <UiCard v-for="stat in stats" :key="stat.label">
+    <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="manager-summary-cards">
+      <UiCard
+        v-for="stat in stats"
+        :key="stat.label"
+        :to="stat.to"
+        :aria-label="stat.ariaLabel"
+        :data-testid="`manager-stat-${stat.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`"
+      >
         <p class="eyebrow">{{ stat.label }}</p>
         <p class="mt-1 text-2xl font-bold tabular-nums">{{ stat.value }}</p>
         <p class="mt-0.5 text-xs text-ink-2">{{ stat.hint }}</p>
@@ -152,8 +197,14 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         <UiButton class="mt-2" @click="manager.fetchMoneySummary(moneyRange)">Try again</UiButton>
       </div>
       <template v-else>
-        <div class="mt-3 grid gap-3 sm:grid-cols-3">
-          <UiCard v-for="card in moneyCards" :key="card.label">
+        <div class="mt-3 grid gap-3 sm:grid-cols-3" data-testid="manager-money-cards">
+          <UiCard
+            v-for="card in moneyCards"
+            :key="card.label"
+            :to="card.to"
+            :aria-label="card.ariaLabel"
+            :data-testid="`manager-money-${card.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`"
+          >
             <p class="eyebrow">{{ card.label }}</p>
             <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : 'â€”' }}</p>
           </UiCard>
@@ -217,6 +268,8 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :fallback-owner-label="quote.status_label || quote.status"
             :fallback-action-label="quote.next_step?.next_action?.label || quote.status_label || quote.status"
             :fallback-needs-action="Boolean(quote.next_step?.is_mine)"
+            :unread="quote.unread === true"
+            @read="manager.markRead('quotes', quote.id)"
           />
           <p v-if="!waiting.length" class="rounded-2xl border border-line p-4 text-sm text-ink-2">No quotes waiting.</p>
         </div>
@@ -235,6 +288,8 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :fallback-owner-label="jobStatusView('manager', job).ownerLabel"
             :fallback-action-label="jobStatusView('manager', job).label"
             :fallback-needs-action="Boolean(job.next_step?.is_mine)"
+            :unread="job.unread === true"
+            @read="manager.markRead('jobs', job.id)"
           />
           <p v-if="!openJobs.length" class="rounded-2xl border border-line p-4 text-sm text-ink-2">No jobs in progress.</p>
         </div>

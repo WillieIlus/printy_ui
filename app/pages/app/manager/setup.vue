@@ -41,6 +41,7 @@ interface ManagerBundle {
 }
 
 const { api } = useApi()
+const route = useRoute()
 const manager = useManagerStore()
 
 const bundle = ref<ManagerBundle | null>(null)
@@ -196,7 +197,7 @@ onMounted(load)
         </div>
       </details>
 
-      <details class="rounded-2xl border border-line bg-card">
+      <details id="default-earnings" class="scroll-mt-24 rounded-2xl border border-line bg-card" :open="route.hash === '#default-earnings' || undefined">
         <summary class="cursor-pointer px-5 py-4 font-bold">Default earnings</summary>
         <div class="border-t border-line px-5 py-4">
           <div class="flex flex-wrap items-center gap-3">

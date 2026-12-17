@@ -19,6 +19,19 @@ useHead({ title: 'Jobs' })
 
 const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
+const route = useRoute()
+
+const VIEWS = {
+  queue: 'In queue',
+  needs: 'Needs you',
+  payouts: 'Payouts pending',
+  earned: 'Earned on completed jobs',
+} as const
+type DeskView = keyof typeof VIEWS
+const activeView = computed<DeskView | null>(() => {
+  const raw = String(route.query.view || '')
+  return raw in VIEWS ? raw as DeskView : null
+})
 
 /* Batch 4 item 5: one card per job. A job that was declined and dispatched
  * again can leave the old, closed assignment row next to the live one; hide
@@ -43,6 +56,26 @@ function needsYou(item: JobAssignment): boolean {
 
 const isPayoutReleased = (item: JobAssignment) => payoutReleased(item.payout_status_label)
 
+function matchesView(item: JobAssignment): boolean {
+  if (activeView.value === 'queue') return !isDone(item)
+  if (activeView.value === 'needs') return needsYou(item)
+  if (activeView.value === 'payouts') return !isPayoutReleased(item)
+  if (activeView.value === 'earned') return isPayoutReleased(item)
+  return true
+}
+const visibleItems = computed(() => items.value.filter(matchesView))
+
+async function markRead(item: JobAssignment) {
+  item.unread = false
+  if (!item.managed_job) return
+  try {
+    const { api } = useApi()
+    await api(API.managedJobs.card(item.managed_job))
+  } catch {
+    /* Read state is best-effort; the floor list stays usable. */
+  }
+}
+
 const pendingPayout = computed(() => items.value
   .filter(item => !isPayoutReleased(item))
   .reduce((sum, item) => sum + (Number(item.payout_amount) || 0), 0))
@@ -59,7 +92,7 @@ const setupMessage = computed(() => (shopReady.value
   ? 'Finish your price list â€” you are not visible to managers until it is saved and confirmed.'
   : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
-const groups = computed(() => groupBySection(items.value))
+const groups = computed(() => groupBySection(visibleItems.value))
 
 function title(item: JobAssignment): string {
   return jobDisplayTitle(item.title, (item.canonical?.spec_summary ?? null) as SpecSummaryLike | null)
@@ -110,11 +143,37 @@ onMounted(async () => {
       <DesignButton :href="setupHref" tone="primary" size="sm">{{ shopReady ? 'Finish price list' : 'Open my shop' }}</DesignButton>
     </div>
 
-    <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <DesignStat label="In queue" :value="String(items.filter(item => !isDone(item)).length)" />
-      <DesignStat label="Needs you" :value="String(needs.length)" :amber="needs.length > 0" />
-      <DesignStat label="Payouts pending" :value="formatKSh(pendingPayout)" />
-      <DesignStat label="Earned on completed jobs" :value="formatKSh(paidOut)" />
+    <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="printer-summary-cards">
+      <DesignStat
+        label="In queue"
+        :value="String(items.filter(item => !isDone(item)).length)"
+        to="/app/printer?view=queue"
+        aria-label="Open jobs in queue"
+      />
+      <DesignStat
+        label="Needs you"
+        :value="String(needs.length)"
+        :amber="needs.length > 0"
+        to="/app/printer?view=needs"
+        aria-label="Open jobs that need you"
+      />
+      <DesignStat
+        label="Payouts pending"
+        :value="formatKSh(pendingPayout)"
+        to="/app/printer?view=payouts"
+        aria-label="Open jobs with payouts pending"
+      />
+      <DesignStat
+        label="Earned on completed jobs"
+        :value="formatKSh(paidOut)"
+        to="/app/printer?view=earned"
+        aria-label="Open completed jobs that earned"
+      />
+    </div>
+
+    <div v-if="activeView" class="mt-4 flex flex-wrap items-center gap-2 text-sm" data-testid="printer-view-filter">
+      <span class="font-semibold">Showing: {{ VIEWS[activeView] }}</span>
+      <NuxtLink to="/app/printer" class="font-bold text-role underline underline-offset-2">Show all jobs</NuxtLink>
     </div>
 
     <p v-if="printerJobs.error" role="alert" class="mt-5 rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">{{ printerJobs.error }}</p>
@@ -122,6 +181,12 @@ onMounted(async () => {
       <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
     </div>
 
+    <div v-if="!visibleItems.length && activeView" class="mt-6">
+      <DesignEmptyNote>
+        Nothing in this view.
+        <NuxtLink to="/app/printer" class="font-bold underline underline-offset-2">Show all jobs</NuxtLink>
+      </DesignEmptyNote>
+    </div>
     <div v-else class="mt-8 flex flex-col gap-8">
       <section v-for="group in groups" :key="group.key" :aria-label="group.label" :data-section="group.key">
         <DesignSectionLabel>{{ group.label }} Â· {{ group.items.length }}</DesignSectionLabel>
@@ -144,7 +209,9 @@ onMounted(async () => {
             :late="late(item)"
             :next-step="item.next_step ?? null"
             :ticket="item.ticket ?? null"
+            :unread="item.unread === true"
             role="printer"
+            @read="markRead(item)"
           />
           <DesignEmptyNote v-if="!group.items.length">Nothing here.</DesignEmptyNote>
         </div>

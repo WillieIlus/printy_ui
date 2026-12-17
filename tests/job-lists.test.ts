@@ -83,7 +83,16 @@ describe('printer desk list', () => {
     await flushPromises()
     const sections = wrapper.findAll('section[data-section]').map(section => section.attributes('data-section'))
     expect(sections).toEqual(['new', 'paid', 'in_progress', 'finished', 'completed'])
-    const order = wrapper.findAll('a[aria-label]').map(link => link.attributes('aria-label'))
+    const summaryLinks = wrapper.findAll('[data-testid="printer-summary-cards"] a').map(link => link.attributes('href'))
+    expect(summaryLinks).toEqual([
+      '/app/printer?view=queue',
+      '/app/printer?view=needs',
+      '/app/printer?view=payouts',
+      '/app/printer?view=earned',
+    ])
+    const order = wrapper.findAll('a[aria-label]')
+      .filter(link => /QR-\d/.test(link.attributes('aria-label') || ''))
+      .map(link => link.attributes('aria-label'))
     expect(order[0]).toContain('QR-3')
     expect(order[0]).toContain('needs your action')
     expect(order[1]).toContain('QR-2')

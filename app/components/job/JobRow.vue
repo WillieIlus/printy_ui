@@ -22,6 +22,7 @@ const props = withDefaults(defineProps<{
   nextStep?: NextStep | null
   ticket?: JobTicketProjection | null
   role?: ViewerRole
+  unread?: boolean | null
 }>(), {
   spec: '',
   needsAction: false,
@@ -29,7 +30,10 @@ const props = withDefaults(defineProps<{
   late: false,
   ticket: null,
   role: 'buyer',
+  unread: false,
 })
+
+const emit = defineEmits<{ (event: 'read'): void }>()
 
 const titleClass = computed(() => props.needsAction ? 'font-extrabold' : props.completed ? 'font-normal' : 'font-medium')
 </script>
@@ -49,8 +53,10 @@ const titleClass = computed(() => props.needsAction ? 'font-extrabold' : props.c
     :fallback-owner-label="pillLabel"
     :fallback-action-label="needsAction ? pillLabel : subState"
     :fallback-needs-action="needsAction"
+    :unread="unread"
     title-test-id="job-row-title"
     :title-class="titleClass"
+    @read="emit('read')"
   >
     <template #detail>
       <p v-if="nextStep?.explanation" class="mt-3 text-xs text-ink-2">{{ nextStep.explanation }}</p>

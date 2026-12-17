@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { JOB_STAGES } from '~/shared/job-status'
 import { jobRelativeTime } from '~/shared/job-time'
 import { formatMinutes } from '~/shared/job-progress'
@@ -34,8 +34,10 @@ const props = withDefaults(defineProps<{
   exampleStartedLabel?: string
   exampleRemainingLabel?: string
   examplePercent?: number
+  unread?: boolean | null
 }>(), {
   ticket: null,
+  unread: false,
   spec: '',
   href: '',
   counterpart: '',
@@ -55,8 +57,33 @@ const props = withDefaults(defineProps<{
   examplePercent: 80,
 })
 
+const emit = defineEmits<{ (event: 'read'): void }>()
+
 const expanded = ref(false)
+const touched = ref(false)
 const clock = useJobClock()
+const showUnread = computed(() => Boolean(props.unread) && !touched.value && !expanded.value)
+
+watch(() => props.unread, (value, previous) => {
+  if (value && !previous) touched.value = false
+})
+
+function markTouched() {
+  if (touched.value) return
+  touched.value = true
+  emit('read')
+}
+
+function toggleExpanded() {
+  markTouched()
+  expanded.value = !expanded.value
+}
+
+function onCardClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, summary, input, select, textarea, label, [data-testid="ticket-detail"]')) return
+  toggleExpanded()
+}
 
 const FALLBACK_STAGES = JOB_STAGES.map((stage, index) => ({
   key: stage.key,
@@ -169,9 +196,11 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
 
 <template>
   <article
-    class="relative rounded-[28px] border border-line bg-card shadow-card"
+    class="relative cursor-pointer rounded-[28px] border border-line bg-card shadow-card transition-colors hover:border-line-strong"
     :class="compact ? 'p-4' : 'p-5 sm:p-6'"
     data-testid="job-ticket"
+    :data-unread="showUnread ? 'true' : undefined"
+    @click="onCardClick"
   >
     <span class="pointer-events-none absolute left-4 top-4 text-ink-3" aria-hidden="true"><span class="reg-mark" /></span>
     <span class="pointer-events-none absolute bottom-4 right-20 text-ink-3 opacity-40" aria-hidden="true"><span class="reg-mark" /></span>
@@ -185,15 +214,26 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
           :to="href"
           class="mt-1 block break-words text-2xl tracking-tight underline-offset-2 hover:underline"
           :class="[titleClass, completed && 'opacity-60 grayscale']"
-          :aria-label="`${title}, ${code}${fallbackNeedsAction ? ', needs your action' : ''}${completed ? ', completed' : ''}`"
+          :aria-label="`${title}, ${code}${fallbackNeedsAction ? ', needs your action' : ''}${completed ? ', completed' : ''}${showUnread ? ', unread' : ''}`"
           :data-completed="completed ? 'true' : undefined"
           :data-needs-action="fallbackNeedsAction ? 'true' : undefined"
           :data-testid="titleTestId"
+          @click="markTouched"
         >{{ title }}</NuxtLink>
         <p v-else class="mt-1 break-words text-2xl tracking-tight" :class="titleClass" :data-testid="titleTestId">{{ title }}</p>
         <p v-if="spec" class="mt-1 text-xs text-ink-2" data-testid="ticket-spec">{{ spec }}</p>
       </div>
-      <span v-if="example" class="stamp shrink-0 self-start text-ink-2" data-testid="ticket-example">Example job</span>
+      <div class="flex shrink-0 flex-col items-end gap-2">
+        <span
+          v-if="showUnread"
+          class="inline-flex items-center gap-1 rounded-full bg-red px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white"
+          data-testid="ticket-unread"
+        >
+          <span class="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+          New
+        </span>
+        <span v-if="example" class="stamp self-start text-ink-2" data-testid="ticket-example">Example job</span>
+      </div>
     </div>
 
     <div class="mt-4">
@@ -247,7 +287,7 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
       :aria-controls="detailId"
       :aria-label="expanded ? 'Hide job details' : 'Show job details'"
       data-testid="ticket-expand"
-      @click="expanded = !expanded"
+      @click.stop="toggleExpanded"
     >
       <span class="text-xl font-bold leading-none" aria-hidden="true">{{ expanded ? '−' : '+' }}</span>
     </button>

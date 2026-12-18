@@ -7,11 +7,15 @@ import type { Crumb } from './breadcrumbs'
 
 export type DeskRole = 'buyer' | 'manager' | 'printer'
 
+export type AttentionNavBucket = 'total' | 'jobs' | 'quotes'
+
 export interface DeskNavItem {
   label: string
   to: string
   /** Other paths that belong to this section (e.g. /app/printer/setup). */
   also?: string[]
+  /** Which GET /me/attention/ bucket this tab badges. */
+  attention?: AttentionNavBucket
 }
 
 export const DESK_HOME: Record<DeskRole, string> = {
@@ -29,26 +33,28 @@ export const DESK_LABEL: Record<DeskRole, string> = {
 export function deskNav(role: DeskRole): DeskNavItem[] {
   if (role === 'buyer') {
     return [
-      { label: 'Orders', to: '/app/buyer', also: ['/app/buyer/orders'] },
+      { label: 'Orders', to: '/app/buyer', also: ['/app/buyer/orders'], attention: 'total' },
       { label: 'New quote', to: '/app/buyer/new' },
-      { label: 'Notifications', to: '/notifications' },
+      { label: 'Notifications', to: '/notifications', attention: 'total' },
       { label: 'Settings', to: '/app/settings' },
     ]
   }
   if (role === 'manager') {
     return [
       { label: 'Calculator', to: '/app/manager' },
-      { label: 'Quotes', to: '/app/manager/quotes' },
-      { label: 'Jobs', to: '/app/manager/jobs' },
-      { label: 'Clients', to: '/app/manager/clients' },
+      { label: 'Quotes', to: '/app/manager/quotes', attention: 'quotes' },
+      { label: 'Jobs', to: '/app/manager/jobs', attention: 'jobs' },
+      { label: 'Clients', to: '/app/manager/clients', attention: 'total' },
       { label: 'Setup', to: '/app/manager/setup' },
+      { label: 'Notifications', to: '/notifications', attention: 'total' },
       { label: 'Settings', to: '/app/settings' },
     ]
   }
   return [
-    { label: 'Jobs', to: '/app/printer', also: ['/app/printer/jobs'] },
+    { label: 'Jobs', to: '/app/printer', also: ['/app/printer/jobs'], attention: 'jobs' },
     { label: 'Prices', to: '/app/printer/rates' },
     { label: 'Setup', to: '/app/printer/shop', also: ['/app/printer/setup'] },
+    { label: 'Notifications', to: '/notifications', attention: 'total' },
     { label: 'Settings', to: '/app/settings' },
   ]
 }

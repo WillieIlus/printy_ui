@@ -8,8 +8,10 @@ import StageStrip from '~/components/job/StageStrip.vue'
 import OwnerPill from '~/components/job/OwnerPill.vue'
 import TicketDetail from '~/components/job/TicketDetail.vue'
 import StatusBadge from '~/components/StatusBadge.vue'
+import AttentionDot from '~/components/AttentionDot.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
-import type { JobTicketProjection } from '~/shared/types'
+import { attentionLabel as attentionText, showsAttention } from '~/shared/attention'
+import type { AttentionProjection, JobTicketProjection } from '~/shared/types'
 import type { ViewerRole } from '~/shared/vocabulary'
 
 const props = withDefaults(defineProps<{
@@ -25,9 +27,13 @@ const props = withDefaults(defineProps<{
   compact?: boolean
   example?: boolean
   completed?: boolean
+  status?: string
+  attention?: AttentionProjection | null
+  highlight?: boolean
+  /** Make the whole card navigate to href; interactive controls keep their own action. */
+  wholeCardLink?: boolean
   fallbackOwnerLabel?: string
   fallbackActionLabel?: string
-  fallbackNeedsAction?: boolean
   fallbackStageKey?: string
   titleTestId?: string
   titleClass?: string
@@ -46,9 +52,12 @@ const props = withDefaults(defineProps<{
   compact: false,
   example: false,
   completed: false,
+  status: '',
+  attention: null,
+  highlight: false,
+  wholeCardLink: false,
   fallbackOwnerLabel: '',
   fallbackActionLabel: '',
-  fallbackNeedsAction: false,
   fallbackStageKey: '',
   titleTestId: 'ticket-title',
   titleClass: 'font-bold',
@@ -82,6 +91,11 @@ function toggleExpanded() {
 function onCardClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
   if (target?.closest('a, button, summary, input, select, textarea, label, [data-testid="ticket-detail"]')) return
+  if (props.wholeCardLink && props.href) {
+    markTouched()
+    void navigateTo(props.href)
+    return
+  }
   toggleExpanded()
 }
 
@@ -96,6 +110,8 @@ const FALLBACK_STAGES = JOB_STAGES.map((stage, index) => ({
   duration_seconds: null,
 }))
 
+const attentionView = computed<AttentionProjection | null>(() => props.attention ?? props.ticket?.attention ?? null)
+
 const view = computed<JobTicketProjection>(() => props.ticket ?? {
   stage_count: 7,
   current_stage_key: props.fallbackStageKey || 'quote',
@@ -105,7 +121,7 @@ const view = computed<JobTicketProjection>(() => props.ticket ?? {
   due_at: null,
   server_now: null,
   progress: { mode: 'stage', percent: 0, elapsed_seconds: null, remaining_seconds: null, overdue_seconds: 0, paused: false },
-  owner: { role: 'manager', label: props.fallbackOwnerLabel || 'Manager', is_mine: props.fallbackNeedsAction },
+  owner: { role: 'manager', label: props.fallbackOwnerLabel || 'Manager', is_mine: Boolean(attentionView.value?.needs_you) },
   next_action: { label: props.fallbackActionLabel || props.fallbackOwnerLabel || 'No action needed', target: null },
   waiting_since: null,
   overdue_level: props.completed ? 'done' : 'on_track',
@@ -113,6 +129,13 @@ const view = computed<JobTicketProjection>(() => props.ticket ?? {
 
 const isDone = computed(() => props.completed || view.value.overdue_level === 'done')
 const isMine = computed(() => !isDone.value && Boolean(view.value.owner.is_mine))
+const showAttention = computed(() => showsAttention(attentionView.value, {
+  completed: props.completed,
+  status: props.status,
+  overdueLevel: view.value.overdue_level,
+  example: props.example,
+}))
+const primaryAttentionLabel = computed(() => showAttention.value ? attentionText(attentionView.value) : '')
 const percent = computed(() => {
   if (props.example) return Math.max(0, Math.min(100, Math.round(props.examplePercent)))
   const ticket = view.value
@@ -197,9 +220,11 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
 <template>
   <article
     class="relative cursor-pointer rounded-[28px] border border-line bg-card shadow-card transition-colors hover:border-line-strong"
-    :class="compact ? 'p-4' : 'p-5 sm:p-6'"
+    :class="[compact ? 'p-4' : 'p-5 sm:p-6', highlight && 'live-desk-highlight']"
     data-testid="job-ticket"
     :data-unread="showUnread ? 'true' : undefined"
+    :data-live-highlighted="highlight ? 'true' : undefined"
+    :data-whole-card-link="wholeCardLink && href ? 'true' : undefined"
     @click="onCardClick"
   >
     <span class="pointer-events-none absolute left-4 top-4 text-ink-3" aria-hidden="true"><span class="reg-mark" /></span>
@@ -214,16 +239,18 @@ const detailId = computed(() => `ticket-detail-${props.code || props.title}`.rep
           :to="href"
           class="mt-1 block break-words text-2xl tracking-tight underline-offset-2 hover:underline"
           :class="[titleClass, completed && 'opacity-60 grayscale']"
-          :aria-label="`${title}, ${code}${fallbackNeedsAction ? ', needs your action' : ''}${completed ? ', completed' : ''}${showUnread ? ', unread' : ''}`"
+          :aria-label="`${title}, ${code}${showAttention ? ', needs your action' : ''}${completed ? ', completed' : ''}${showUnread ? ', unread' : ''}`"
           :data-completed="completed ? 'true' : undefined"
-          :data-needs-action="fallbackNeedsAction ? 'true' : undefined"
+          :data-needs-action="showAttention ? 'true' : undefined"
           :data-testid="titleTestId"
           @click="markTouched"
         >{{ title }}</NuxtLink>
         <p v-else class="mt-1 break-words text-2xl tracking-tight" :class="titleClass" :data-testid="titleTestId">{{ title }}</p>
+        <p v-if="primaryAttentionLabel" class="mt-1 text-sm font-bold text-red" data-testid="ticket-attention-label">{{ primaryAttentionLabel }}</p>
         <p v-if="spec" class="mt-1 text-xs text-ink-2" data-testid="ticket-spec">{{ spec }}</p>
       </div>
       <div class="flex shrink-0 flex-col items-end gap-2">
+        <AttentionDot v-if="showAttention" :label="primaryAttentionLabel" />
         <span
           v-if="showUnread"
           class="inline-flex items-center gap-1 rounded-full bg-red px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white"

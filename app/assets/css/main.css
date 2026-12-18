@@ -268,3 +268,23 @@ label.field {
   font-weight: 700;
   color: var(--color-ink-2);
 }
+
+/* 1.5 live desk: brief, subtle highlight for silently refreshed cards. */
+@keyframes live-desk-highlight {
+  0% {
+    box-shadow: 0 0 0 2px var(--color-role), 0 0 0 6px rgb(14 124 95 / 0.14);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
+  }
+}
+.live-desk-highlight {
+  animation: live-desk-highlight 2.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-desk-highlight {
+    animation: none;
+    outline: 2px solid var(--color-role);
+    outline-offset: 2px;
+  }
+}

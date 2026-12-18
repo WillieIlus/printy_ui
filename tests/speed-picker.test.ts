@@ -5,7 +5,7 @@
  * Diagnosis (results.txt BATCH 2 / ITEM 6): the server prices tiers
  * consistently. QA's "Standard" click hit the PAPER tier chip (also labelled
  * "Standard", also aria-pressed) while speed stayed on Fastest, so the panel
- * showed the new paper at Fastest: 998 Ã— 2.625 = 2,619.75. The fix makes the
+ * showed the new paper at Fastest: 998 × 2.625 = 2,619.75. The fix makes the
  * two controls unambiguous, keeps speed_tier the only speed input, and says
  * which speed the headline price includes.
  *
@@ -87,7 +87,7 @@ describe('speed picker (BUG-012)', () => {
     expect(speed.find('[role="group"]').attributes('aria-labelledby')).toBe('calculator-speed-heading')
   })
 
-  it('prices Standard â‰¤ Faster â‰¤ Fastest and switching back restores the base price', async () => {
+  it('prices Standard ≤ Faster ≤ Fastest and switching back restores the base price', async () => {
     const store = await setupStore()
     const speed = await mountSuspended(SpeedOptions)
     const panel = await mountSuspended(PricePanel)

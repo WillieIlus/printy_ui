@@ -1,4 +1,8 @@
 export const API = {
+  me: {
+    attention: '/me/attention/',
+    changes: '/me/changes/',
+  },
   notifications: {
     list: '/me/notifications/',
     feed: '/me/notifications/feed/',
@@ -197,6 +201,10 @@ export const API = {
     payout: (id: number | string) => `/admin/payouts/${id}/`,
     payoutRetry: (id: number | string) => `/admin/payouts/${id}/retry/`,
     payoutApprove: (id: number | string) => `/admin/payouts/${id}/approve/`,
+    payoutRun: '/admin/payout-run/',
+    payoutRunExecute: '/admin/payout-run/execute/',
+    payoutRunMarkPaidExternally: '/admin/payout-run/mark-paid-externally/',
+    payoutRunDetail: (runId: number | string) => `/admin/payout-run/${runId}/`,
     verificationManagers: '/admin/verifications/managers/',
     managerDetail: (userId: number | string) => `/admin/verifications/managers/${userId}/`,
     managerDecision: (userId: number | string) => `/admin/verifications/managers/${userId}/decision/`,

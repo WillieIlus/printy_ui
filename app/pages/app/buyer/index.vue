@@ -6,13 +6,14 @@ import ReorderButton from '~/components/job/ReorderButton.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import { useClientJobsStore } from '~/stores/client-jobs'
 import { useCalculatorStore } from '~/stores/calculator'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { useShopStore } from '~/stores/shop'
 import { useApi } from '~/composables/useApi'
 import { API } from '~/shared/api-paths'
 import { formatKShTotal } from '~/utils/money'
 import { quoteManagerLabel } from '~/shared/quote-flow'
 import { jobStatusView } from '~/shared/job-status'
-import type { BuyerQuoteItem, ClientJobRecord, JobTicketProjection, NextStep } from '~/shared/types'
+import type { AttentionProjection, BuyerQuoteItem, ClientJobRecord, JobTicketProjection, NextStep } from '~/shared/types'
 
 definePageMeta({ layout: 'buyer', middleware: 'proto-role' })
 useHead({ title: 'Your orders' })
@@ -22,6 +23,8 @@ type Filter = (typeof FILTERS)[number]
 
 interface OrderRow {
   key: string
+  jobId?: number
+  quoteId?: number
   reorderId?: number
   href: string
   title: string
@@ -31,7 +34,8 @@ interface OrderRow {
   pillLabel: string
   dueLabel: string
   amount: string
-  needsAction: boolean
+  status: string
+  attention: AttentionProjection | null
   completed: boolean
   late: boolean
   group: 'needs' | 'progress' | 'quotes' | 'completed'
@@ -45,6 +49,7 @@ interface OrderRow {
 
 const clientJobs = useClientJobsStore()
 const calculator = useCalculatorStore()
+const liveDesk = useLiveDeskStore()
 const shop = useShopStore()
 const { api } = useApi()
 /* Hidden until buyer-to-printer switching is approved. Keep the implementation
@@ -53,7 +58,7 @@ const SHOW_BUYER_SHOP_CTA = false
 const shopsLoaded = ref(false)
 const query = ref('')
 const filter = ref<Filter>('All')
-const quoteItems = ref<BuyerQuoteItem[]>([])
+const quoteItems = computed(() => calculator.buyerQuotes)
 const quotesLoading = ref(false)
 
 function readString(source: unknown, key: string): string {
@@ -76,11 +81,6 @@ function jobCompleted(job: ClientJobRecord): boolean {
 
 function jobLate(job: ClientJobRecord): boolean {
   return job.next_step?.overdue_level === 'late' || Boolean(job.timing?.is_late)
-}
-
-function jobNeedsAction(job: ClientJobRecord): boolean {
-  if (jobCompleted(job)) return false
-  return Boolean(job.next_step?.is_mine)
 }
 
 function jobCounterpart(job: ClientJobRecord): string {
@@ -126,9 +126,10 @@ function toJobRow(job: ClientJobRecord): OrderRow {
   const view = jobStatusView('buyer', job)
   const completed = jobCompleted(job)
   const late = jobLate(job)
-  const needsAction = jobNeedsAction(job)
+  const attention = job.attention ?? null
   return {
     key: `job-${job.id}`,
+    jobId: job.id,
     reorderId: job.status === 'completed' ? job.id : undefined,
     href: `/app/buyer/orders/${job.id}`,
     title: jobDisplayTitle(job.title, null, (job.quote_request_id && requestTitles.value.get(job.quote_request_id)) || 'Print job'),
@@ -138,10 +139,11 @@ function toJobRow(job: ClientJobRecord): OrderRow {
     pillLabel: job.next_step?.next_action?.label || view.label,
     dueLabel: jobDue(job),
     amount: jobAmount(job),
-    needsAction,
+    status: String(job.status || ''),
+    attention,
     completed,
     late,
-    group: completed ? 'completed' : needsAction ? 'needs' : 'progress',
+    group: completed ? 'completed' : attention?.needs_you ? 'needs' : 'progress',
     section: String(job.section || (completed ? 'completed' : 'in_progress')),
     muted: completed,
     unread: Boolean(job.unread),
@@ -158,10 +160,11 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
   const code = request.code || request.request_reference
   const spec = request.spec_summary?.[0]
   const step = item.next_step ?? null
+  const attention = item.attention ?? request.attention ?? null
   const completed = Boolean(item.muted) || step?.owner_role === 'none'
-  const needsAction = !completed && Boolean(step?.is_mine)
   return {
     key: `request-${request.id}`,
+    quoteId: request.id,
     href: `/app/buyer/orders/${request.id}?type=request`,
     title: specLabel(spec) || 'Quote request',
     code,
@@ -170,10 +173,11 @@ function toQuoteRow(item: BuyerQuoteItem): OrderRow | null {
     pillLabel: step?.next_action?.label || item.section_label || request.status_label || humanize(request.status),
     dueLabel: response?.human_ready_text || `Updated ${new Date(request.updated_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}`,
     amount: total !== null && total !== undefined ? formatKShTotal(total) : '—',
-    needsAction,
+    status: String(request.status || ''),
+    attention,
     completed,
     late: step?.overdue_level === 'late',
-    group: completed ? 'completed' : needsAction ? 'needs' : step?.owner_role === 'manager' ? 'quotes' : 'progress',
+    group: completed ? 'completed' : attention?.needs_you ? 'needs' : step?.owner_role === 'manager' ? 'quotes' : 'progress',
     section: String(item.section || 'new'),
     muted: completed,
     unread: Boolean(item.unread),
@@ -224,8 +228,7 @@ async function load() {
   await Promise.all([
     clientJobs.fetchJobs(),
     calculator.fetchBuyerQuotes()
-      .then((items) => { quoteItems.value = Array.isArray(items) ? items : [] })
-      .catch(() => { quoteItems.value = [] })
+      .catch(() => {})
       .finally(() => { quotesLoading.value = false }),
   ])
 }
@@ -306,11 +309,13 @@ onMounted(async () => {
           :pill-label="row.pillLabel"
           :due-label="row.dueLabel"
           :amount="row.amount"
-          :needs-action="row.needsAction"
+          :attention="row.attention"
+          :status="row.status"
           :completed="row.completed"
           :late="row.late"
           :next-step="row.nextStep"
           :ticket="row.ticket"
+          :highlight="liveDesk.isJobHighlighted(row.jobId) || liveDesk.isQuoteHighlighted(row.quoteId)"
           :unread="row.unread"
           role="buyer"
           @read="markRowRead(row)"

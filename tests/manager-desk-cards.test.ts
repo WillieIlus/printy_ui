@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import DesignStat from '~/components/design/Stat.vue'
+import { useAttentionStore } from '~/stores/attention'
 import { useCalculatorStore } from '~/stores/calculator'
 import { useManagerStore } from '~/stores/manager'
 import config from './fixtures/calculator-config.json'
@@ -93,13 +94,18 @@ const OPEN_JOB = {
   },
 }
 
+let attentionCounts = { total: 0, jobs: 0, quotes: 0 }
+
 beforeEach(() => {
   routeState.hash = ''
   routeState.query = {}
+  attentionCounts = { total: 0, jobs: 0, quotes: 0 }
+  useAttentionStore().$reset()
   useManagerStore().$reset()
   useCalculatorStore().$reset()
   apiMock.mockReset()
   apiMock.mockImplementation(async (url: string) => {
+    if (url === '/me/attention/') return attentionCounts
     if (url === '/manager-money/summary/') {
       return {
         range: '30d',
@@ -171,6 +177,31 @@ describe('manager desk summary cards', () => {
     expect(useManagerStore().quotes[0]!.unread).toBe(false)
     expect(wrapper.findAll('[data-testid="ticket-unread"]')).toHaveLength(1)
     expect(apiMock.mock.calls.some(([url]) => url === '/dashboard/partner/quotes/41/')).toBe(true)
+  })
+
+  it('badges Waiting quotes and Jobs in progress from the server attention split', async () => {
+    attentionCounts = { total: 5, jobs: 2, quotes: 3 }
+    const Page = (await import('~/pages/app/manager/index.vue')).default
+    const wrapper = await mountSuspended(Page, {
+      global: {
+        stubs: {
+          CalculatorFields: true,
+          PricePanel: true,
+          SpeedOptions: true,
+          ManagerQuoteSendPanel: true,
+          SendToClientSheet: true,
+        },
+      },
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    const waiting = wrapper.find('[data-testid="manager-stat-waiting-quotes"]')
+    const jobs = wrapper.find('[data-testid="manager-stat-jobs-in-progress"]')
+    expect(waiting.find('[data-testid="attention-dot"]').text()).toBe('3')
+    expect(waiting.find('[data-testid="attention-dot"]').attributes('aria-label')).toBe('Needs your action: Waiting quotes')
+    expect(jobs.find('[data-testid="attention-dot"]').text()).toBe('2')
+    expect(jobs.find('[data-testid="attention-dot"]').attributes('aria-label')).toBe('Needs your action: Jobs in progress')
   })
 })
 

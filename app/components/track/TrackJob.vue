@@ -9,7 +9,7 @@ import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { formatMinutes } from '~/shared/job-progress'
 import { looksLikeJobCode, normalizeJobCode, type JobViewer } from '~/shared/job-status'
-import { TRACK_MESSAGES, notFoundMessage, trackView, type TrackStage } from '~/shared/track-view'
+import { TRACK_MESSAGES, notFoundMessage, trackDetailTarget, trackView, type TrackStage } from '~/shared/track-view'
 import { protoRoleFor } from '~/shared/workspace'
 import { useAuthStore } from '~/stores/auth'
 
@@ -20,7 +20,7 @@ import { useAuthStore } from '~/stores/auth'
  * - Signed out: job code + the phone number on the job, both required.
  * - Unknown code / wrong phone: one clear message (the server answers both
  *   with the same 404 on purpose, so we never say which part was wrong).
- * - A completed job shows every stage done (never "Quote accepted Â· Current").
+ * - A completed job shows every stage done (never "Quote accepted · Current").
  */
 const props = withDefaults(defineProps<{ initialCode?: string }>(), { initialCode: '' })
 
@@ -44,6 +44,8 @@ const viewer = computed<JobViewer>(() => {
   return role === 'admin' ? 'public' : role
 })
 const view = computed(() => (payload.value ? trackView(payload.value, viewer.value) : null))
+/** Only the server's own role target is linked; never guessed from the code. */
+const detailHref = computed(() => (signedIn.value && !needsPhone.value ? trackDetailTarget(payload.value, viewer.value) : null))
 const totalTaken = computed(() => formatMinutes(view.value?.totalTakenMinutes))
 
 function taken(stage: TrackStage): string {
@@ -52,7 +54,7 @@ function taken(stage: TrackStage): string {
 }
 
 function dateLabel(value: string | null | undefined) {
-  if (!value) return 'â€”'
+  if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -98,7 +100,7 @@ async function track() {
 
 onMounted(async () => {
   try {
-    await auth.initialize()
+    if (!auth.initialized) await auth.initialize()
   } catch {
     error.value = 'Could not check your session. Reload to try again.'
     return
@@ -121,7 +123,7 @@ onMounted(async () => {
         <label class="field">Job code<input v-model="code" name="code" placeholder="QR-20261204-0001" autocomplete="off" data-testid="track-code"></label>
         <label v-if="showPhone" class="field">Phone number on the job<input v-model="phone" name="phone" type="tel" placeholder="0712 345 678" autocomplete="tel" data-testid="track-phone"></label>
         <UiAlert v-if="error"><span data-testid="track-error">{{ error }}</span></UiAlert>
-        <UiButton type="submit" :disabled="loading">{{ loading ? 'Trackingâ€¦' : 'Track' }}</UiButton>
+        <UiButton type="submit" :disabled="loading">{{ loading ? 'Tracking…' : 'Track' }}</UiButton>
       </form>
     </UiCard>
 
@@ -135,6 +137,8 @@ onMounted(async () => {
         :due-label="view.dueDate ? `Due ${dateLabel(view.dueDate)}` : ''"
         :viewer-role="viewer === 'public' ? 'buyer' : viewer"
         :completed="view.status.completed"
+        :href="detailHref || undefined"
+        :whole-card-link="Boolean(detailHref)"
       />
       <div class="mt-4 flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
@@ -148,7 +152,7 @@ onMounted(async () => {
       </div>
 
       <p class="mt-3 text-sm">
-        Due {{ dateLabel(view.dueDate) }}<template v-if="view.isLate"> Â· running late</template>
+        Due {{ dateLabel(view.dueDate) }}<template v-if="view.isLate"> · running late</template>
       </p>
       <p class="mt-1 text-sm text-ink-2" data-testid="track-updated">Last updated {{ dateLabel(view.lastUpdated) }}</p>
       <p class="mt-2 text-sm font-semibold" data-testid="track-headline">{{ view.headline }}</p>
@@ -156,7 +160,7 @@ onMounted(async () => {
       <p v-if="totalTaken" class="mt-3 text-sm" data-testid="track-total"><span class="text-ink-2">Time taken so far</span> <strong class="tabular-nums">{{ totalTaken }}</strong></p>
       <ol v-if="view.stages.length" class="mt-4 space-y-2" data-testid="track-stages">
         <li v-for="(stage, index) in view.stages" :key="stage.key" class="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2" :class="stage.state === 'current' ? 'border-role bg-role-soft/50' : 'border-line'" :data-testid="`track-stage-${stage.key}`" :data-state="stage.state">
-          <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'completed' ? 'bg-delivered text-white' : stage.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">{{ stage.state === 'completed' ? 'âœ“' : index + 1 }}</span>
+          <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold" :class="stage.state === 'completed' ? 'bg-delivered text-white' : stage.state === 'current' ? 'bg-role text-white' : 'bg-paper-3 text-ink-2'">{{ stage.state === 'completed' ? '✓' : index + 1 }}</span>
           <span class="font-semibold">{{ stage.label }}</span>
           <span v-if="taken(stage)" class="text-xs tabular-nums text-ink-2" :data-testid="`track-taken-${stage.key}`">{{ stage.state === 'completed' ? 'Took' : 'So far' }} {{ taken(stage) }}</span>
           <span class="ml-auto text-xs font-semibold" :class="stage.state === 'current' ? 'text-role-deep' : 'text-ink-2'">{{ stage.state === 'completed' ? 'Done' : stage.state === 'current' ? 'Current' : 'Pending' }}</span>
@@ -167,7 +171,7 @@ onMounted(async () => {
         <summary class="cursor-pointer font-bold">Full timeline</summary>
         <ol class="mt-2 space-y-2">
           <li v-for="stage in view.stages" :key="`line-${stage.key}`" class="text-sm text-ink-2">
-            <strong class="text-ink">{{ stage.label }}</strong> Â· {{ stage.state === 'completed' ? 'done' : stage.state }}<template v-if="stage.completed_at"> Â· {{ dateLabel(stage.completed_at) }}</template>
+            <strong class="text-ink">{{ stage.label }}</strong> · {{ stage.state === 'completed' ? 'done' : stage.state }}<template v-if="stage.completed_at"> · {{ dateLabel(stage.completed_at) }}</template>
           </li>
         </ol>
       </details>
@@ -175,8 +179,14 @@ onMounted(async () => {
       <div class="ticket-divider my-4" />
       <p class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span class="text-ink-2">
-          <template v-if="signedIn && !needsPhone">Signed in Â· shown for your account.</template>
+          <template v-if="signedIn && !needsPhone">Signed in · shown for your account.</template>
           <template v-else>Read-only view. <NuxtLink to="/sign-in" class="text-brand underline">Sign in for more</NuxtLink></template>
+          <NuxtLink
+            v-if="detailHref"
+            :to="detailHref"
+            class="ml-2 inline-flex min-h-11 items-center font-bold text-role underline underline-offset-2"
+            data-testid="track-detail-link"
+          >Open job</NuxtLink>
         </span>
         <span class="font-semibold tabular-nums tracking-wide" data-testid="job-code">{{ view.status.code }}</span>
       </p>

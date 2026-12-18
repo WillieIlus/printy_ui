@@ -40,7 +40,7 @@ describe('handover code (BUG-006)', () => {
     ['ab1', 'The handover code must have 4 to 12 letters or digits.'],
     ['ABCDEFGHJKLMN', 'The handover code must have 4 to 12 letters or digits.'],
     ['K7Q-2MX', ''],
-  ])('"%s" â†’ %s', (raw, problem) => {
+  ])('"%s" → %s', (raw, problem) => {
     expect(handoverCodeProblem(raw)).toBe(problem)
   })
 
@@ -77,7 +77,7 @@ describe('dispatch only after production (BUG-026)', () => {
     ['ready', true],
     ['delivered', false],
     ['completed', false],
-  ])('%s â†’ %s', (status, allowed) => {
+  ])('%s → %s', (status, allowed) => {
     expect(canMarkDispatched(status)).toBe(allowed)
   })
 })
@@ -91,7 +91,7 @@ describe('time taken (items 5 and 6)', () => {
     [120, '2 h'],
     [3120, '2 d 4 h'],
     [-3, ''],
-  ])('formatMinutes(%s) â†’ "%s"', (value, text) => {
+  ])('formatMinutes(%s) → "%s"', (value, text) => {
     expect(formatMinutes(value)).toBe(text)
   })
 
@@ -240,7 +240,7 @@ describe('rate card prices (BUG-030, item 3)', () => {
     ['abc', '', 'must be a number like 15 or 15.50.'],
     ['-5', '', 'cannot be negative.'],
     ['1.234', '', 'must be a number like 15 or 15.50.'],
-  ])('"%s" â†’ "%s"', (raw, value, error) => {
+  ])('"%s" → "%s"', (raw, value, error) => {
     const parsed = parsePrice(raw, { label: 'Price' })
     expect(parsed.value).toBe(value)
     expect(parsed.error).toBe(error ? `Price ${error}` : '')

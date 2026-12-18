@@ -9,6 +9,8 @@ import ManagerQuoteSendPanel from '~/components/manager/ManagerQuoteSendPanel.vu
 import SendToClientSheet from '~/components/manager/SendToClientSheet.vue'
 import JobTicket from '~/components/job/JobTicket.vue'
 import DesignChip from '~/components/design/Chip.vue'
+import { useAttentionStore } from '~/stores/attention'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { useManagerStore } from '~/stores/manager'
 import { useCalculatorStore } from '~/stores/calculator'
 import { formatKSh } from '~/utils/money'
@@ -21,6 +23,8 @@ import type { ManagerJobRow } from '~/shared/types'
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Calculator' })
 
+const attention = useAttentionStore()
+const liveDesk = useLiveDeskStore()
 const manager = useManagerStore()
 const calculator = useCalculatorStore()
 const route = useRoute()
@@ -81,6 +85,8 @@ const stats = computed(() => [
     hint: 'Requests to price',
     to: '/app/manager/quotes?filter=Unresponded',
     ariaLabel: 'Open waiting quotes',
+    attentionCount: attention.quotes as number | null,
+    attentionLabel: 'Waiting quotes',
   },
   {
     label: 'Jobs in progress',
@@ -88,6 +94,8 @@ const stats = computed(() => [
     hint: 'Paid or assigned work',
     to: '/app/manager/jobs',
     ariaLabel: 'Open jobs in progress',
+    attentionCount: attention.jobs as number | null,
+    attentionLabel: 'Jobs in progress',
   },
   {
     label: 'Clients',
@@ -95,6 +103,8 @@ const stats = computed(() => [
     hint: 'Your client list',
     to: '/app/manager/clients',
     ariaLabel: 'Open clients',
+    attentionCount: null as number | null,
+    attentionLabel: '',
   },
   {
     label: 'Default earnings',
@@ -102,6 +112,8 @@ const stats = computed(() => [
     hint: 'Applied to new quotes',
     to: '/app/manager/setup#default-earnings',
     ariaLabel: 'Open default earnings settings',
+    attentionCount: null as number | null,
+    attentionLabel: '',
   },
 ])
 
@@ -116,6 +128,7 @@ watch(() => calculator.spec, () => {
 }, { deep: true })
 
 onMounted(() => {
+  void attention.ensureLoaded()
   void manager.fetchMoneySummary(moneyRange.value)
   void manager.fetchQuotes()
   void manager.fetchJobs()
@@ -151,7 +164,7 @@ function jobTitle(job: ManagerJobRow): string {
 
 function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
   const total = job.pricing?.client_total
-  return total ? formatKSh(total as string) : 'â€”'
+  return total ? formatKSh(total as string) : '—'
 }
 </script>
 
@@ -172,6 +185,8 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
         :key="stat.label"
         :to="stat.to"
         :aria-label="stat.ariaLabel"
+        :attention-count="stat.attentionCount"
+        :attention-label="stat.attentionLabel"
         :data-testid="`manager-stat-${stat.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`"
       >
         <p class="eyebrow">{{ stat.label }}</p>
@@ -206,13 +221,13 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :data-testid="`manager-money-${card.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`"
           >
             <p class="eyebrow">{{ card.label }}</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : 'â€”' }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ card.value != null ? formatKSh(card.value) : '—' }}</p>
           </UiCard>
         </div>
         <p v-if="!Number(moneyTotals.job_count)" class="mt-3 text-sm text-ink-2" data-testid="earnings-empty">No earnings in this period yet.</p>
         <p v-else class="mt-3 text-sm text-ink-2" data-testid="earnings-split">
-          Own clients: {{ moneyBySource.own_client?.job_count ?? 0 }} job(s) Â·
-          Printy-sourced: {{ moneyBySource.printy_sourced?.job_count ?? 0 }} job(s) Â· Test jobs excluded
+          Own clients: {{ moneyBySource.own_client?.job_count ?? 0 }} job(s) ·
+          Printy-sourced: {{ moneyBySource.printy_sourced?.job_count ?? 0 }} job(s) · Test jobs excluded
         </p>
       </template>
     </section>
@@ -254,7 +269,7 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
       </div>
 
       <aside aria-label="Waiting to be quoted" class="min-w-0">
-        <p class="eyebrow">01 Â· Waiting to be quoted</p>
+        <p class="eyebrow">01 · Waiting to be quoted</p>
         <div class="mt-3 flex flex-col gap-3">
           <JobTicket
             v-for="quote in waiting"
@@ -264,10 +279,12 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :code="quote.code || quote.quote_request_reference || quote.reference"
             :counterpart="quote.customer_name || quote.client_name || 'Client'"
             :ticket="quote.ticket ?? null"
+            :attention="quote.attention ?? null"
+            :status="String(quote.status || '')"
+            :highlight="liveDesk.isQuoteHighlighted(quote.id)"
             viewer-role="manager"
             :fallback-owner-label="quote.status_label || quote.status"
             :fallback-action-label="quote.next_step?.next_action?.label || quote.status_label || quote.status"
-            :fallback-needs-action="Boolean(quote.next_step?.is_mine)"
             :unread="quote.unread === true"
             @read="manager.markRead('quotes', quote.id)"
           />
@@ -282,12 +299,14 @@ function jobAmount(job: { pricing: Record<string, unknown> | null }): string {
             :href="`/app/manager/jobs/${job.id}`"
             :title="jobTitle(job)"
             :code="jobStatusView('manager', job).code"
-            :spec="job.client_name ? `Client ${job.client_name}${job.is_test_job ? ' Â· Test' : ''}` : ''"
+            :spec="job.client_name ? `Client ${job.client_name}${job.is_test_job ? ' · Test' : ''}` : ''"
             :ticket="job.ticket ?? null"
+            :attention="job.attention ?? null"
+            :status="String(job.status || '')"
+            :highlight="liveDesk.isJobHighlighted(job.id)"
             viewer-role="manager"
             :fallback-owner-label="jobStatusView('manager', job).ownerLabel"
             :fallback-action-label="jobStatusView('manager', job).label"
-            :fallback-needs-action="Boolean(job.next_step?.is_mine)"
             :unread="job.unread === true"
             @read="manager.markRead('jobs', job.id)"
           />

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { BadgeCheck, CloudUpload, FileImage, FileText } from 'lucide-vue-next'
+import { CloudUpload, FileImage, FileText } from 'lucide-vue-next'
 import UiButton from '~/components/UiButton.vue'
 import UiCard from '~/components/UiCard.vue'
 import UiAlert from '~/components/UiAlert.vue'
+import ManagerCard from '~/components/manager/ManagerCard.vue'
 import CalculatorFields from '~/components/calculator/CalculatorFields.vue'
 import PricePanel from '~/components/calculator/PricePanel.vue'
 import SpeedOptions from '~/components/calculator/SpeedOptions.vue'
@@ -349,18 +350,21 @@ watch(withManager, (value) => {
           <strong class="block">Let Printy assign</strong>
           <span class="block text-sm text-ink-2">We pick an available verified manager for this job.</span>
         </button>
-        <button
+        <ManagerCard
           v-for="row in intake.managers"
           :key="row.id"
-          type="button"
-          class="rounded-2xl border p-4 text-left"
-          :class="manager?.id === row.id ? 'border-role bg-role-soft' : 'border-line bg-card'"
-          @click="chooseManager(row)"
-        >
-          <strong class="flex items-center gap-1.5">{{ row.display_name }}<BadgeCheck v-if="row.is_verified" class="h-4 w-4 text-delivered" aria-hidden="true" /></strong>
-          <span class="block text-sm text-ink-2">{{ row.brand_name || row.recommendation_reason }}</span>
-          <span v-if="row.is_client_manager" class="mt-2 block text-xs font-bold uppercase tracking-wider text-role">Your manager</span>
-        </button>
+          :manager="row"
+          :name-override="row.display_name"
+          :selectable="true"
+          :selected="manager?.id === row.id"
+          :show-price="false"
+          :show-availability="false"
+          :show-ready="false"
+          :show-badge="Boolean(row.is_client_manager)"
+          :badge-text="row.is_client_manager ? 'Your manager' : ''"
+          :subtitle="row.brand_name || row.recommendation_reason"
+          @choose="chooseManager(row)"
+        />
       </div>
       <p v-if="intake.loading" class="mt-3 text-sm text-ink-2">Loading managers…</p>
       <p v-else-if="!intake.managers.length" class="mt-3 text-sm text-ink-2">No recommended manager is available for this job yet. You can still request a quote.</p>

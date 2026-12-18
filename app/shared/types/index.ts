@@ -257,10 +257,22 @@ export interface CalculatorDraft {
   updated_at: string
 }
 
-export interface QuoteManagerPayload {
+export interface ManagerTrustSignal {
+  type: 'on_time' | 'jobs' | 'new' | string
+  text: string
+}
+
+export interface ManagerTrustFields {
+  trust_signal?: ManagerTrustSignal | null
+  verification_detail?: string | null
+  trust_extras?: string[] | null
+}
+
+export interface QuoteManagerPayload extends ManagerTrustFields {
   id: number
   display_name: string
   short_title: string
+  verified?: boolean | null
   is_printy_fallback?: boolean
   support_email?: string
 }
@@ -365,6 +377,7 @@ export interface QuoteRequestSummary {
   created_at: string
   updated_at: string
   ticket?: JobTicketProjection | null
+  attention?: AttentionProjection | null
 }
 
 export type BuyerQuoteItem =
@@ -561,11 +574,49 @@ export interface JobOverrideResult {
 /* Server-decided list grouping (law 7.5). The backend decides which section a
    row belongs to, whether it needs the viewer's attention and whether it is
    muted; the frontend only renders these fields and never re-sorts or regroups. */
+export interface AttentionReason {
+  code: string
+  label: string
+  target?: string | null
+}
+
+export interface AttentionProjection {
+  needs_you: boolean
+  primary_code?: string | null
+  reasons?: AttentionReason[] | null
+}
+
+export interface AttentionCounts {
+  total: number
+  jobs: number
+  quotes: number
+}
+
+/** One object reported changed by GET /me/changes/ (1.3). */
+export interface ChangedObject {
+  object_type: string
+  object_id: number
+  managed_job_id?: number | null
+  quote_request_id?: number | null
+  event?: string
+  notification_id?: number
+}
+
+/** GET /me/changes/?since=<cursor> response (1.3). */
+export interface ChangesPayload {
+  cursor: number
+  unread_count: number
+  attention_total: number
+  changed: ChangedObject[]
+}
+
 export interface ServerListMeta {
   section?: string | null
   section_label?: string | null
   needs_attention?: boolean | null
   muted?: boolean | null
+  /* Server-computed attention projection for the viewer's active role. */
+  attention?: AttentionProjection | null
   /* law 7.11 — per-viewer read state. The backend decides whether this row is
      unread for the current viewer; the frontend only renders and clears it. */
   unread?: boolean | null
@@ -812,7 +863,7 @@ export interface GuestArtworkUpload {
 
 /* ── print manager intake ── */
 
-export interface RecommendedPrintManager {
+export interface RecommendedPrintManager extends ManagerTrustFields {
   id: number
   display_name: string
   brand_name: string
@@ -1372,6 +1423,7 @@ export interface JobTicketProjection {
   waiting_since: string | null
   overdue_level: 'on_track' | 'overdue' | 'waiting_on_buyer' | 'done' | 'cancelled' | string
   clock_rule?: string
+  attention?: AttentionProjection | null
 }
 
 export interface TrackedJob {
@@ -1591,6 +1643,12 @@ export interface ClientLinkPayload {
   payment_state_label?: string | null
   due_date?: string | null
   timeline?: ClientLinkTimelineStage[] | null
+  /** Additive role detail fields when the server provides them. */
+  detail_url?: string | null
+  target_url?: string | null
+  quote_request_id?: number | null
+  managed_job_id?: number | null
+  job_id?: number | null
   [key: string]: unknown
 }
 
@@ -1730,6 +1788,11 @@ export interface ClientJobPricing {
 export interface ClientJobRecord extends ServerListMeta {
   completed_at?: string | null
   id: number
+  /** Assigned manager fields on client job rows (flat server projection). */
+  manager_name?: string | null
+  manager_trust_signal?: ManagerTrustSignal | null
+  manager_verification_detail?: string | null
+  manager_trust_extras?: string[] | null
   reference: string
   job_reference: string
   quote_request_id: number | null
@@ -1830,7 +1893,7 @@ export interface PublicRecommendedManagerPrice {
   currency: string
 }
 
-export interface PublicRecommendedManager {
+export interface PublicRecommendedManager extends ManagerTrustFields {
   public_id: string
   display_name: string
   photo_url: string | null
@@ -1866,7 +1929,7 @@ export interface PublicRecommendedManagersResponse {
   meta: PublicRecommendedManagersMeta
 }
 
-export interface BuyerLockedManager {
+export interface BuyerLockedManager extends ManagerTrustFields {
   public_id: string
   display_name: string
   photo_url: string | null

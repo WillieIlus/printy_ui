@@ -19,6 +19,8 @@ import type {
   ClientLinkPaymentResult,
 } from '~/shared/types'
 import { formatKShTotal } from '~/utils/money'
+import { clientLinkRoleDetailHref } from '~/shared/detail-link'
+import { useAuthStore } from '~/stores/auth'
 
 definePageMeta({ layout: false })
 usePageSeo({
@@ -29,6 +31,7 @@ usePageSeo({
 
 const route = useRoute()
 const { publicApi } = useApi()
+const auth = useAuthStore()
 
 const token = computed(() => String(Array.isArray(route.params.token) ? route.params.token[0] : route.params.token ?? ''))
 const payload = ref<ClientLinkPayload | null>(null)
@@ -60,6 +63,7 @@ const paymentTone = computed(() => {
   return 'gray' as const
 })
 const timeline = computed(() => payload.value?.timeline ?? [])
+const detailHref = computed(() => (auth.isAuthenticated ? clientLinkRoleDetailHref(payload.value, auth.dashboardRole) : null))
 
 function dateLabel(value: string | null | undefined) {
   if (!value) return '—'
@@ -303,7 +307,13 @@ onMounted(load)
             </div>
           </DesignCard>
 
-          <NuxtLink to="/sign-in" class="mt-6 inline-block text-sm font-semibold text-role underline">Sign in to your Printy account</NuxtLink>
+          <NuxtLink
+            v-if="detailHref"
+            :to="detailHref"
+            class="mt-6 inline-flex min-h-[44px] items-center font-bold text-role underline underline-offset-2"
+            data-testid="client-open-detail"
+          >Open in your Printy desk</NuxtLink>
+          <NuxtLink v-if="!auth.isAuthenticated" to="/sign-in" class="mt-6 inline-block text-sm font-semibold text-role underline">Sign in to your Printy account</NuxtLink>
         </template>
       </template>
     </main>

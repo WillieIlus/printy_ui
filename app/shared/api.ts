@@ -4,6 +4,7 @@ import type { ApiListResponse } from '~/shared/types'
 import { API } from '~/shared/api-paths'
 import { browserApiBase } from '~/shared/api-upstream'
 import { readAuthCookie } from '~/shared/auth-cookies'
+import { beginMutation, endMutation } from '~/shared/mutation-activity'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -20,6 +21,13 @@ export interface ApiRequestOptions {
   signal?: AbortSignal
   /** 0-100 upload progress for FormData bodies (XHR path). */
   onUploadProgress?: (percent: number) => void
+  /** Observe the raw response status/headers (used by the ETag poller). */
+  onResponse?: (context: {
+    response?: {
+      status?: number
+      headers?: { get(name: string): string | null }
+    }
+  }) => void | Promise<void>
 }
 
 export interface ApiClient {
@@ -359,6 +367,8 @@ async function apiRequest<T>(
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
     throw createError({ statusCode: 400, message: 'Invalid API path.' })
   }
+  const mutating = privateRequest && !['GET', 'HEAD', 'OPTIONS'].includes(String(method).toUpperCase())
+  if (mutating) beginMutation()
   try {
     const requestHeaders: Record<string, string> = { ...options.headers }
     if (privateRequest) {
@@ -383,6 +393,7 @@ async function apiRequest<T>(
       query: options.query, headers: requestHeaders, signal: options.signal,
       credentials: privateRequest ? 'include' : 'omit',
       retry: 0, timeout: options.timeout, redirect: 'error',
+      onResponse: options.onResponse as never,
     })
   } catch (error) {
     const statusCode = error instanceof FetchError
@@ -414,6 +425,8 @@ async function apiRequest<T>(
       message: getApiErrorMessage(error),
       data: error instanceof FetchError ? error.data : undefined,
     })
+  } finally {
+    if (mutating) endMutation()
   }
 }
 

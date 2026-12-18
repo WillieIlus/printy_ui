@@ -15,11 +15,11 @@ type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'info'
 const GOOD = new Set([
   'paid', 'completed', 'released', 'verified', 'active', 'accepted', 'approved',
   'sent', 'confirmed', 'success', 'ontrack', 'on_track', 'resolved', 'delivered',
-  'credited', 'reconciled',
+  'credited', 'reconciled', 'ready_to_pay',
 ])
 const BAD = new Set([
   'failed', 'rejected', 'cancelled', 'canceled', 'disputed', 'inactive', 'expired',
-  'dispute_open', 'error', 'suspended', 'needs_attention', 'overdue',
+  'dispute_open', 'error', 'suspended', 'needs_attention', 'overdue', 'blocked',
 ])
 const WARN = new Set([
   'pending', 'processing', 'needs_review', 'in_production', 'assigned', 'submitted',
@@ -27,6 +27,7 @@ const WARN = new Set([
   'awaiting_payment', 'awaiting_shop_action', 'awaiting_client_reply', 'draft',
   'payment_confirmed', 'finishing', 'ready', 'modified', 'production_issue',
   'delivery_issue', 'ops_review', 'release_ready', 'held', 'awaiting',
+  'waiting_on_buyer',
 ])
 
 const normalized = computed(() => String(props.status || '').trim().toLowerCase())

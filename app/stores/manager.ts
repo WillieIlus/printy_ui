@@ -68,6 +68,7 @@ export const useManagerStore = defineStore('manager', {
     overridePreview: null as JobOverrideResult | null,
     clients: [] as PartnerClientRow[],
     calculatorQuotes: [] as Array<Record<string, unknown>>,
+    calculatorQuotesLoaded: false,
     calculatorQuotesLoading: false,
     calculatorQuotesError: '' as string,
     moneySummary: null as Record<string, unknown> | null,
@@ -93,11 +94,6 @@ export const useManagerStore = defineStore('manager', {
 
     hasQuotes: (state) => state.quotes.length > 0,
     hasJobs: (state) => state.jobs.length > 0,
-    dispatchableJobs: (state): ManagerJobRow[] =>
-      state.jobs.filter(
-        (job) => job.payment_confirmed
-          && (!job.dispatched_at || job.assignment_status === 'reassignment_required'),
-      ),
     eligibleShops: (state): ManagerPricingShop[] =>
       (state.pricingPreview?.eligible_shops ?? state.shopOptions?.results ?? []).filter(
         (shop) => shop.eligible !== false,
@@ -116,6 +112,57 @@ export const useManagerStore = defineStore('manager', {
       } finally {
         this.loading = false
       }
+    },
+    /** Live desk (1.5): merge changed rows in place without a loading flip. */
+    mergeQuotesInPlace(rows: ManagerQuoteRow[]) {
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (let index = 0; index < this.quotes.length; index += 1) {
+        const updated = byId.get(this.quotes[index]!.id)
+        if (updated) this.quotes[index] = updated
+      }
+      for (const row of rows) {
+        if (!this.quotes.some(item => item.id === row.id)) this.quotes.push(row)
+      }
+    },
+    mergeJobsInPlace(rows: ManagerJobRow[]) {
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (let index = 0; index < this.jobs.length; index += 1) {
+        const updated = byId.get(this.jobs[index]!.id)
+        if (updated) this.jobs[index] = updated
+      }
+      for (const row of rows) {
+        if (!this.jobs.some(item => item.id === row.id)) this.jobs.push(row)
+      }
+    },
+    async refreshQuotesInPlace() {
+      const { api } = useApi()
+      const payload = await api<{ results?: ManagerQuoteRow[] } | ManagerQuoteRow[]>(API.partner.quotes)
+      this.mergeQuotesInPlace(normalizeApiList(payload) as ManagerQuoteRow[])
+    },
+    async refreshQuote(id: number) {
+      const { api } = useApi()
+      const payload = await api<{ quote?: ManagerQuoteRow } | ManagerQuoteRow>(API.partner.quote(id))
+      const row = (payload && !Array.isArray(payload) && 'quote' in payload ? payload.quote : payload) as ManagerQuoteRow | null
+      if (!row || typeof row !== 'object' || typeof row.id !== 'number') return null
+      const index = this.quotes.findIndex(item => item.id === row.id)
+      if (index >= 0) this.quotes[index] = row
+      else this.quotes.push(row)
+      return row
+    },
+    async refreshJob(id: number) {
+      const { api } = useApi()
+      const payload = await api<{ job?: ManagerJobRow } | ManagerJobRow>(API.partner.job(id))
+      const row = (payload && !Array.isArray(payload) && 'job' in payload ? payload.job : payload) as ManagerJobRow | null
+      if (!row || typeof row !== 'object' || typeof row.id !== 'number') return null
+      const index = this.jobs.findIndex(job => job.id === row.id)
+      if (index >= 0) this.jobs[index] = row
+      else this.jobs.push(row)
+      return row
+    },
+    async refreshJobsInPlace() {
+      const { api } = useApi()
+      const payload = await api<{ results?: ManagerJobRow[] } | ManagerJobRow[]>(API.partner.jobs)
+      this.mergeJobsInPlace(normalizeApiList(payload) as ManagerJobRow[])
     },
     async fetchQuote(id: number) {
       const { api } = useApi()
@@ -244,6 +291,7 @@ export const useManagerStore = defineStore('manager', {
       try {
         const payload = await api<{ results?: Array<Record<string, unknown>> }>(API.partner.calculatorQuotes)
         this.calculatorQuotes = normalizeApiList(payload) as Array<Record<string, unknown>>
+        this.calculatorQuotesLoaded = true
         return this.calculatorQuotes
       } catch (error) {
         this.calculatorQuotesError = getApiErrorMessage(error, "We couldn't load your calculator quotes.")
@@ -251,6 +299,25 @@ export const useManagerStore = defineStore('manager', {
       } finally {
         this.calculatorQuotesLoading = false
       }
+    },
+    /** Live desk (1.5): silent calculator-quote list merge preserving scroll. */
+    mergeCalculatorQuotesInPlace(rows: Array<Record<string, unknown>>) {
+      const idOf = (row: Record<string, unknown>) => Number(row.id)
+      const byId = new Map(rows.filter(row => Number.isFinite(idOf(row))).map(row => [idOf(row), row]))
+      for (let index = 0; index < this.calculatorQuotes.length; index += 1) {
+        const updated = byId.get(idOf(this.calculatorQuotes[index]!))
+        if (updated) this.calculatorQuotes[index] = updated
+      }
+      for (const row of rows) {
+        const id = idOf(row)
+        if (!Number.isFinite(id) || !this.calculatorQuotes.some(item => idOf(item) === id)) this.calculatorQuotes.push(row)
+      }
+    },
+    async refreshCalculatorQuotesInPlace() {
+      const { api } = useApi()
+      const payload = await api<{ results?: Array<Record<string, unknown>> }>(API.partner.calculatorQuotes)
+      this.mergeCalculatorQuotesInPlace(normalizeApiList(payload) as Array<Record<string, unknown>>)
+      this.calculatorQuotesLoaded = true
     },
     /** Law 49-51: earnings totals for the signed-in manager (range 7d/30d/all). */
     async fetchMoneySummary(range = '30d') {

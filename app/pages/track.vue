@@ -7,6 +7,8 @@ import JobTicket from '~/components/job/JobTicket.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { buildTrackView, trackingLookup } from '~/shared/job-view'
+import { trackDetailTarget } from '~/shared/track-view'
+import { protoRoleFor } from '~/shared/workspace'
 import { useAuthStore } from '~/stores/auth'
 import type { JobTicketProjection } from '~/shared/types'
 
@@ -27,7 +29,13 @@ const loading = ref(false)
 const result = ref<Record<string, unknown> | null>(null)
 
 const signedIn = computed(() => auth.isAuthenticated)
+const viewer = computed(() => {
+  if (!signedIn.value) return 'public' as const
+  const role = protoRoleFor(auth.dashboardRole)
+  return role === 'admin' ? 'public' as const : role
+})
 const view = computed(() => buildTrackView({ payload: result.value, viewer: 'buyer' }))
+const detailHref = computed(() => trackDetailTarget(result.value, viewer.value))
 const ticket = computed(() => {
   const source = result.value
   if (!source) return null
@@ -41,7 +49,7 @@ const trackTitle = computed(() => {
 })
 
 function dateLabel(value: string | null | undefined) {
-  if (!value) return 'â€”'
+  if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })
 }
@@ -95,12 +103,20 @@ onMounted(async () => {
         <label class="field">Job number<input v-model="code" placeholder="MJ-20261124-0001 or QR-20261124-0001" autocomplete="off"></label>
         <label v-if="!signedIn" class="field">Phone number on the job<input v-model="phone" type="tel" placeholder="0712 000 111" autocomplete="tel"></label>
         <UiAlert v-if="error">{{ error }}</UiAlert>
-        <UiButton type="submit" :disabled="loading">{{ loading ? 'Trackingâ€¦' : 'Track' }}</UiButton>
+        <UiButton type="submit" :disabled="loading">{{ loading ? 'Tracking…' : 'Track' }}</UiButton>
       </form>
     </UiCard>
 
     <UiCard v-if="result" class="mt-5 p-4 sm:p-5">
-      <JobTicket v-if="ticket" :ticket="ticket" :title="trackTitle" :code="view.code" viewer-role="buyer" />
+      <JobTicket
+        v-if="ticket"
+        :ticket="ticket"
+        :title="trackTitle"
+        :code="view.code"
+        :viewer-role="viewer === 'public' ? 'buyer' : viewer"
+        :href="detailHref || undefined"
+        :whole-card-link="Boolean(detailHref)"
+      />
       <div class="mt-4 flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
           <p class="eyebrow">Job ticket</p>
@@ -114,7 +130,7 @@ onMounted(async () => {
 
       <p class="mt-3 text-sm">
         {{ view.completed ? `Completed ${dateLabel(view.completedAt)}` : view.delivered ? 'Delivered' : `Due ${dateLabel(view.dueAt)}` }}
-        <template v-if="view.late && !view.completed"> Â· running late</template>
+        <template v-if="view.late && !view.completed"> · running late</template>
       </p>
       <p v-if="view.ownerLabel" class="mt-1 text-sm text-ink-2">{{ view.ownerLabel }}</p>
       <p v-if="view.nextActionLabel && !view.completed" class="mt-2 break-words text-sm font-semibold">{{ view.nextActionLabel }}</p>
@@ -136,6 +152,7 @@ onMounted(async () => {
       <div class="ticket-divider my-4" />
       <p class="text-xs text-ink-2">
         Read-only view.
+        <NuxtLink v-if="detailHref" :to="detailHref" class="ml-2 inline-flex min-h-11 items-center font-bold text-role underline underline-offset-2" data-testid="track-detail-link">Open job</NuxtLink>
         <NuxtLink v-if="!signedIn" to="/sign-in" class="text-brand underline">Sign in for more</NuxtLink>
       </p>
     </UiCard>

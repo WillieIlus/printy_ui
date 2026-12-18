@@ -64,7 +64,7 @@ interface PendingDraft {
 }
 
 export interface PendingManagerSelection {
-  /** Public manager UUID â€” the only identifier a signed-out buyer sees. */
+  /** Public manager UUID — the only identifier a signed-out buyer sees. */
   publicId: string
   name: string
   /** Present only when an authenticated surface resolved a numeric id. */
@@ -138,6 +138,9 @@ export const useCalculatorStore = defineStore('calculator', {
     /** A saved draft the buyer reopened from "My quotes"; the next request
      *  updates and sends that draft instead of creating a second one. */
     editingDraftId: null as number | null,
+    /** Live desk (1.5): the unified buyer quote feed lives in the store so
+     *  silent per-change refreshes update the page in place. */
+    buyerQuotes: [] as BuyerQuoteItem[],
   }),
   getters: {
     selectableProducts: state => (state.config?.products ?? []).filter(p => isCalculatorProductAvailable(p)),
@@ -175,7 +178,7 @@ export const useCalculatorStore = defineStore('calculator', {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(spec))
         } catch {
-          /* storage unavailable â€” degrade gracefully */
+          /* storage unavailable — degrade gracefully */
         }
       }
     },
@@ -307,7 +310,7 @@ export const useCalculatorStore = defineStore('calculator', {
     },
     /**
      * Refreshes the server-verified estimate for the current spec. This is the
-     * only price source â€” the median of matched production options.
+     * only price source — the median of matched production options.
      */
     async refreshPreview(spec?: CalculatorSpec): Promise<ServerCalculatorPreview | null> {
       const target = spec ?? this.spec
@@ -460,7 +463,7 @@ export const useCalculatorStore = defineStore('calculator', {
     /**
      * Remembers which Print Manager a signed-out visitor picked, so the choice
      * survives login/sign-up and can be applied once the guest draft is claimed
-     * (law 4.10). Every storage access is guarded â€” a locked-down browser must
+     * (law 4.10). Every storage access is guarded — a locked-down browser must
      * never break the calculator.
      */
     pendingManagerSelection(): PendingManagerSelection | null {
@@ -556,7 +559,7 @@ export const useCalculatorStore = defineStore('calculator', {
     },
     /**
      * Saves the visitor's spec as a server-side guest draft so it survives the
-     * public calculator â†’ sign-up journey and can be claimed on register.
+     * public calculator → sign-up journey and can be claimed on register.
      */
     async saveGuestDraft(spec: CalculatorSpec, preview: ServerCalculatorPreview | null, artwork?: CalculatorArtworkRef | null): Promise<CalculatorDraft> {
       const { api } = useApi()
@@ -697,9 +700,31 @@ export const useCalculatorStore = defineStore('calculator', {
     },
     async fetchBuyerQuotes() {
       const { api } = useApi()
-      return api<BuyerQuoteItem[]>(API.quoteDrafts.buyerQuotes, {
+      const items = await api<BuyerQuoteItem[]>(API.quoteDrafts.buyerQuotes, {
         method: 'GET',
       })
+      this.buyerQuotes = Array.isArray(items) ? items : []
+      return this.buyerQuotes
+    },
+    /** Live desk (1.5): update changed quote rows without blanking the list. */
+    mergeBuyerQuotesInPlace(items: BuyerQuoteItem[]) {
+      const keyOf = (item: BuyerQuoteItem): string => item.item_type === 'draft'
+        ? `draft:${item.draft.id}`
+        : `request:${item.quote_request.id}`
+      const byKey = new Map(items.map(item => [keyOf(item), item]))
+      for (let index = 0; index < this.buyerQuotes.length; index += 1) {
+        const updated = byKey.get(keyOf(this.buyerQuotes[index]!))
+        if (updated) this.buyerQuotes[index] = updated
+      }
+      for (const item of items) {
+        if (!this.buyerQuotes.some(existing => keyOf(existing) === keyOf(item))) this.buyerQuotes.push(item)
+      }
+    },
+    async refreshBuyerQuotesInPlace() {
+      const { api } = useApi()
+      const items = await api<BuyerQuoteItem[]>(API.quoteDrafts.buyerQuotes, { method: 'GET' })
+      this.mergeBuyerQuotesInPlace(Array.isArray(items) ? items : [])
+      return this.buyerQuotes
     },
     /**
      * Uploads artwork for a guest spec. The returned token is attached to the

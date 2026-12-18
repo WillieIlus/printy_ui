@@ -13,6 +13,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { activeSection, deskCrumbs, deskNav, isNavActive } from '~/shared/desk-nav'
 import { humanProductLabel, configProductLabel } from '~/shared/calculator-config'
+import { useAttentionStore } from '~/stores/attention'
 import { useAuthStore } from '~/stores/auth'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import type { AuthUser } from '~/shared/types'
@@ -36,8 +37,8 @@ function user(role: 'buyer' | 'manager' | 'printer'): AuthUser {
 describe('desk navigation model', () => {
   it('every desk has the same sections in the side nav and the tabs', () => {
     expect(deskNav('buyer').map(item => item.label)).toEqual(['Orders', 'New quote', 'Notifications', 'Settings'])
-    expect(deskNav('manager').map(item => item.label)).toEqual(['Calculator', 'Quotes', 'Jobs', 'Clients', 'Setup', 'Settings'])
-    expect(deskNav('printer').map(item => item.label)).toEqual(['Jobs', 'Prices', 'Setup', 'Settings'])
+    expect(deskNav('manager').map(item => item.label)).toEqual(['Calculator', 'Quotes', 'Jobs', 'Clients', 'Setup', 'Notifications', 'Settings'])
+    expect(deskNav('printer').map(item => item.label)).toEqual(['Jobs', 'Prices', 'Setup', 'Notifications', 'Settings'])
   })
 
   it('a job page belongs to its list section (longest prefix wins)', () => {
@@ -76,6 +77,7 @@ describe('desk shell', () => {
     apiMock.mockReset()
     apiMock.mockResolvedValue([])
     navigateMock.mockReset()
+    useAttentionStore().$reset()
     usePrinterJobsStore().$reset()
     useAuthStore().$reset()
   })
@@ -129,6 +131,27 @@ describe('desk shell', () => {
   it('BUG-038: a printer account still loads its queue', async () => {
     await mountShell('printer', '/app/printer', 'printer')
     expect(apiMock.mock.calls.filter(([url]) => url === '/shop/assignments/').length).toBeGreaterThan(0)
+  })
+
+  it('badges desk nav tabs from /me/attention/ without a local count', async () => {
+    apiMock.mockImplementation(async (url: string) => {
+      if (url === '/me/attention/') return { total: 5, jobs: 2, quotes: 3 }
+      return []
+    })
+    const manager = await mountShell('manager', '/app/manager')
+    const tab = (wrapper: typeof manager, label: string) => wrapper
+      .findAll('[data-testid="desk-tabs"] a')
+      .find(link => link.text().includes(label))!
+    expect(tab(manager, 'Quotes').find('[data-testid="attention-dot"]').text()).toBe('3')
+    expect(tab(manager, 'Jobs').find('[data-testid="attention-dot"]').text()).toBe('2')
+    expect(tab(manager, 'Clients').find('[data-testid="attention-dot"]').text()).toBe('5')
+    expect(tab(manager, 'Notifications').find('[data-testid="attention-dot"]').text()).toBe('5')
+    expect(tab(manager, 'Setup').find('[data-testid="attention-dot"]').exists()).toBe(false)
+
+    useAttentionStore().$reset()
+    const buyer = await mountShell('buyer', '/app/buyer')
+    expect(tab(buyer, 'Orders').find('[data-testid="attention-dot"]').text()).toBe('5')
+    expect(tab(buyer, 'Notifications').find('[data-testid="attention-dot"]').text()).toBe('5')
   })
 })
 

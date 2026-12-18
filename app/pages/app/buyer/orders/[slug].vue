@@ -13,11 +13,14 @@ import JobTicket from '~/components/job/JobTicket.vue'
 import { jobStatusView, trackHref } from '~/shared/job-status'
 import { useBreadcrumbLeaf } from '~/composables/useBreadcrumbLeaf'
 import QuoteWorkflow from '~/components/buyer/QuoteWorkflow.vue'
+import AssignedManagerPanel from '~/components/buyer/AssignedManagerPanel.vue'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
 import { isOneTapAction, performJobAction } from '~/shared/job-actions'
 import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
+import LiveUpdatedNote from '~/components/LiveUpdatedNote.vue'
+import { useLiveDetailRefresh } from '~/composables/useLiveDetailRefresh'
 import { HANDOVER_COMPLETE_MESSAGE } from '~/shared/handover'
 import { buyerStageRows, buyerTotalMinutes, formatMinutes, jobDisplayTitle, stampLabel } from '~/shared/job-progress'
 import type { JobCardEnvelope, JobCardJob } from '~/shared/job-card'
@@ -120,6 +123,36 @@ const paymentLabel = computed(() => paymentStateLabel({ paymentConfirmed: job.va
 
 // Batch 4 item 1: one status/owner/code for this job, shared with every desk.
 const statusView = computed(() => jobStatusView('buyer', job.value, jobCard.value))
+const assignedManager = computed(() => {
+  if (mode.value === 'request') {
+    return request.value?.assigned_manager ?? null
+  }
+  const row = job.value
+  const fromCard = jobCard.value?.manager ?? null
+  const rowName = String(row?.manager_name || '').trim()
+  const rowSignal = row?.manager_trust_signal ?? null
+  const rowDetail = row?.manager_verification_detail ?? null
+  const rowExtras = row?.manager_trust_extras ?? []
+  if (fromCard) {
+    return {
+      ...fromCard,
+      name: fromCard.name || fromCard.display_name || rowName,
+      trust_signal: fromCard.trust_signal ?? rowSignal,
+      verification_detail: fromCard.verification_detail ?? rowDetail,
+      trust_extras: fromCard.trust_extras ?? rowExtras,
+    }
+  }
+  if (!row) return null
+  if (!rowName && !rowSignal && !rowExtras.length) return null
+  return {
+    name: rowName,
+    verified: Boolean(rowDetail),
+    trust_signal: rowSignal,
+    verification_detail: rowDetail,
+    trust_extras: rowExtras,
+  }
+})
+const managerChosenByPrinty = computed(() => String(request.value?.manager_selection_mode || '') === 'printy_auto')
 useBreadcrumbLeaf(computed(() => {
   if (mode.value === 'request') return request.value ? `Quote ${request.value.code || request.value.request_reference}` : ''
   return statusView.value.code ? `Job ${statusView.value.code}` : ''
@@ -320,12 +353,42 @@ async function pay() {
   }
 }
 
-onMounted(load)
+/** Silent live-desk refresh: update card/job/tracker in place, never blank or reset forms. */
+async function loadLive() {
+  if (!id.value) return
+  if (mode.value === 'request') {
+    await loadRequest(id.value)
+    return
+  }
+  const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
+  const [nextJobPayload, trackedPayload] = await Promise.all([
+    api<{ job?: ClientJobRecord } | ClientJobRecord>(API.client.job(id.value)),
+    api<{ job?: TrackedJob; timeline?: JobStageTimeline }>(API.client.trackedJob(id.value)).catch(() => null),
+  ])
+  const nextJob = (nextJobPayload && !Array.isArray(nextJobPayload) && 'job' in nextJobPayload ? nextJobPayload.job : nextJobPayload) as ClientJobRecord | null
+  if (envelope && Array.isArray(envelope.jobs)) card.value = envelope
+  if (nextJob && typeof nextJob === 'object') job.value = nextJob
+  if (trackedPayload) {
+    tracked.value = trackedPayload.job ?? null
+    trackedTimeline.value = trackedPayload.timeline ?? null
+    now.value = new Date()
+  }
+}
+
+const { updatedJustNow } = useLiveDetailRefresh({
+  kind: () => mode.value === 'request' ? 'quote' : 'job',
+  id: () => id.value,
+  refresh: loadLive,
+  paused: () => busy.value || Boolean(speedBusy.value),
+})
+
+onMounted(() => { void load() })
 </script>
 
 <template>
   <div>
     <NuxtLink to="/app/buyer" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to orders</NuxtLink>
+    <LiveUpdatedNote :show="updatedJustNow" />
 
     <div v-if="loading" class="mt-5 flex flex-col gap-3">
       <div class="h-32 animate-pulse rounded-3xl border border-line bg-card" />
@@ -344,7 +407,14 @@ onMounted(load)
         :counterpart="quoteManagerLabel(request)"
         :amount="request.latest_response?.total != null ? formatKShTotal(request.latest_response.total) : ''"
         :due-label="request.latest_response?.human_ready_text || ''"
+        :attention="request.attention ?? request.ticket?.attention ?? null"
+        :status="String(request.status || '')"
         viewer-role="buyer"
+      />
+      <AssignedManagerPanel
+        class="mt-5"
+        :manager="assignedManager"
+        :auto-chosen="managerChosenByPrinty"
       />
       <UiCard class="mt-5 p-5 md:p-8" data-testid="quote-card">
         <p class="eyebrow">Quote request</p>
@@ -424,8 +494,15 @@ onMounted(load)
         :counterpart="job?.next_step?.headline || jobCard?.owner?.label || ''"
         :amount="total ? formatKShTotal(total) : ''"
         :due-label="tracked?.due_at ? `Due ${stampLabel(tracked.due_at)}` : ''"
+        :attention="job?.attention ?? jobCard?.attention ?? job?.ticket?.attention ?? jobCard?.ticket?.attention ?? null"
+        :status="String(job?.status || '')"
         viewer-role="buyer"
         :completed="completed"
+      />
+      <AssignedManagerPanel
+        class="mt-5"
+        :manager="assignedManager"
+        :escrow-protected="!completed"
       />
       <UiCard class="mt-5 p-5 md:p-8" data-testid="job-card">
         <!-- Batch 4 item 1: the shared status, owner and code (same words as the other desks). -->

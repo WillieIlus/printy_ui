@@ -6,6 +6,8 @@ import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
+import LiveUpdatedNote from '~/components/LiveUpdatedNote.vue'
+import { useLiveDetailRefresh } from '~/composables/useLiveDetailRefresh'
 import { useApi } from '~/composables/useApi'
 import { useToast } from '~/composables/useToast'
 import { getApiErrorMessage } from '~/shared/api'
@@ -575,7 +577,22 @@ async function loadQuote() {
   }
 }
 
-onMounted(loadQuote)
+/** Silent live-desk refresh: re-read the quote card only; never blanks the page or resets the form. */
+async function liveRefreshQuote() {
+  if (!id.value) return
+  await manager.fetchQuote(id.value)
+  if (!manager.activeQuote) throw new Error('quote unavailable')
+  void loadJobDelivery()
+}
+
+const { updatedJustNow } = useLiveDetailRefresh({
+  kind: () => 'quote',
+  id: () => id.value,
+  refresh: liveRefreshQuote,
+  paused: () => sending.value || preparing.value || declining.value || artworkBusy.value || optionsLoading.value || calculating.value,
+})
+
+onMounted(() => { void loadQuote() })
 watch(id, (value, previous) => {
   if (value && value !== previous) void loadQuote()
 })
@@ -584,6 +601,7 @@ watch(id, (value, previous) => {
 <template>
   <div>
     <NuxtLink to="/app/manager/quotes" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to quotes</NuxtLink>
+    <LiveUpdatedNote :show="updatedJustNow" />
 
     <div v-if="loading" class="mt-5 flex flex-col gap-3">
       <div class="h-28 animate-pulse rounded-3xl border border-line bg-card" />

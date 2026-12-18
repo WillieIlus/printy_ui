@@ -4,8 +4,6 @@ import { API } from '~/shared/api-paths'
 import { normalizeApiList } from '~/shared/api'
 import type { ApiListResponse, PrintyNotification } from '~/shared/types'
 
-const POLL_INTERVAL_MS = 45000
-
 export type NotificationFilter = 'all' | 'unread' | 'action_needed'
 
 function extractCursor(next?: string | null): string | null {
@@ -42,6 +40,11 @@ export const useNotificationsStore = defineStore('notifications', {
     unreadCount: (state) => state.totalUnread,
   },
   actions: {
+    /** Live desk (1.5): unread count comes from GET /me/changes/ in one poll. */
+    setUnreadCount(value: unknown) {
+      const numeric = Number(value)
+      this.totalUnread = Number.isFinite(numeric) && numeric > 0 ? Math.floor(numeric) : 0
+    },
     async fetch() {
       const { api } = useApi()
       this.loading = true
@@ -137,11 +140,3 @@ export const useNotificationsStore = defineStore('notifications', {
     },
   },
 })
-
-export function startNotificationPolling(store = useNotificationsStore(), intervalMs = POLL_INTERVAL_MS) {
-  if (!import.meta.client) {
-    return () => {}
-  }
-  const timer = window.setInterval(() => { store.fetch() }, intervalMs)
-  return () => window.clearInterval(timer)
-}

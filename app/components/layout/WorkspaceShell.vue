@@ -2,13 +2,16 @@
 import { computed, onMounted, ref } from 'vue'
 import PrintyLogo from '~/components/branding/PrintyLogo.vue'
 import ManagerBanner from '~/components/layout/ManagerBanner.vue'
+import AttentionDot from '~/components/AttentionDot.vue'
+import { useLiveDesk } from '~/composables/useLiveDesk'
 import { useAuthStore } from '~/stores/auth'
+import { useAttentionStore } from '~/stores/attention'
 import { useManagerStore } from '~/stores/manager'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { activeRoleLabel, activeWorkspaceLabel } from '~/shared/vocabulary'
 import { dashboardRouteForRole, isRoleAccessible } from '~/shared/workspace'
 import { BREADCRUMB_LEAF_KEY } from '~/shared/breadcrumbs'
-import { deskCrumbs, deskNav, isNavActive } from '~/shared/desk-nav'
+import { deskCrumbs, deskNav, isNavActive, type DeskNavItem } from '~/shared/desk-nav'
 import { looksLikeJobCode, normalizeJobCode, trackHref } from '~/shared/job-status'
 import type { DashboardRole } from '~/shared/types'
 
@@ -18,17 +21,17 @@ type Crumb = { label: string; href?: string }
 const props = withDefaults(defineProps<{
   role: WorkspaceRole
   crumbs?: Crumb[]
-  /** Kept for callers that already pass live counts; printy-nuxt's nav has no badges. */
-  navCounts?: Partial<Record<string, number>>
 }>(), {
   crumbs: () => [],
-  navCounts: () => ({}),
 })
 
 const route = useRoute()
 const auth = useAuthStore()
+const attention = useAttentionStore()
 const manager = useManagerStore()
 const printerJobs = usePrinterJobsStore()
+// 1.5: one live changes-feed poller per tab, owned by the persistent shell.
+useLiveDesk(() => props.role)
 
 const code = ref('')
 const codeError = ref('')
@@ -53,6 +56,9 @@ const trail = computed(() => deskCrumbs(props.role, route.path, leaf.value))
 function active(item: { label: string; to: string }) {
   return isNavActive(props.role, item, route.path)
 }
+function navAttention(item: DeskNavItem): number | null {
+  return item.attention ? attention[item.attention] : null
+}
 
 /* Batch 4 item 4: the track-a-job box at the top of every desk. */
 function find() {
@@ -75,6 +81,7 @@ function signOut() {
 }
 
 onMounted(() => {
+  void attention.ensureLoaded()
   // Managers need their verification status on every desk page for the
   // pending-verification notice and disabled action states.
   if (props.role === 'manager' && !manager.profile) void manager.fetchProfile()
@@ -115,11 +122,12 @@ onMounted(() => {
           v-for="item in nav"
           :key="item.to"
           :to="item.to"
-          class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold"
+          class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold"
           :class="active(item) ? 'bg-role text-white' : 'bg-paper-2'"
           :aria-current="active(item) ? 'page' : undefined"
         >
-          {{ item.label }}
+          <span>{{ item.label }}</span>
+          <AttentionDot v-if="item.attention" :count="navAttention(item)" :label="item.label" />
         </NuxtLink>
       </nav>
     </header>
@@ -133,11 +141,12 @@ onMounted(() => {
             v-for="item in nav"
             :key="item.to"
             :to="item.to"
-            class="rounded-xl px-3 py-2 text-sm font-semibold"
+            class="inline-flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
             :class="active(item) ? 'bg-role text-white' : 'hover:bg-paper-2'"
             :aria-current="active(item) ? 'page' : undefined"
           >
-            {{ item.label }}
+            <span>{{ item.label }}</span>
+            <AttentionDot v-if="item.attention" :count="navAttention(item)" :label="item.label" />
           </NuxtLink>
         </nav>
       </aside>

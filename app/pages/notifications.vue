@@ -41,8 +41,9 @@ function textOf(item: PrintyNotification): string {
 }
 
 async function open(item: PrintyNotification) {
-  await notifications.markRead(item)
   const target = item.target_url || item.action_url
+  // Mark read optimistically, then open the server's role detail route.
+  void notifications.markRead(item)
   if (!target) return
   if (target.startsWith('/')) {
     await navigateTo(target)
@@ -83,8 +84,9 @@ onMounted(() => { notifications.fetchFeed('all') })
         v-for="item in notifications.items"
         :key="item.id"
         type="button"
-        class="w-full rounded-2xl border border-line bg-card p-5 text-left transition-colors hover:bg-paper-2"
+        class="min-h-[44px] w-full cursor-pointer rounded-2xl border border-line bg-card p-5 text-left transition-colors hover:bg-paper-2"
         :class="!item.is_read && 'border-l-4 border-l-role'"
+        data-testid="notification-item"
         @click="open(item)"
       >
         <span class="flex items-start gap-2">

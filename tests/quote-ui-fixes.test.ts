@@ -68,7 +68,7 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
   }
 
   it('lists a received quote under "Needs you" with a review pill', async () => {
-    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest(), next_step: quoteStep() }]
+    quoteItems = [{ item_type: 'quote_request', quote_request: buyerRequest(), attention: { needs_you: true, primary_code: 'review_quote', reasons: [{ code: 'review_quote', label: 'Review the quote', target: '/app/buyer/orders/2?type=request' }] }, next_step: quoteStep() }]
     const wrapper = await mountDesk()
     await filterTo(wrapper, 'Needs you')
     expect(wrapper.text()).toContain('QR-20261204-0003')
@@ -81,6 +81,7 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
     quoteItems = [{
       item_type: 'quote_request',
       quote_request: buyerRequest({ status: 'sent', raw_status: 'submitted', latest_response: null }),
+      attention: { needs_you: false, primary_code: null, reasons: [] },
       next_step: quoteStep({
         owner_role: 'manager',
         is_mine: false,
@@ -98,6 +99,7 @@ describe('buyer desk — "Needs you" (BUG-014)', () => {
     quoteItems = [{
       item_type: 'quote_request',
       quote_request: buyerRequest({ status: 'accepted', latest_response: latestResponse({ status: 'accepted' }), artwork: { state: 'uploaded', files: [], approved: true, payment_block_reason: null } }),
+      attention: { needs_you: true, primary_code: 'pay_quote', reasons: [{ code: 'pay_quote', label: 'Pay to start', target: '/app/buyer/orders/2?type=request' }] },
       next_step: quoteStep({
         next_action: { key: 'pay_quote', label: 'Pay to start', target: '/app/buyer/orders/2?type=request' },
       }),

@@ -140,6 +140,75 @@ describe('P23 JobTicket', () => {
     expect(alreadyRead.find('[data-testid="ticket-unread"]').exists()).toBe(false)
   })
 
+  it('shows the server attention dot and primary reason label under the title', async () => {
+    const attention = {
+      needs_you: true,
+      primary_code: 'upload_artwork',
+      reasons: [
+        { code: 'approve_proof', label: 'Approve proof', target: null },
+        { code: 'upload_artwork', label: 'Upload your artwork', target: '/app/buyer/orders/1' },
+      ],
+    }
+    const wrapper = await mountSuspended(JobTicket, {
+      props: { ticket: ticket(), title: 'Job', code: 'QR-1', viewerRole: 'buyer', attention },
+    })
+    const dot = wrapper.find('[data-testid="attention-dot"]')
+    expect(dot.exists()).toBe(true)
+    expect(dot.attributes('aria-label')).toBe('Needs your action: Upload your artwork')
+    const label = wrapper.find('[data-testid="ticket-attention-label"]')
+    expect(label.text()).toBe('Upload your artwork')
+    expect(label.classes()).toContain('text-red')
+  })
+
+  it('uses the ticket attention when no explicit attention prop is passed', async () => {
+    const wrapper = await mountSuspended(JobTicket, {
+      props: {
+        ticket: ticket({
+          attention: {
+            needs_you: true,
+            primary_code: 'confirm_delivery',
+            reasons: [{ code: 'confirm_delivery', label: 'Confirm delivery', target: null }],
+          },
+        }),
+        title: 'Job',
+        code: 'QR-1',
+        viewerRole: 'buyer',
+      },
+    })
+    expect(wrapper.find('[data-testid="attention-dot"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="ticket-attention-label"]').text()).toBe('Confirm delivery')
+  })
+
+  it('never dots terminal cards even if a stale attention payload says needs_you', async () => {
+    const attention = { needs_you: true, primary_code: 'x', reasons: [{ code: 'x', label: 'Do this', target: null }] }
+    for (const props of [
+      { completed: true },
+      { status: 'cancelled' },
+      { status: 'disputed' },
+      { ticket: ticket({ overdue_level: 'cancelled' }) },
+    ]) {
+      const wrapper = await mountSuspended(JobTicket, {
+        props: { ticket: ticket(), title: 'Job', code: 'QR-1', viewerRole: 'buyer', attention, ...props },
+      })
+      expect(wrapper.find('[data-testid="attention-dot"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="ticket-attention-label"]').exists()).toBe(false)
+    }
+  })
+
+  it('never dots a card just because it is overdue', async () => {
+    const wrapper = await mountSuspended(JobTicket, {
+      props: {
+        ticket: ticket({ overdue_level: 'overdue' }),
+        title: 'Job',
+        code: 'QR-1',
+        viewerRole: 'buyer',
+        attention: { needs_you: false, primary_code: null, reasons: [] },
+      },
+    })
+    expect(wrapper.find('[data-testid="attention-dot"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ticket-attention-label"]').exists()).toBe(false)
+  })
+
   it('omits durations when the server has no real timestamp', async () => {
     const wrapper = await mountSuspended(JobTicket, {
       props: {

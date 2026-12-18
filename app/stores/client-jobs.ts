@@ -31,11 +31,6 @@ export const useClientJobsStore = defineStore('clientJobs', {
   }),
   getters: {
     hasJobs: (state) => state.jobs.length > 0,
-    needsAction: (state) =>
-      state.jobs.filter((job) =>
-        job.artwork_confirmation?.state === 'requested'
-        || (!job.payment_confirmed && ['awaiting_payment', 'payment_pending'].includes(String(job.payment_status))),
-      ),
   },
   actions: {
     async fetchJobs() {
@@ -50,6 +45,33 @@ export const useClientJobsStore = defineStore('clientJobs', {
       } finally {
         this.loading = false
       }
+    },
+    /** Live desk (1.5): merge a full list into the existing rows without blanking. */
+    mergeJobsInPlace(rows: ClientJobRecord[]) {
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (let index = 0; index < this.jobs.length; index += 1) {
+        const updated = byId.get(this.jobs[index]!.id)
+        if (updated) this.jobs[index] = updated
+      }
+      for (const row of rows) {
+        if (!this.jobs.some(item => item.id === row.id)) this.jobs.push(row)
+      }
+    },
+    async refreshJobsInPlace() {
+      const { api } = useApi()
+      const payload = await api<{ results?: ClientJobRecord[] } | ClientJobRecord[]>(API.client.jobs)
+      this.mergeJobsInPlace(normalizeApiList(payload) as ClientJobRecord[])
+    },
+    /** Re-fetch one changed job by id and replace its list row in place. */
+    async refreshJob(id: number) {
+      const { api } = useApi()
+      const payload = await api<{ job?: ClientJobRecord } | ClientJobRecord>(API.client.job(id))
+      const row = (payload && !Array.isArray(payload) && 'job' in payload ? payload.job : payload) as ClientJobRecord | null
+      if (!row || typeof row !== 'object' || typeof row.id !== 'number') return null
+      const index = this.jobs.findIndex(job => job.id === row.id)
+      if (index >= 0) this.jobs[index] = row
+      else this.jobs.push(row)
+      return row
     },
     async fetchJob(id: number) {
       const { api } = useApi()

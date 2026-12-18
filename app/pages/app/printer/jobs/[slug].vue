@@ -10,6 +10,8 @@ import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import HandoverCodeForm from '~/components/job/HandoverCodeForm.vue'
 import PayoutStatusCard from '~/components/job/PayoutStatusCard.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
+import LiveUpdatedNote from '~/components/LiveUpdatedNote.vue'
+import { useLiveDetailRefresh } from '~/composables/useLiveDetailRefresh'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -228,12 +230,28 @@ async function undo() {
   }
 }
 
-onMounted(load)
+/** Silent live-desk refresh: re-read assignments + card without blanking or resetting form state. */
+async function liveRefreshDetail() {
+  if (!id.value) return
+  await printerJobs.refreshInPlace()
+  if (!printerJobs.items.some(item => item.id === id.value)) return
+  await loadCard()
+}
+
+const { updatedJustNow } = useLiveDetailRefresh({
+  kind: () => 'job',
+  id: () => managedJobId.value,
+  refresh: liveRefreshDetail,
+  paused: () => busy.value,
+})
+
+onMounted(() => { void load() })
 </script>
 
 <template>
   <div>
     <NuxtLink to="/app/printer" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to jobs</NuxtLink>
+    <LiveUpdatedNote :show="updatedJustNow" />
 
     <div v-if="loading" class="mt-5 flex flex-col gap-3">
       <div class="h-32 animate-pulse rounded-3xl border border-line bg-card" />

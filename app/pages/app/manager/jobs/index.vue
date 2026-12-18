@@ -5,6 +5,7 @@ import DesignChip from '~/components/design/Chip.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import JobRow from '~/components/job/JobRow.vue'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh, formatKShTotal } from '~/utils/money'
 import type { ManagerJobRow } from '~/shared/types'
@@ -17,6 +18,7 @@ const FILTERS = ['All', 'New', 'Paid', 'In progress', 'Finished', 'Completed'] a
 type Filter = (typeof FILTERS)[number]
 
 const manager = useManagerStore()
+const liveDesk = useLiveDeskStore()
 const route = useRoute()
 const query = ref('')
 function normalizeFilter(value: unknown): Filter {
@@ -38,10 +40,6 @@ function late(job: ManagerJobRow): boolean {
   return job.next_step?.overdue_level === 'late' || Boolean(job.is_late)
 }
 
-function needsAction(job: ManagerJobRow): boolean {
-  return Boolean(job.next_step?.is_mine)
-}
-
 function nextStepLabel(job: ManagerJobRow): string {
   return job.next_step?.waiting_label || job.next_step?.headline || job.section_label || job.status || 'Status pending'
 }
@@ -59,7 +57,7 @@ function rowTitle(job: ManagerJobRow): string {
 function pillFor(job: ManagerJobRow): { kind: 'ontrack' | 'amber' | 'red' | 'delivered' | 'gray' | 'role'; icon: 'gauge' | 'clock' | 'warn' | 'check' } {
   if (groupOf(job) === 'completed') return { kind: 'gray', icon: 'check' }
   if (late(job)) return { kind: 'red', icon: 'warn' }
-  if (needsAction(job)) return { kind: 'amber', icon: 'clock' }
+  if (job.attention?.needs_you) return { kind: 'amber', icon: 'clock' }
   return { kind: 'role', icon: 'gauge' }
 }
 
@@ -156,7 +154,9 @@ onMounted(() => { manager.fetchJobs() })
             :pill-label="pillLabel(job)"
             :due-label="dueLabel(job)"
             :amount="amount(job)"
-            :needs-action="needsAction(job)"
+            :attention="job.attention ?? null"
+            :status="String(job.status || '')"
+            :highlight="liveDesk.isJobHighlighted(job.id)"
             :completed="groupOf(job) === 'completed' || Boolean(job.muted)"
             :late="late(job)"
             :next-step="job.next_step ?? null"

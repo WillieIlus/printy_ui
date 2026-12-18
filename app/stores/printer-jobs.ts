@@ -69,7 +69,6 @@ export const usePrinterJobsStore = defineStore('printerJobs', {
   }),
   getters: {
     active: (state) => state.items.filter((item) => String(item.status) !== 'completed'),
-    actionNeeded: (state) => state.items.filter((item) => item.printer_action?.kind && item.printer_action.kind !== 'none').length,
     isBusy: (state) => (id: number) => state.busyIds.includes(id),
     queuedFor: (state) => (id: number) => state.queue.find((item) => item.assignmentId === id) ?? null,
     pendingCount: (state) => state.queue.length,
@@ -122,13 +121,31 @@ export const usePrinterJobsStore = defineStore('printerJobs', {
       }
       try {
         const payload = await api<JobAssignment[] | { results: JobAssignment[] }>(API.assignments.list)
-        this.items = normalizeApiList(payload) as JobAssignment[]
+        const rows = normalizeApiList(payload) as JobAssignment[]
+        if (options.silent) this.mergeItemsInPlace(rows)
+        else this.items = rows
       } catch (error) {
         this.error = getApiErrorMessage(error, "We couldn't load your floor queue.")
       } finally {
         this.loading = false
         this.loaded = true
       }
+    },
+    /** Live desk (1.5): replace changed assignments in place, keeping keys/expanded rows. */
+    mergeItemsInPlace(rows: JobAssignment[]) {
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (let index = 0; index < this.items.length; index += 1) {
+        const updated = byId.get(this.items[index]!.id)
+        if (updated) this.items[index] = updated
+      }
+      for (const row of rows) {
+        if (!this.items.some(item => item.id === row.id)) this.items.push(row)
+      }
+    },
+    async refreshInPlace() {
+      const { api } = useApi()
+      const payload = await api<JobAssignment[] | { results: JobAssignment[] }>(API.assignments.list)
+      this.mergeItemsInPlace(normalizeApiList(payload) as JobAssignment[])
     },
     async advance(assignment: JobAssignment) {
       const action = assignment.printer_action

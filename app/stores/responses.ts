@@ -19,8 +19,6 @@ export const useClientResponsesStore = defineStore('clientResponses', {
   }),
   getters: {
     pending: (state) => state.items.filter((item) => ['sent', 'revised', 'modified'].includes(item.status)),
-    needsAck: (state) => state.items.filter((item) => item.price_updated),
-    needsDateAck: (state) => state.items.filter((item) => item.date_updated),
     hasResponses: (state) => state.items.length > 0,
   },
   actions: {

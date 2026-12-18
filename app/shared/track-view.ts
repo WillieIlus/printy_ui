@@ -110,6 +110,58 @@ export function lastUpdatedAt(payload: unknown, now: Date = new Date()): string 
   return best === null ? null : new Date(best).toISOString()
 }
 
+function safeRoleTarget(value: unknown, viewer: JobViewer): string | null {
+  if (viewer !== 'buyer' && viewer !== 'manager' && viewer !== 'printer') return null
+  const target = str(value)
+  if (!target || target.includes('//')) return null
+  const prefix = `/app/${viewer}`
+  if (target === prefix || target.startsWith(`${prefix}/`) || target.startsWith(`${prefix}?`) || target.startsWith(`${prefix}#`)) {
+    return target
+  }
+  return null
+}
+
+function attentionTarget(attention: unknown, viewer: JobViewer): string | null {
+  const source = obj(attention)
+  if (!source) return null
+  const reasons = Array.isArray(source.reasons) ? source.reasons : []
+  const primaryCode = str(source.primary_code)
+  const ordered = [
+    ...reasons.filter(reason => str(obj(reason)?.code) === primaryCode),
+    ...reasons,
+  ]
+  for (const reason of ordered) {
+    const target = safeRoleTarget(obj(reason)?.target, viewer)
+    if (target) return target
+  }
+  return null
+}
+
+/**
+ * The signed-in viewer's role detail link, taken only from server-supplied
+ * targets on the track payload (attention reasons / next_step target / ticket
+ * target). Never derived from the job code or id here; the track payload
+ * currently has no generic detail_url field, so waiting/completed states may
+ * return null and need a backend follow-up rather than a guessed route.
+ */
+export function trackDetailTarget(payload: unknown, viewer: JobViewer): string | null {
+  if (viewer === 'public') return null
+  const source = obj(payload)
+  if (!source) return null
+  const ticket = obj(source.ticket)
+  const nextStep = obj(source.next_step)
+  const nextAction = obj(nextStep?.next_action)
+  const ticketNext = obj(ticket?.next_action)
+  for (const candidate of [source.detail_url, source.detail_target, source.target_url, source.action_url]) {
+    const target = safeRoleTarget(candidate, viewer)
+    if (target) return target
+  }
+  return attentionTarget(source.attention, viewer)
+    ?? attentionTarget(ticket?.attention, viewer)
+    ?? safeRoleTarget(nextAction?.target, viewer)
+    ?? safeRoleTarget(ticketNext?.target, viewer)
+}
+
 export function trackView(payload: unknown, viewer: JobViewer, now: Date = new Date()): TrackView {
   const source = obj(payload) ?? {}
   const status = jobStatusView(viewer, source)

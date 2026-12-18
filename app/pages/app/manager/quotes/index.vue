@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { humanProductLabel } from '~/shared/calculator-config'
 import { computed, onMounted, ref, watch } from 'vue'
+import { NuxtLink } from '#components'
 import { Search } from 'lucide-vue-next'
 import DesignButton from '~/components/design/Button.vue'
 import DesignCard from '~/components/design/Card.vue'
@@ -8,12 +9,15 @@ import DesignChip from '~/components/design/Chip.vue'
 import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStatusPill from '~/components/design/StatusPill.vue'
+import AttentionDot from '~/components/AttentionDot.vue'
 import JobRow from '~/components/job/JobRow.vue'
 import NextStepLine from '~/components/job/NextStepLine.vue'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { useManagerStore } from '~/stores/manager'
 import { formatKSh, formatKShTotal } from '~/utils/money'
 import { calculatorQuoteChip } from '~/shared/manager-quote'
-import type { ManagerQuoteRow, NextStep } from '~/shared/types'
+import { attentionLabel, showsAttention } from '~/shared/attention'
+import type { AttentionProjection, ManagerQuoteRow, NextStep } from '~/shared/types'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
 useHead({ title: 'Quotes' })
@@ -22,6 +26,7 @@ const FILTERS = ['All', 'Unresponded', 'Sent', 'Replied', 'Done'] as const
 type Filter = (typeof FILTERS)[number]
 
 const manager = useManagerStore()
+const liveDesk = useLiveDeskStore()
 const route = useRoute()
 const query = ref('')
 function normalizeFilter(value: unknown): Filter {
@@ -42,13 +47,22 @@ interface CalcQuoteRow {
   ready_by?: string | null
   spec_snapshot?: Record<string, unknown>
   next_step?: NextStep | null
+  attention?: AttentionProjection | null
 }
 const calcRows = computed(() => manager.calculatorQuotes as unknown as CalcQuoteRow[])
 const resendingId = ref<number | null>(null)
 const rowNotes = ref<Record<number, string>>({})
 
+function calcShowsAttention(row: CalcQuoteRow): boolean {
+  return showsAttention(row.attention, { status: row.status })
+}
+
+function calcAttentionLabel(row: CalcQuoteRow): string {
+  return calcShowsAttention(row) ? attentionLabel(row.attention) : ''
+}
+
 function calcEarnings(row: CalcQuoteRow): string {
-  return row.manager_earnings == null ? '' : ` Â· You earn ${formatKSh(row.manager_earnings)}`
+  return row.manager_earnings == null ? '' : ` · You earn ${formatKSh(row.manager_earnings)}`
 }
 
 function calcTitle(row: CalcQuoteRow): string {
@@ -77,11 +91,61 @@ async function editCalc(row: CalcQuoteRow) {
   await navigateTo('/app/manager#manager-calculator')
 }
 
-function openCalcCard(event: MouseEvent, row: CalcQuoteRow) {
-  if (!row.quote_request_id) return
+const CALC_FOLD_HREF = '/app/manager#manager-calculator'
+
+function calcCardHref(row: CalcQuoteRow): string | null {
+  const id = Number(row.quote_request_id)
+  return Number.isFinite(id) && id > 0 ? `/app/manager/quotes/${id}` : null
+}
+
+/** Server target first; calculator rows without a request id open the fold. */
+function calcNextStep(row: CalcQuoteRow): NextStep | null {
+  const step = row.next_step ?? null
+  const fallbackTarget = calcCardHref(row) ?? CALC_FOLD_HREF
+  if (!step) {
+    if (!row.attention?.needs_you) return null
+    return {
+      current_stage: '',
+      stage_label: '',
+      owner_role: 'manager',
+      is_mine: true,
+      next_action: {
+        key: row.attention.primary_code || 'open_quote',
+        label: attentionLabel(row.attention) || 'Continue',
+        target: fallbackTarget,
+      },
+      due_at: null,
+      waiting_since: null,
+      overdue_level: 'none',
+    }
+  }
+  if (step.next_action?.target) return step
+  if (!step.is_mine && !row.attention?.needs_you) return step
+  return {
+    ...step,
+    next_action: {
+      ...step.next_action,
+      target: fallbackTarget,
+    },
+  }
+}
+
+function stopNestedClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
-  if (target?.closest('a, button, input, select, textarea, label')) return
-  void navigateTo(`/app/manager/quotes/${row.quote_request_id}`)
+  if (target?.closest('a, button')) event.stopPropagation()
+}
+
+async function openCalcCard(event: Event, row: CalcQuoteRow) {
+  const target = event.target as HTMLElement | null
+  const interactive = target?.closest('a, button, input, select, textarea, label')
+  if (interactive && interactive !== event.currentTarget) return
+  const href = calcCardHref(row)
+  if (href) {
+    if (event.currentTarget instanceof HTMLAnchorElement) event.preventDefault()
+    await navigateTo(href)
+    return
+  }
+  await navigateTo(CALC_FOLD_HREF)
 }
 
 type QuoteGroup = 'unresponded' | 'sent' | 'replied' | 'done'
@@ -131,13 +195,13 @@ const groups = computed(() => [
 ] as const)
 
 function amount(row: ManagerQuoteRow): string {
-  return row.client_total ? formatKShTotal(row.client_total) : 'â€”'
+  return row.client_total ? formatKShTotal(row.client_total) : '—'
 }
 
 function counterpart(row: ManagerQuoteRow): string {
   const client = row.client_name || row.customer_name || 'Client'
   const shop = row.shop_name || ''
-  return `Client ${client}${shop ? ` Â· ${shop}` : ''}`
+  return `Client ${client}${shop ? ` · ${shop}` : ''}`
 }
 
 function dueLabel(row: ManagerQuoteRow): string {
@@ -168,7 +232,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
     </div>
 
     <section aria-label="Calculator quotes" class="mt-6">
-      <DesignSectionLabel>Sent from calculator Â· {{ calcRows.length }}</DesignSectionLabel>
+      <DesignSectionLabel>Sent from calculator · {{ calcRows.length }}</DesignSectionLabel>
       <div v-if="manager.calculatorQuotesLoading && !calcRows.length" class="mt-3 flex flex-col gap-3" data-testid="calc-loading">
         <div v-for="i in 2" :key="i" class="h-24 animate-pulse rounded-2xl border border-line bg-card" />
       </div>
@@ -178,32 +242,42 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
       </div>
       <DesignEmptyNote v-else-if="!calcRows.length" class="mt-3">No calculator quotes yet. Use New quote to price and send one.</DesignEmptyNote>
       <div v-else class="mt-3 flex flex-col gap-3">
-        <DesignCard
+        <component
+          :is="calcCardHref(row) ? NuxtLink : DesignCard"
           v-for="row in calcRows"
           :key="row.id"
-          class="p-4"
-          :class="row.quote_request_id && 'cursor-pointer transition-all hover:-translate-y-0.5 hover:border-line-strong'"
+          :to="calcCardHref(row) || undefined"
+          class="relative block min-h-[44px] p-4 cursor-pointer transition-all hover:-translate-y-0.5 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-role"
+          :class="liveDesk.isQuoteHighlighted(row.quote_request_id ?? row.id) && 'live-desk-highlight'"
+          :role="calcCardHref(row) ? undefined : 'link'"
+          :tabindex="calcCardHref(row) ? undefined : 0"
+          :aria-label="calcCardHref(row) ? `Open ${calcTitle(row)}` : `Open ${calcTitle(row)} in the calculator`"
           data-testid="calc-quote-row"
           @click="openCalcCard($event, row)"
+          @keydown.enter.self.prevent="openCalcCard($event, row)"
+          @keydown.space.self.prevent="openCalcCard($event, row)"
         >
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold">{{ calcTitle(row) }}</p>
-              <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> Â· Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
-              <NextStepLine class="mt-2" :next-step="row.next_step ?? null" />
+              <p v-if="calcAttentionLabel(row)" class="mt-0.5 text-sm font-bold text-red" data-testid="calc-attention-label">{{ calcAttentionLabel(row) }}</p>
+              <p class="mt-0.5 text-sm text-ink-2">{{ row.client_name || 'Client' }}<span v-if="row.ready_by"> · Ready {{ new Date(row.ready_by).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) }}</span></p>
+              <div @click="stopNestedClick">
+                <NextStepLine class="mt-2" :next-step="calcNextStep(row)" />
+              </div>
             </div>
             <div class="flex flex-col items-end gap-1">
+              <AttentionDot v-if="calcShowsAttention(row)" :label="calcAttentionLabel(row)" />
               <DesignStatusPill :kind="calculatorQuoteChip(row.status).kind" :icon="calculatorQuoteChip(row.status).icon">{{ calculatorQuoteChip(row.status).label }}</DesignStatusPill>
-              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKShTotal(row.client_price) : 'â€”' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
+              <span class="text-sm font-bold tabular-nums">{{ row.client_price != null ? formatKShTotal(row.client_price) : '—' }}<span v-if="calcEarnings(row)" class="font-semibold text-ink-2">{{ calcEarnings(row) }}</span></span>
             </div>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">
-            <DesignButton v-if="row.quote_request_id" :href="`/app/manager/quotes/${row.quote_request_id}`" tone="outline" size="sm">View</DesignButton>
-            <DesignButton v-if="['sent', 'viewed'].includes(row.status)" tone="outline" size="sm" :disabled="resendingId === row.id" data-testid="calc-resend" @click="resendCalc(row)">{{ resendingId === row.id ? 'Resendingâ€¦' : 'Resend' }}</DesignButton>
-            <DesignButton v-if="['sent', 'viewed', 'expired'].includes(row.status)" tone="primary" size="sm" data-testid="calc-edit" @click="editCalc(row)">Edit</DesignButton>
+            <DesignButton v-if="['sent', 'viewed'].includes(row.status)" tone="outline" size="sm" :disabled="resendingId === row.id" data-testid="calc-resend" @click.stop="resendCalc(row)">{{ resendingId === row.id ? 'Resending…' : 'Resend' }}</DesignButton>
+            <DesignButton v-if="['sent', 'viewed', 'expired'].includes(row.status)" tone="primary" size="sm" data-testid="calc-edit" @click.stop="editCalc(row)">Edit</DesignButton>
           </div>
           <p v-if="rowNotes[row.id]" class="mt-2 text-xs font-semibold text-ink-2" role="status">{{ rowNotes[row.id] }}</p>
-        </DesignCard>
+        </component>
       </div>
     </section>
 
@@ -214,7 +288,7 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
 
     <div v-else class="mt-6 flex flex-col gap-8">
       <section v-for="group in groups" :key="group.key" :aria-label="group.name">
-        <DesignSectionLabel>{{ group.name }} Â· {{ filtered.filter(row => groupOf(row) === group.key).length }}</DesignSectionLabel>
+        <DesignSectionLabel>{{ group.name }} · {{ filtered.filter(row => groupOf(row) === group.key).length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="row in filtered.filter(item => groupOf(item) === group.key)"
@@ -229,7 +303,9 @@ onMounted(() => { void manager.fetchQuotes(); void manager.fetchCalculatorQuotes
             :pill-label="row.next_step?.next_action?.label || row.section_label || row.status_label || row.status"
             :due-label="dueLabel(row)"
             :amount="amount(row)"
-            :needs-action="Boolean(row.next_step?.is_mine)"
+            :attention="row.attention ?? null"
+            :status="String(row.status || '')"
+            :highlight="liveDesk.isQuoteHighlighted(row.id)"
             :completed="groupOf(row) === 'done'"
             :next-step="row.next_step ?? null"
             :ticket="row.ticket ?? null"

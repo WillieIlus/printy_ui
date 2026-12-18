@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { JobTicketProjection, NextStep } from '~/shared/types'
+import { showsAttention } from '~/shared/attention'
+import type { AttentionProjection, JobTicketProjection, NextStep } from '~/shared/types'
 import type { ViewerRole } from '~/shared/vocabulary'
 import JobTicket from '~/components/job/JobTicket.vue'
 
@@ -16,26 +17,36 @@ const props = withDefaults(defineProps<{
   pillLabel: string
   dueLabel: string
   amount: string
-  needsAction?: boolean
   completed?: boolean
+  status?: string
   late?: boolean
   nextStep?: NextStep | null
   ticket?: JobTicketProjection | null
+  attention?: AttentionProjection | null
+  highlight?: boolean
   role?: ViewerRole
   unread?: boolean | null
 }>(), {
   spec: '',
-  needsAction: false,
   completed: false,
+  status: '',
   late: false,
   ticket: null,
+  attention: null,
+  highlight: false,
   role: 'buyer',
   unread: false,
 })
 
 const emit = defineEmits<{ (event: 'read'): void }>()
 
-const titleClass = computed(() => props.needsAction ? 'font-extrabold' : props.completed ? 'font-normal' : 'font-medium')
+const rowAttention = computed<AttentionProjection | null>(() => props.attention ?? props.ticket?.attention ?? null)
+const showAttention = computed(() => showsAttention(rowAttention.value, {
+  completed: props.completed,
+  status: props.status,
+  overdueLevel: props.ticket?.overdue_level,
+}))
+const titleClass = computed(() => showAttention.value ? 'font-extrabold' : props.completed ? 'font-normal' : 'font-medium')
 </script>
 
 <template>
@@ -50,9 +61,11 @@ const titleClass = computed(() => props.needsAction ? 'font-extrabold' : props.c
     :due-label="dueLabel"
     :viewer-role="role"
     :completed="completed"
+    :status="status"
+    :attention="attention"
+    :highlight="highlight"
     :fallback-owner-label="pillLabel"
-    :fallback-action-label="needsAction ? pillLabel : subState"
-    :fallback-needs-action="needsAction"
+    :fallback-action-label="showAttention ? pillLabel : subState"
     :unread="unread"
     title-test-id="job-row-title"
     :title-class="titleClass"

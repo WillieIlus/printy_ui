@@ -5,6 +5,8 @@ import DesignEmptyNote from '~/components/design/EmptyNote.vue'
 import DesignSectionLabel from '~/components/design/SectionLabel.vue'
 import DesignStat from '~/components/design/Stat.vue'
 import JobRow from '~/components/job/JobRow.vue'
+import { useAttentionStore } from '~/stores/attention'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { usePrinterJobsStore } from '~/stores/printer-jobs'
 import { useShopStore } from '~/stores/shop'
 import { useApi } from '~/composables/useApi'
@@ -17,6 +19,8 @@ import { jobStatusView } from '~/shared/job-status'
 definePageMeta({ layout: 'printer', middleware: 'proto-role' })
 useHead({ title: 'Jobs' })
 
+const attention = useAttentionStore()
+const liveDesk = useLiveDeskStore()
 const printerJobs = usePrinterJobsStore()
 const shop = useShopStore()
 const route = useRoute()
@@ -42,23 +46,17 @@ const items = computed(() => printerJobs.items.filter(item =>
 ))
 /* Batch 3 item 4 (law 7.5): the server decides section, order, needs_attention
  * and muted. We render its sections in law order and keep its row order. */
-const needs = computed(() => items.value.filter(item => needsYou(item)))
 const completed = computed(() => items.value.filter(item => isDone(item)))
 
 function isDone(item: JobAssignment): boolean {
   return Boolean(item.muted) || String(item.status).toLowerCase() === 'completed'
 }
 
-function needsYou(item: JobAssignment): boolean {
-  if (isDone(item)) return false
-  return Boolean(item.next_step?.is_mine)
-}
-
 const isPayoutReleased = (item: JobAssignment) => payoutReleased(item.payout_status_label)
 
 function matchesView(item: JobAssignment): boolean {
   if (activeView.value === 'queue') return !isDone(item)
-  if (activeView.value === 'needs') return needsYou(item)
+  if (activeView.value === 'needs') return !isDone(item) && Boolean(item.attention?.needs_you)
   if (activeView.value === 'payouts') return !isPayoutReleased(item)
   if (activeView.value === 'earned') return isPayoutReleased(item)
   return true
@@ -89,7 +87,7 @@ const rateCardConfirmed = ref<boolean | null>(null)
 const setupNeeded = computed(() => !shopReady.value || rateCardConfirmed.value === false)
 const setupHref = computed(() => (shopReady.value ? '/app/printer/rates' : '/app/printer/shop'))
 const setupMessage = computed(() => (shopReady.value
-  ? 'Finish your price list â€” you are not visible to managers until it is saved and confirmed.'
+  ? 'Finish your price list — you are not visible to managers until it is saved and confirmed.'
   : 'Open your shop to start receiving jobs. It takes about two minutes.'))
 
 const groups = computed(() => groupBySection(visibleItems.value))
@@ -115,11 +113,11 @@ function dueLabel(item: JobAssignment): string {
 }
 
 function amount(item: JobAssignment): string {
-  return item.payout_amount ? formatKSh(item.payout_amount) : 'â€”'
+  return item.payout_amount ? formatKSh(item.payout_amount) : '—'
 }
 
 onMounted(async () => {
-  await Promise.all([printerJobs.load(), shop.fetchShops()])
+  await Promise.all([printerJobs.load(), shop.fetchShops(), attention.ensureLoaded()])
   const slug = shop.active?.slug
   if (slug) {
     try {
@@ -152,8 +150,10 @@ onMounted(async () => {
       />
       <DesignStat
         label="Needs you"
-        :value="String(needs.length)"
-        :amber="needs.length > 0"
+        :value="String(attention.total)"
+        :amber="attention.total > 0"
+        :attention-count="attention.total"
+        attention-label="Needs you"
         to="/app/printer?view=needs"
         aria-label="Open jobs that need you"
       />
@@ -189,7 +189,7 @@ onMounted(async () => {
     </div>
     <div v-else class="mt-8 flex flex-col gap-8">
       <section v-for="group in groups" :key="group.key" :aria-label="group.label" :data-section="group.key">
-        <DesignSectionLabel>{{ group.label }} Â· {{ group.items.length }}</DesignSectionLabel>
+        <DesignSectionLabel>{{ group.label }} · {{ group.items.length }}</DesignSectionLabel>
         <div class="mt-3 flex flex-col gap-3">
           <JobRow
             v-for="item in group.items"
@@ -199,12 +199,14 @@ onMounted(async () => {
             :code="code(item)"
             :counterpart="item.shop_name ? `${item.shop_name}` : 'Production job'"
             :sub-state="jobStatusView('printer', item).label"
-            :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : needsYou(item) ? 'amber' : 'role'"
-            :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : needsYou(item) ? 'clock' : 'gauge'"
+            :pill-kind="isDone(item) ? 'gray' : late(item) ? 'red' : item.attention?.needs_you ? 'amber' : 'role'"
+            :pill-icon="isDone(item) ? 'check' : late(item) ? 'warn' : item.attention?.needs_you ? 'clock' : 'gauge'"
             :pill-label="item.next_step?.next_action?.label || item.section_label || ''"
             :due-label="dueLabel(item)"
             :amount="amount(item)"
-            :needs-action="needsYou(item)"
+            :attention="item.attention ?? null"
+            :status="String(item.managed_job_status || item.status || '')"
+            :highlight="liveDesk.isJobHighlighted(item.managed_job)"
             :completed="isDone(item)"
             :late="late(item)"
             :next-step="item.next_step ?? null"

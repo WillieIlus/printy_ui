@@ -39,6 +39,9 @@ export interface QQuotePayload {
   payment_status?: string | null
   artwork_block_reason?: string | null
   new_token?: string | null
+  /** Optional server-supplied role detail target (never guessed from token). */
+  detail_url?: string | null
+  target_url?: string | null
 }
 
 export interface TrafficSource {

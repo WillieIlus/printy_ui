@@ -12,6 +12,7 @@ import { findPartnerClient } from '~/utils/partner-clients'
 import { jobStatusView } from '~/shared/job-status'
 import { jobDisplayTitle } from '~/shared/job-progress'
 import { useManagerStore } from '~/stores/manager'
+import { useLiveDeskStore } from '~/stores/live-desk'
 import { formatKShTotal } from '~/utils/money'
 
 definePageMeta({ layout: 'manager', middleware: 'proto-role' })
@@ -19,6 +20,7 @@ useHead({ title: 'Client' })
 
 const route = useRoute()
 const manager = useManagerStore()
+const liveDesk = useLiveDeskStore()
 const loading = ref(true)
 const copied = ref(false)
 
@@ -166,6 +168,9 @@ onMounted(async () => {
             :due-label="`Updated ${dateLabel(quote.updated_at)}`"
             :amount="quoteAmount(quote.client_total)"
             :ticket="quote.ticket ?? null"
+            :attention="quote.attention ?? null"
+            :status="String(quote.status || '')"
+            :highlight="liveDesk.isQuoteHighlighted(quote.id)"
             :unread="quote.unread === true"
             role="manager"
             @read="manager.markRead('quotes', quote.id)"
@@ -192,6 +197,9 @@ onMounted(async () => {
             :due-label="`Updated ${dateLabel(job.updated_at)}`"
             :amount="jobAmount(job.pricing)"
             :ticket="job.ticket ?? null"
+            :attention="job.attention ?? null"
+            :status="String(job.status || '')"
+            :highlight="liveDesk.isJobHighlighted(job.id)"
             :unread="job.unread === true"
             role="manager"
             @read="manager.markRead('jobs', job.id)"

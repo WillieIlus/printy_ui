@@ -1,6 +1,6 @@
 /** Types for the one role-aware job card envelope (law 23-24). */
 import type { ViewerRole } from './vocabulary'
-import type { JobTicketProjection } from './types'
+import type { AttentionProjection, JobTicketProjection, ManagerTrustFields } from './types'
 
 export interface JobCardStage {
   key: string
@@ -69,9 +69,12 @@ export interface JobCardSecondaryAction {
   label: string
 }
 
-export interface JobCardParty {
+export interface JobCardParty extends ManagerTrustFields {
   id: number
   name: string
+  verified?: boolean | null
+  display_name?: string | null
+  photo_url?: string | null
 }
 
 export interface JobCardJob {
@@ -92,6 +95,7 @@ export interface JobCardJob {
   internal_status?: string
   internal_status_label?: string
   ticket?: JobTicketProjection | null
+  attention?: AttentionProjection | null
 }
 
 export interface JobCardEnvelope {

@@ -21,10 +21,15 @@ const mounted: Array<{ unmount: () => void }> = []
 afterEach(() => { while (mounted.length) mounted.pop()!.unmount() })
 
 const ROW = { href: '/x', title: 'T', code: 'C', counterpart: 'P', subState: 'S', pillLabel: 'L', dueLabel: 'D', amount: 'A' }
+const NEEDS_YOU = {
+  needs_you: true,
+  primary_code: 'upload_artwork',
+  reasons: [{ code: 'upload_artwork', label: 'Upload your artwork', target: '/x' }],
+}
 
 describe('JobRow emphasis', () => {
   it('bold only when the row needs the viewer', async () => {
-    const needs = await mountSuspended(JobRow, { props: { ...ROW, needsAction: true } })
+    const needs = await mountSuspended(JobRow, { props: { ...ROW, attention: NEEDS_YOU } })
     const quiet = await mountSuspended(JobRow, { props: { ...ROW } })
     const done = await mountSuspended(JobRow, { props: { ...ROW, completed: true } })
     mounted.push(needs, quiet, done)
@@ -47,6 +52,7 @@ describe('printer desk list', () => {
         code: 'QR-2',
         section: 'in_progress',
         needs_attention: false,
+        attention: { needs_you: false, primary_code: null, reasons: [] },
         next_step: {
           owner_role: 'manager',
           is_mine: false,
@@ -62,6 +68,11 @@ describe('printer desk list', () => {
         section: 'paid',
         section_label: 'Paid',
         needs_attention: true,
+        attention: {
+          needs_you: true,
+          primary_code: 'advance_production',
+          reasons: [{ code: 'advance_production', label: 'Advance production', target: '/app/printer/jobs/3' }],
+        },
         next_step: {
           owner_role: 'printer',
           is_mine: true,
@@ -117,7 +128,7 @@ describe('manager jobs list', () => {
     useManagerStore().$reset()
     const rows = [
       managerJob({ id: 1, code: 'QR-1', status: 'completed', section: 'completed', section_label: 'Completed and paid', muted: true, needs_attention: false }),
-      managerJob({ id: 2, code: 'QR-2', status: 'payment_confirmed', section: 'paid', needs_attention: true, title: BOILERPLATE_TITLE, next_step: { owner_role: 'manager', is_mine: true, next_action: { key: 'dispatch_job', label: 'Assign a production printer', target: '/app/manager/jobs/2' }, due_at: null, waiting_since: '2026-12-10T09:00:00Z', overdue_level: 'none' } }),
+      managerJob({ id: 2, code: 'QR-2', status: 'payment_confirmed', section: 'paid', needs_attention: true, title: BOILERPLATE_TITLE, attention: { needs_you: true, primary_code: 'dispatch_job', reasons: [{ code: 'dispatch_job', label: 'Assign a production printer', target: '/app/manager/jobs/2' }] }, next_step: { owner_role: 'manager', is_mine: true, next_action: { key: 'dispatch_job', label: 'Assign a production printer', target: '/app/manager/jobs/2' }, due_at: null, waiting_since: '2026-12-10T09:00:00Z', overdue_level: 'none' } }),
     ]
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string) => (url.startsWith('/dashboard/partner/jobs/') ? rows : []))

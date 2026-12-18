@@ -1,4 +1,8 @@
 export const API = {
+  me: {
+    attention: '/me/attention/',
+    changes: '/me/changes/',
+  },
   notifications: {
     list: '/me/notifications/',
     feed: '/me/notifications/feed/',

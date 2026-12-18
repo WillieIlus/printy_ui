@@ -14,8 +14,6 @@ import type { InboxMessage } from '~/shared/types'
 
 export type InboxMode = 'client' | 'shop'
 
-const POLL_INTERVAL_MS = 20000
-
 interface InboxPaths {
   list: string
   outbox: string
@@ -114,11 +112,3 @@ export const useMessagesStore = defineStore('messages', {
     },
   },
 })
-
-export function startMessagePolling(store = useMessagesStore(), intervalMs = POLL_INTERVAL_MS) {
-  if (!import.meta.client) {
-    return () => {}
-  }
-  const timer = window.setInterval(() => { store.fetch() }, intervalMs)
-  return () => window.clearInterval(timer)
-}

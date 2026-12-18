@@ -25,6 +25,7 @@ import {
   type TrafficSource,
 } from '~/shared/q-quote'
 import { readyText } from '~/shared/calculator-speed-pricing'
+import { qRoleDetailHref } from '~/shared/detail-link'
 import { quoteManagerName, type BuyerRequestLike, type BuyerResponseLike } from '~/shared/quote-flow'
 import { useAuthStore } from '~/stores/auth'
 import { useClientResponsesStore } from '~/stores/responses'
@@ -63,6 +64,7 @@ const priceLabel = computed(() => {
   return amount === null || amount === undefined || amount === '' ? '' : formatKShTotal(amount)
 })
 const showPayPanel = computed(() => state.value === 'accepted' && Boolean(payload.value?.payment_id))
+const detailHref = computed(() => (auth.isAuthenticated ? qRoleDetailHref(payload.value, auth.dashboardRole) : null))
 const payRequest = computed(() => ({
   id: payload.value?.quote_request_id ?? undefined,
   code: payload.value?.job_code || payload.value?.reference || '',
@@ -234,6 +236,12 @@ onMounted(() => {
               </div>
               <p v-if="readyLabel" class="text-right text-sm font-semibold text-ink-2" data-testid="q-ready">{{ readyLabel }}</p>
             </div>
+            <NuxtLink
+              v-if="detailHref"
+              :to="detailHref"
+              class="mt-4 inline-flex min-h-[44px] items-center rounded-full border border-line px-4 text-sm font-bold hover:bg-paper-2"
+              data-testid="q-open-detail"
+            >Open in your orders</NuxtLink>
           </DesignCard>
 
           <DesignAlert v-if="state === 'expired'" kind="warning" class="mt-4" data-testid="q-expired">

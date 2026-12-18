@@ -8,6 +8,8 @@ import JobStatusHeader from '~/components/job/JobStatusHeader.vue'
 import JobDetailTimeline from '~/components/design/job/JobDetailTimeline.vue'
 import OrderActivityTimeline from '~/components/job/OrderActivityTimeline.vue'
 import JobWorkspaceResources from '~/components/workbench/JobWorkspaceResources.vue'
+import LiveUpdatedNote from '~/components/LiveUpdatedNote.vue'
+import { useLiveDetailRefresh } from '~/composables/useLiveDetailRefresh'
 import { useApi } from '~/composables/useApi'
 import { getApiErrorMessage } from '~/shared/api'
 import { API } from '~/shared/api-paths'
@@ -136,25 +138,31 @@ function toggle(name: string) {
   open.value = { ...open.value, [name]: !open.value[name] }
 }
 
-async function load() {
+async function load(silent = false) {
+  const quiet = silent === true
   if (!id.value) {
-    loading.value = false
+    if (!quiet) loading.value = false
     actionError.value = 'That job link is missing a valid id.'
     return
   }
-  loading.value = true
-  actionError.value = ''
+  if (!quiet) {
+    loading.value = true
+    actionError.value = ''
+  }
   try {
     const envelope = await api<JobCardEnvelope>(API.managedJobs.card(id.value))
     card.value = envelope && Array.isArray(envelope.jobs) ? envelope : null
     await Promise.all([manager.fetchJob(id.value), loadEarnings(id.value), loadMoney(id.value)])
-    if (!manager.productionShops.length) await manager.fetchProductionShops()
-    if (manager.productionShops.length) selectedShop.value = manager.productionShops[0]?.id ?? null
-    if (!card.value && !job.value) actionError.value = "We couldn't load this job card."
+    if (!quiet && !manager.productionShops.length) await manager.fetchProductionShops()
+    if (manager.productionShops.length && (!quiet || selectedShop.value === null)) {
+      selectedShop.value = manager.productionShops[0]?.id ?? null
+    }
+    if (!quiet && !card.value && !job.value) actionError.value = "We couldn't load this job card."
   } catch (caught) {
+    if (quiet) throw caught
     actionError.value = getApiErrorMessage(caught, "We couldn't load this job card.")
   } finally {
-    loading.value = false
+    if (!quiet) loading.value = false
   }
 }
 
@@ -254,12 +262,20 @@ async function markDelivered(code: string) {
   }
 }
 
-onMounted(load)
+const { updatedJustNow } = useLiveDetailRefresh({
+  kind: () => 'job',
+  id: () => id.value,
+  refresh: () => load(true),
+  paused: () => busy.value,
+})
+
+onMounted(() => { void load() })
 </script>
 
 <template>
   <div>
     <NuxtLink to="/app/manager/jobs" class="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.18em] text-ink-2 hover:text-role">← Back to jobs</NuxtLink>
+    <LiveUpdatedNote :show="updatedJustNow" />
 
     <div v-if="loading" class="mt-5 flex flex-col gap-3">
       <div class="h-32 animate-pulse rounded-3xl border border-line bg-card" />
@@ -314,7 +330,7 @@ onMounted(load)
             <p class="mt-1 text-xs text-paper/70">Use this when the parcel leaves the printer. The printer can also do this from their desk.</p>
             <div class="mt-3"><HandoverCodeForm mode="dispatch" tone="dark" :busy="busy" :error="handoverError" @submit="markDelivered" /></div>
           </div>
-          <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="manager" :action-code="nextCode" @updated="load" />
+          <JobWorkspaceResources v-if="id" :job-id="id" viewer-role="manager" :action-code="nextCode" @updated="load()" />
         </div>
       </JobDetailTimeline>
       <div v-else class="mt-5 rounded-2xl bg-ink p-5 text-paper" data-testid="next-step-panel">

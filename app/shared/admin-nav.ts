@@ -59,6 +59,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: 'Money & risk',
     items: [
       { key: 'custody', label: 'Custody', to: `${ADMIN_ROOT}/custody`, icon: 'wallet', blurb: 'Funds held in escrow, awaiting release and released.' },
+      { key: 'payout-run', label: 'Payout run', to: `${ADMIN_ROOT}/payout-run`, icon: 'wallet', blurb: 'Pay completed jobs with one B2C send per recipient.' },
       { key: 'disputes', label: 'Disputes', to: `${ADMIN_ROOT}/disputes`, icon: 'flag', blurb: 'Frozen money and the reprint decisions behind it.' },
     ],
   },

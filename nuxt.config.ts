@@ -42,9 +42,11 @@ export default defineNuxtConfig({
   modules: ['@pinia/nuxt'],
   nitro: {
     prerender: {
-      // The production host serves .output/public as a static site, so Nitro
-      // server routes never run there. Prerender /sitemap.xml at build time so
-      // server/routes/sitemap.xml.get.ts is emitted as a real static file.
+      // Production is a static DigitalOcean App Platform site (`yarn build` =
+      // `nuxt generate`) serving .output/public, so Nitro server routes never
+      // run there. Prerender /sitemap.xml at build time so server/routes/
+      // sitemap.xml.get.ts is emitted as a real static file. nuxt generate also
+      // emits the empty 200.html and 404.html SPA shells for signed-in routes.
       routes: ['/sitemap.xml'],
     },
   },
@@ -202,8 +204,10 @@ export default defineNuxtConfig({
     // Public quote links carry a private token + price; never indexed.
     '/q/**': { prerender: false, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/auth/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
-    // The browser and Django share one HTTPS origin. Static deployments must
-    // supply this rewrite at the edge (including every Set-Cookie header).
+    // Production calls https://api.printy.ke/api directly, so no edge rewrite
+    // is required. If a build overrides the API base to same-origin `/api`,
+    // the static host must supply that rewrite instead (Nuxt routeRules do not
+    // run on a plain static host).
     '/api/**': {
       headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' },
     },

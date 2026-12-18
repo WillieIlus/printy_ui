@@ -68,10 +68,11 @@ API base.
 
 | Command | What it does |
 | --- | --- |
-| `yarn dev` | Start the Nuxt dev server. |
-| `yarn build` | Production build. |
-| `yarn preview` | Preview the production build. |
-| `yarn generate` | Static generation where routes allow it. |
+| `yarn dev` | Start the Nuxt dev server (with the local `/api/**` proxy). |
+| `yarn build` | Static production build (`nuxt generate`) into `.output/public`. |
+| `yarn build:server` | Optional Nitro/SSR server build (`nuxt build`) — not used in production. |
+| `yarn preview` | Preview the generated static output. |
+| `yarn generate` | Alias for `yarn build`; static generation into `.output/public`. |
 | `yarn test` | Run the Vitest suite once. |
 | `yarn test:watch` | Run Vitest in watch mode. |
 | `yarn typecheck` | Run `nuxt typecheck`. |
@@ -107,7 +108,7 @@ API base.
 | `/app/printer/rates`, `/app/printer/shop` | `production` | Rate card and shop settings. |
 | `/app/admin` | `super_admin` | Admin overview. |
 | `/app/admin/quotes`, `/app/admin/jobs`, `/app/admin/managers`, `/app/admin/printers` | `super_admin` | Operations views. |
-| `/app/admin/custody`, `/app/admin/disputes` | `super_admin` | Custody and dispute handling. |
+| `/app/admin/custody`, `/app/admin/disputes`, `/app/admin/payout-run` | `super_admin` | Custody, disputes and batched payout runs. |
 | `/app/messages` | Signed-in | Messages. |
 | `/app/settings` | Signed-in | Profile and settings. |
 | `/app/notifications`, `/notifications`, `/notifications/[id]` | Signed-in | Notification list/detail. |
@@ -133,9 +134,10 @@ app/
   constants/             design/status constants
   app.vue, error.vue
 locales/                 en.json and sw.json
-server/api/              sitemap source and fallback API handler
-deploy/                  nginx config for printy.ke
-tests/unit/              Vitest suite
+server/api/              local development /api proxy (not deployed)
+server/routes/           sitemap.xml source, prerendered to the static output
+deploy/                  DigitalOcean static app spec and static nginx fallback
+tests/                   Vitest suite
 docs/                    frontend API route notes
 ```
 
@@ -257,24 +259,51 @@ without client-side price/time math and that forbidden role fields are absent.
 
 ---
 
-## Build and deploy
+## Build and deploy (static)
+
+The frontend is deployed as a **static site** on DigitalOcean App Platform behind Cloudflare.
+There is no Nuxt/Nitro, Node, pm2 or nginx process for the frontend in production.
 
 ```bash
-yarn build
-node .output/server/index.mjs
+yarn test
+yarn typecheck
+yarn build          # nuxt generate -> .output/public
 ```
 
-The production app is expected behind nginx on port 3000. `deploy/nginx.printeka.ke.conf` proxies
-`printy.ke` / `www.printy.ke` to the Nuxt server and exposes `robots.txt` and `sitemap.xml` at the
-root. Production API traffic goes directly to `https://api.printy.ke`.
+`yarn build` (= `yarn generate`) emits `.output/public`:
 
-Before deploying:
+- prerendered public pages such as `index.html`, `sign-in`, `terms`, `track`, `/join/manager`;
+- `200.html` / `404.html` empty SPA fallbacks for signed-in `/app/**` routes and dynamic URLs;
+- `robots.txt` and the build-time prerendered `sitemap.xml`;
+- fingerprinted `/_nuxt/**` assets and static files from `public/`.
 
-1. Set `NUXT_PUBLIC_API_BASE_URL` and `NUXT_PUBLIC_SITE_URL`.
-2. Run `yarn test` and `yarn typecheck`.
-3. Run `yarn build`.
-4. Restart the Nuxt process and smoke-test sign-in, calculator, quote, payment, track and printer
-   advance.
+DigitalOcean App Platform static-site settings:
+
+| Setting | Value |
+| --- | --- |
+| Repository / branch | `WillieIlus/printy_ui` / `main`, auto-deploy on push |
+| Build command | `yarn build` (or `yarn generate`) |
+| Output directory | `.output/public` |
+| Environment | `node-js` build only; static hosting serves the output |
+| Catchall document | `200.html` (SPA fallback for deep links such as `/app/admin/payout-run`) |
+| Build env | `NUXT_PUBLIC_API_BASE_URL=https://api.printy.ke/api`, `NUXT_PUBLIC_SITE_URL=https://printy.ke` |
+
+`deploy/digitalocean-app.yaml` is the reference App Platform spec (static site, FRA region,
+catchall `200.html`). Apply it to an existing app with
+`doctl apps update <app-id> --spec deploy/digitalocean-app.yaml`, or set
+**Settings → Static Site → Custom Pages → Catchall** to `200.html` in the DigitalOcean dashboard.
+If the catchall setting is absent, App Platform falls back to the generated `404.html` SPA shell
+(deep links still boot client-side but respond with HTTP 404). No Node service should be started.
+
+The browser calls `https://api.printy.ke/api` directly (cookies/CORS are handled by the Django
+API); no `/api` proxy or Node server is needed in production. `deploy/nginx.printeka.ke.conf` is
+an optional **static** nginx fallback for self-hosting `.output/public` with `try_files ... /200.html`.
+The old SSR instructions (`node .output/server/index.mjs` behind nginx port 3000) are obsolete;
+`yarn build:server` exists only for optional local/SSR debugging.
+
+Before publishing a static build: set `NUXT_PUBLIC_API_BASE_URL` and `NUXT_PUBLIC_SITE_URL`, run
+`yarn test`, `yarn typecheck` and `yarn build`, then smoke-test sign-in, calculator, quote, payment,
+track and the role desks against the deployed static output.
 
 ---
 

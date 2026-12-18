@@ -1,0 +1,41 @@
+# DigitalOcean App Platform spec for the Printy frontend static site.
+#
+# The frontend is a static Nuxt build (.output/public), not a Node/Nitro server.
+# `yarn build` runs `nuxt generate`, which emits:
+#   - prerendered public pages (index.html, sign-in, terms, track, ...)
+#   - 200.html / 404.html empty SPA shells for signed-in /app/** routes
+#   - sitemap.xml and robots.txt
+#
+# Primary host: DigitalOcean App Platform static site behind Cloudflare.
+# If updating an existing app, apply this with:
+#   doctl apps update <app-id> --spec deploy/digitalocean-app.yaml
+# or set the static site's Custom Page -> Catchall document to `200.html` in
+# the App Platform dashboard. `catchall_document: 200.html` returns the SPA
+# shell with HTTP 200 so deep links such as /app/admin/payout-run work on
+# refresh; without it App Platform serves 404.html (the SPA still boots, but
+# with a 404 status).
+name: printy-ui
+region: fra
+static_sites:
+  - name: printy-ui
+    github:
+      repo: WillieIlus/printy_ui
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: yarn build
+    output_dir: .output/public
+    catchall_document: 200.html
+    envs:
+      - key: NUXT_PUBLIC_API_BASE_URL
+        value: https://api.printy.ke/api
+        scope: BUILD_TIME
+      - key: NUXT_PUBLIC_SITE_URL
+        value: https://printy.ke
+        scope: BUILD_TIME
+domains:
+  - domain: printy.ke
+    type: PRIMARY
+  - domain: www.printy.ke
+    type: ALIAS
